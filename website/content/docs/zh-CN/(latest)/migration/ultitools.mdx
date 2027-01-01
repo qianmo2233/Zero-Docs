@@ -1,0 +1,311 @@
+---
+title: "迁移 UltiTools 模块"
+description: "先迁移一条命令和依赖，再搬运存量数据。"
+sectionExtensions:
+  database-import: zero-database
+---
+
+先列出入口类、事件注册与已保存的编号。保留可恢复的原插件和数据副本。用独立环境验证新命令，再接管原名。避免两个写入者同时操作一个数据目录。
+
+## 规划迁移
+
+1. 盘点模块中的命令、监听器、配置路径、语言文件、存储 ID、服务和宿主集成。保留原插件、配置和数据的工作副本。
+2. 从[独立 Paper 插件](/docs/getting-started/installation)或[已有 JavaPlugin](/docs/getting-started/progressive-adoption)
+   开始。构建依赖和运行时 distribution 必须匹配。所有依赖宿主的调用迁移完成前，不要移除宿主依赖。
+3. 先迁移一条命令、其配置和一个服务。为命令根和监听器指定唯一所有者，避免重复注册。使用复制的数据在隔离服务端上测试。
+4. 分别以控制台和玩家身份验证行为。检查权限拒绝、重载失败、正常停止与重启，以及重启后的存储值，确认后再切换线上流量。
+
+## 迁移问候命令
+
+从 [HelloZero 项目](/docs/getting-started/first-plugin)开始。保留插件描述文件、入口类和消息目录。将
+`HelloCommand.java` 替换为下方示例，并在同一目录添加 `GreetingConfig.java`、`GreetingService.java`
+和 `Greeting.java`。每个代码块是一个文件。默认扫描会发现命令、配置和服务。首次调用
+`zero.data(Greeting.class)` 会打开实体表（以及存储）。
+
+### HelloCommand.java
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.kernel.command.annotation.Arg;
+import dev.akinova.zero.kernel.command.annotation.Command;
+import dev.akinova.zero.kernel.command.annotation.Subcommand;
+import org.bukkit.command.CommandSender;
+
+@Command(name = "hello", description = "Greet someone")
+public final class HelloCommand {
+    private final GreetingService service;
+
+    public HelloCommand(GreetingService service) {
+        this.service = service;
+    }
+
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        service.greet(sender, name);
+    }
+}
+```
+
+### GreetingConfig.java
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.kernel.config.ConfigFile;
+import dev.akinova.zero.kernel.config.ConfigModel;
+import dev.akinova.zero.kernel.config.Entry;
+
+@ConfigFile("greetings.yml")
+public final class GreetingConfig extends ConfigModel {
+    @Entry(path = "history.enabled")
+    private boolean history = false;
+
+    public boolean history() {
+        return history;
+    }
+}
+```
+
+### GreetingService.java
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.Zero;
+import dev.akinova.zero.api.text.Messages;
+import dev.akinova.zero.kernel.runtime.Service;
+import dev.akinova.zero.kernel.text.Arg;
+import org.bukkit.command.CommandSender;
+
+@Service
+public final class GreetingService {
+    private final Zero zero;
+    private final GreetingConfig config;
+    private final Messages messages;
+
+    public GreetingService(Zero zero, GreetingConfig config, Messages messages) {
+        this.zero = zero;
+        this.config = config;
+        this.messages = messages;
+    }
+
+    public void greet(CommandSender sender, String name) {
+        if (config.history()) {
+            zero.data(Greeting.class).save(new Greeting(name));
+        }
+        messages.send(sender, "hello.greeting", Arg.string("name", name));
+    }
+}
+```
+
+### Greeting.java
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.kernel.data.Column;
+import dev.akinova.zero.kernel.data.Entity;
+import dev.akinova.zero.kernel.data.Table;
+
+@Table("greetings")
+public final class Greeting extends Entity<String> {
+    @Column("name")
+    private String name;
+
+    public Greeting() {}
+
+    public Greeting(String name) {
+        this.name = name;
+    }
+}
+```
+
+### 验证迁移
+
+构建插件并部署到测试服务端。从控制台运行 `hello Alex` 并检查回复。停止服务端，在
+`plugins/HelloZero/greetings.yml` 将 `history.enabled` 设为 `true`，重启后再运行一次。正常关闭后检查
+`plugins/HelloZero/data/greetings.json` 中是否包含 `Alex` 和自动生成的 ID。只使用测试名称。启用历史记录后，每次调用都会新增一行。
+
+该示例使用默认 JSON 存储，并在命令线程（即全局线程）上执行 `save`。如果插件选择 Zero Database，
+`save` 会阻塞，必须通过 `zero.executors().async()` 执行；请先复制玩家 ID 和名称，且不要在 worker 中访问实时 Bukkit 对象。见[后端与连接](/docs/guides/data/backends)。
+
+## 迁移临时监听器
+
+UltiTools 的临时监听器为下一次匹配事件创建一个一次性监听器。Zero 保留 builder 形状，并补上
+UltiTools 留给调用方的清理：
+
+```java
+// UltiTools
+TempListener listener = TempListener.common(PlayerInteractEvent.class)
+        .filter(event -> event.getPlayer().equals(target) && event.getClickedBlock() != null)
+        .eventHandler(event -> {
+            event.getPlayer().sendMessage(Component.text("Block selected."));
+            return true;
+        })
+        .build();
+listener.register();
+```
+
+```java
+// Zero
+ZeroListener listener = zero.listener(PlayerInteractEvent.class)
+        .ignoreCancelled(true)
+        .filter(event -> event.getPlayer().equals(target) && event.getClickedBlock() != null)
+        .expiresAfter(Ticks.ofSeconds(30))
+        .eventHandler(event -> {
+            event.getPlayer().sendMessage(Component.text("Block selected."));
+            return true;
+        })
+        .build();
+listener.register();
+```
+
+迁移时需要注意的差异：
+
+- `TempListener.common(...)` 是静态入口。Zero 没有静态注册表：从 `Zero` 实例构建监听器
+  （`zero.listener(...)` 或注入 `Zero`），让实例拥有它。
+- `register()` 必须在全局线程执行（`ZERO-5001`）；命令、组件回调或同步事件处理器已经满足。
+  `unregister()` 与 `isRegistered()` 可在任意线程执行。
+- `Zero.close()` 会移除所有仍注册的监听器；handler 返回 `true` 或 `expiresAfter(...)` 到期会更早移除。`unregister()` 幂等，句柄可以再次注册。`expiresAfter` 从 `register()` 开始计时；
+  被 `ignoreCancelled` 跳过的已取消事件不会消耗时限。
+- filter 或 handler 抛出异常时会记录并忽略，不会传播到事件系统；监听器保持注册，请让 handler
+  具备防御性。
+- 与插件同寿的监听器仍应使用实现 `Listener` 的组件；builder 只用于有明确作用域的交互。
+
+## 用资源作用域分组会话
+
+UltiTools 模块常围绕比赛或玩家会话重复同一段退出代码：移除事件监听器、取消任务、注销临时命令。
+Zero 用同一个 `ZeroScope` 替代：
+
+```java
+ZeroScope session = zero.scope("session");
+session.listen(PlayerQuitEvent.class, event -> session.close());
+session.scheduler().runRepeating(Ticks.of(20), Ticks.of(20), task -> { /* ... */ });
+session.command(new SessionCommand(dependencies));
+
+// On the normal end path, on the global thread:
+session.close();
+```
+
+作用域会关闭监听器、任务、命令、拥有的值、子作用域及其信号图。命令是已构造的注解命令实例，不是新的闭包语法。作用域注册和关闭要求全局线程；在 Folia 上通过 `zero.executors().global()` 提交关闭。
+`closeWithFailures()` 返回失败列表，而不仅是记录日志。完整契约见[资源作用域指南](/docs/guides/scopes)。
+
+## 迁移已有数据
+
+只更改 import 不会迁移 UltiTools 数据目录或已有 SQL 表。为每个实体单独规划导出和导入：
+
+1. 导出旧数据行，记录旧 ID 到 `String` 或 `Long` 的映射，包括其他表中的引用关系。
+2. 必须保留已有 ID 时，先调用 `entity.id(value)` 再 `save`，或通过迁移或 SQL 脚本插入该行。
+3. 使用 JSON 存储时，在全局线程把数据导入到全新目录，重启后比较行数、键和抽样查询。保留旧目录作为备份。
+
+### 导入 SQL 或 MongoDB [#database-import]
+
+先运行迁移，再在异步 worker 中通过 Repository 导入，或用一个一次性迁移写入数据行。数据库事务可让大批量导入保持原子性；JSON 导入按表分别 flush，不跨文件保证崩溃原子性。
+
+### 验证导入
+
+在临时服务器上演练导入，再切换线上流量。从 JSON 迁移到数据库后端，或在不同数据库产品之间切换，都不会自动复制数据。
+
+JSON 的 Repository 操作应留在全局线程，Zero Database 则必须在非服务器线程。评估 JSON 的同步打开表、
+`flush()` 和 commit 等待成本，以及 MySQL、PostgreSQL、SQLite 或 MongoDB 的阻塞式数据库 I/O 成本。
+JSON 事务在回调提交前抛错时会回滚内存变更；提交期间的磁盘错误可能让不同文件处于不同版本。停止后续写入，保留受影响文件，并从已验证备份恢复后再重试。数据库后端以提交为持久化点，提交失败可能留下未知结果；重试前请先核实数据。详见[数据指南](/docs/guides/data)、[Zero Database](/docs/guides/data/backends)、
+[显式迁移](/docs/guides/data/migrations)和[容量限制](/docs/api/compatibility)。
+
+## 有意保留的差异
+
+- 模块加载、UltiCloud、`/ul`、`/upm` 和 UltiTools 面板不属于 Zero。
+- `@ConditionalOnConfig`、`@Bean` / `@Configuration`、`@ContextEntry`、`@AsyncCommand(timeout)` /
+  `@RunAsync`、`@ExceptionCatch`、类级 `@CmdTarget`、条件 bean/`BeanProvider` 和 AOP 代理不在
+  `0.11.0` 核心库中。方法级目标策略由发送者参数类型表达。核心支持 `@UsageLimit`、按配置绑定的
+  `@Cooldown(key = ...)` 和 `@Scheduled(periodKey = ...)`。详见[非目标范围](/docs/api/compatibility)。
+- JSON 数据写入只有在 `flush()` 或 `close()` 后才持久化；`save()` 会先修改内存。
+  `zero.dataStore().transaction(tx -> ...)` 会在回调返回时提交并 flush；回调内首次通过
+  `zero.data(...)` 打开的表也会加入事务。使用 Zero Database 时，事务外语句自动提交，`flush()` 是空操作，只有 `commit()` 才让事务持久化。
+- `@Entry` 字段支持受支持标量类型的 `List<T>` / `Set<T>`，字段错误会聚合报告。
+- `Entity<String>` 使用 UUID。`Entity<Long>` 在 JSON 上为每张表分配 1、2、3…，在 SQL 上使用数据库
+  identity/自增，在 MongoDB 上使用 `zero_counters` 序列。
+- JSON 的相等条件可以使用延迟索引，`key = true` 列还会在内存中强制唯一。使用 Zero Database 时，约束和索引来自迁移，冲突表现为 `ZERO-3111`。
+- 自定义 `CommandInstaller` 从 `0.10.0` 起必须实现 `register(Object)`；激活时的 `install(List)` 仍是一次性的。见[升级记录](/docs/migration/upgrade)。
+- 公开 API 变更见 [0.11.0 发布说明](/docs/migration/changes)和
+  [更新日志](/docs/migration/changes)。
+
+## API 对照
+
+下表把原模块使用的 UltiTools 接口映射到 Zero `0.11.0`。行按关注点大致分组；部分 Zero 功能在
+UltiTools 中没有直接对应，表后说明会补充。
+
+| UltiTools | Zero `0.11.0` |
+| --- | --- |
+| `UltiToolsPlugin` / `@UltiToolsModule` | 继承 `ZeroPlugin` 以自动扫描并管理关闭流程；在普通 `JavaPlugin` 上使用 `Zero.builder(this, PaperPlatform.create(this))`（也可以实现 `PlatformFactory` 并保留 `Zero.builder(this)`）。 |
+| `UltiToolsAPI.connect(this)` | 不需要连接；每个插件各有一个 `Zero` 实例。 |
+| `@Service` / `@Component` / `@Autowired` | 同名注解，位于 `dev.akinova.zero.kernel.runtime`。 |
+| `@CmdExecutor` / `@CmdMapping` / `@CmdParam` | `@Command` / `@Subcommand` / `@Arg`。 |
+| `@CmdSender` / `@CmdTarget(PLAYER/CONSOLE/BOTH)` / `@CmdMapping(requireOp = true)` | 可选 `@Sender`；发送者由 `CommandSender` 参数类型（`Player`、`ConsoleCommandSender`、`CommandSender`）推断；仅管理员可用的路由使用 `@Subcommand(value = "reload", requireOp = true)`。不再支持类级目标策略。 |
+| `@CmdCD(seconds)` / `@CmdCD(config = X.class, key = "cooldowns.buy")` | `@Cooldown(seconds)`，或 `@Cooldown(key = "cooldowns.buy")` 配合 `builder.cooldown("cooldowns.buy", () -> config.buyCooldown())`。每次到达冷却检查时都会读取 provider，因此重载立即生效；小于等于零的值会禁用冷却。 |
+| `@UsageLimit(SENDER/ALL)` | `@UsageLimit(UsageLimit.Scope.SENDER)` 或 `@UsageLimit(UsageLimit.Scope.ALL)`。并发调用会以非阻塞方式被拒绝；始终包含控制台，守卫在返回、抛错或异步完成时释放。 |
+| `@CmdSuggest` | `ZeroBuilder.suggestion(key, provider)` 配合 `@Arg(suggest = "key")`。不再扫描建议注解；显式 provider 是受支持的形式。 |
+| `@ConfigEntity` / `@ConfigEntry` | `@ConfigFile` / `@Entry`。 |
+| `@ConfigConverterFor` | `ZeroBuilder.converter(MyType.class, new MyConverter())`；转换器作用于标量字段及集合元素。 |
+| `ConfigEntity.save()` | `ConfigModel.save()`；会先校验并保留注释和未知键。 |
+| `plugin.getConfig(Class)` | `zero.config(Class)`。 |
+| `ConfigChangeListener` / `onConfigReload` | 没有 listener registry；请覆盖 `ConfigModel.onReload()`。钩子在新快照安装后运行。 |
+| `@Scheduled` | 同名注解；`periodKey` / `delayKey` 通过 `ZeroBuilder.scheduleTicks(key, zero -> ...)` 解析。`zero.reload()` 会重新解析并以新的延迟重启按 key 绑定的任务；provider 失败时保留原调度并记录诊断。 |
+| `@PlayerCache` | 同名注解，支持 `Map<UUID, ?>`、`Set<UUID>` 和 `Map<?, UUID>`。只管理内存，玩家退出时清理；`saveBeforeRemove` 保留在数据切片之外。被移除的 `AutoCloseable` 值会在清理后关闭；在 Folia 上运行时会先把清理交给全局上下文。 |
+| `BaseDataEntity<String>` | `Entity<String>`（或 `Entity<Long>` 用于生成的长整型 ID）。`save` 保留显式 ID；JSON 从当前最大 ID 加 1，SQL 使用数据库 identity/自增，MongoDB 使用 `zero_counters` 序列。 |
+| `DataOperator<T>` | 通过 `zero.data(Class)` 获取 `Repository<T, ID>`；CRUD、查询和事务方法保持对应。 |
+| `Query.eq/ne/gt/lt/gte/lte/in` | 流式 `repository.query().where("col").eq(value)` / `.and("col").gt(value)`；值 API 是 `Query.where(column, op, value)` / `Query.and(...)` 配合 `Query.Op`。`first()` 对应 `Repository.findFirst(query)`，`exists()` 对应 `exists(query)`。null 检查使用构建器的 `isNull()` / `isNotNull()` 或 `Query` 的 `Query.Op.IS_NULL` / `IS_NOT_NULL`。 |
+| `Query.like(column, value)`（`START`、`END`、`CONTAINS`） | `like("value%")`、`like("%value")` 或 `like("%value%")`（或 `Query.Op.LIKE` 配合相同模式）。匹配忽略大小写；`%` 匹配任意序列，`_` 匹配一个字符；没有转义语法。 |
+| `Query.orderByDesc(column)` / `Query.limit(n)` / `Query.offset(n)` | `Query` 上保留同名方法，或使用流式构建器的 `.orderByDesc(...)` / `.limit(...)` / `.offset(...)`。过滤和排序先于窗口；`count`/`exists` 忽略窗口，`page` 在窗口内分页。 |
+| `DataOperator#transaction(Callable<R>)` | `zero.dataStore().transactionReturning(tx -> ...)`；`transaction(Consumer)` 仍是单独方法，因为表达式 lambda 对两个重载会产生歧义。 |
+| `TransactionManager` / `@Transactional` | 使用显式边界的 `zero.dataStore().transaction(tx -> ...)`。核心库不包含 AOP 代理。使用 Zero Database 时，事务还必须在非主线程运行、绑定到打开它的线程，且不能嵌套。 |
+| SQLite/MySQL 存储 | 添加 `dev.akinova:zero-database`，提供 `DataSource`（或 `MongoClient`），并用 `ZeroBuilder.dataBackend(...)` 选择。支持 SQLite、MySQL、PostgreSQL 和 MongoDB；驱动与连接池归插件所有。表结构变更由显式 `@Migration` 类声明，绝不根据实体生成 DDL。所有数据库 I/O 都在非主线程执行（`ZERO-3107`）。详见 [Zero Database](/docs/guides/data/backends)。 |
+| `ItemStackUtils.serialize/deserialize` | `Items.encode`、`encodeAll`、`decode`、`decodeAll`。 |
+| `Menu` 点击类型回调 | `Button.of(icon, (player, kind) -> ...)`。 |
+| `SlotUtils.toSlotIndex(row, col)` / 声明式网格布局 | `Menu.Builder.button(row, column, ...)` 和 `fillBorder(...)`。不再提供声明式网格层。 |
+| `ItemSpec.Builder#data(Valued)` / `data(NonValued)` | 方法保留；组件在每次渲染时应用，但不写入 JSON 快照。 |
+| `ItemSpec.Builder#glint` / `tooltipHidden` / `hiddenInTooltip` | `glint(Boolean)`、`tooltipHidden(boolean)` 与 `hiddenComponents(...)`；typed 字段会写入快照。 |
+| `ItemSpec.Builder#amount`（1..64） | `amount(int)`，范围改为 1..99，与 `minecraft:max_stack_size` 一致。 |
+| `ItemSpec.Builder#remove(...)` | `remove(DataComponentType)`（`unsetData`）或 `reset(DataComponentType)`（`resetData`）。 |
+| `ItemSpec` 值相等 | `equals` / `hashCode` 比较全部属性，包括文本模板。 |
+| 持久化 marker `marker(NamespacedKey, PersistentDataType, value)` | `Pdc.Key.of(plugin, name, PersistentDataType)` 配合物品堆、实体/玩家、方块实体、区块与世界的 `Pdc.of` / `Pdc.View.of`；`Pdc.Json` 为存储编码和解码插件值。物品描述仍以 Data Components 为契约（ADR-0023、ADR-0028）。 |
+| `Menu#refresh` | `zero.ui().update(player, menu)`；行数必须一致，标题变化会重新打开菜单。 |
+| 点击后刷新菜单 | `Button.refresh(icon, player -> zero.ui().update(player, next))`；`Button.of` 仍会先关闭菜单。 |
+| 分页背包 | `PagedMenu.builder(title, rows, entries)`；最后一行保留为导航栏。 |
+| `Menu.Builder.fill(...)` | 方法保留；填充按钮不会执行操作，点击后菜单保持打开。与 `fill` 同时使用时 `fillBorder` 优先占用边界。 |
+| 菜单关闭/清理回调 | `Menu.Builder.onClose(Consumer<Player>)`。 |
+| 表单取消处理 | `Form.Builder.onCancel(Consumer<Player>)`。 |
+| 会话检查 | `zero.ui().isOpen(player)` / `current(player)`。 |
+| `Messages` / `MessageKey` / `Text` / `Arg` | `dev.akinova.zero.*` 下的同名类型；`Text.of(key, args...)` 会延迟携带参数。 |
+| `Messages.forEachRecipient` / `sendActionBar` | 方法保留。 |
+| `Messages#isDefined(MessageKey, Locale)` | `messages.has(key)` / `has(path)`（任意已加载语言）；`has(key, audience)` 和 `has(key, locale)` 还会做语言感知检查。 |
+| `NotificationService#sendTitleNotification` / `sendSubTitleNotification` | `messages.sendTitle(audience, title, subtitle, fadeIn, stay, fadeOut, args...)`，两个 `Text` 和三个 `Duration`。 |
+| `NotificationService#sendBossBarNotification` | 核心库不提供；直接使用 `Audience#showBossBar`。 |
+| `LocaleResolver` | `api.text.LocaleResolver`，通过 `ZeroBuilder.localeResolver(...)` 安装。 |
+| `UltiToolsAPI.reload(this)` / `ReloadReport` | `zero.reload()` 返回 `api.runtime.ReloadReport` 并汇总各模型失败；按 key 绑定的调度会在重载后重新解析。 |
+| `Players.all()` / `Players.online()` | `zero.selection().onlinePlayers()`；`all()` 是不再单独提供的别名。 |
+| `Players.near(location, radius)` / `Players.withPermission(node)` | `selection.playersNear(location, radius)` / `selection.playersWithPermission(node)`。 |
+| `Players.of(uuid)` / `Entities.of(uuid)` | `selection.player(uuid)` / `selection.entity(uuid)`；操作实时句柄前检查 `isPresent()`。 |
+| `Entities.near(location, radius)` / `Entities.type(type)` / `Entities.inWorld(world)` | `selection.entitiesNear(location, radius)` / `selection.entitiesOfType(type)` / `selection.entitiesInWorld(world)`。 |
+| `Chunks.inRadius(location, radius)` | `selection.loadedChunksNear(location, radius)`；只选择已加载区块。 |
+| `Selection` / `LiveSelection` / `SnapshotSelection` / `SingleSelection` / `Handle` / `ReadOnlyProperty` / `NumericProperty` | 同名类型位于 `dev.akinova.zero.api.runtime.selection`。实时 Selection 在全局线程求值；快照会冻结成员关系。将工作交给其他线程前先复制 UUID 等普通值。 |
+| `@EventListener` | 与插件同寿的监听器使用 `@Component` 加 `Listener`。 |
+| `TempListener.common(Event.class)` / `SimpleTempListener` | `zero.listener(Event.class)` / `ZeroListener.Builder`；没有静态注册表，监听器由所属 `Zero` 实例跟踪并在关闭时移除。 |
+| Folia `Bukkit.getScheduler()` / 手动 `RegionScheduler` / `EntityScheduler` 分支 | `zero.executors().global()` / `async()` / `region(location)` / `entity(entity)`；`Execution.thenOn(...)` 回到所属上下文。`Scheduler` 保留其全局/异步接口，`Handle#execute` 覆盖已解析的玩家或实体句柄。 |
+| `EconomyUtils` / `TeleportService` / `EmailService` | 领域逻辑保留在插件中，参阅[示例集](/docs/examples)。 |
+
+两点容易遗漏的说明：
+
+- **运行时命令。** Zero `0.11.0` 可以在激活后安装命令。给类标注 `@Command(runtimeOnly = true)`，让激活扫描跳过它；构造实例并满足依赖后，调用 `zero.scope("session").command(instance)`。关闭
+  scope 会移除命令并刷新在线命令树。`CommandInstaller.register(Object)` 是底层的平台接缝；自定义
+  installer 实现必须补上该方法。
+- **数据库表结构。** 依赖自动创建或同步 SQL 表的模块需要改写为显式 `@Migration` 类，并在异步启动任务中运行 `database.migrations().scan(...).run()`。Zero 绝不从实体类推导表，也不会自动运行迁移。详见[显式迁移](/docs/guides/data/migrations)和
+  [事务与限制](/docs/guides/data/limits)。
+
+注入 `SelectionService` 或调用 `zero.selection()`。在全局线程求值实时 Selection，避免 `ZERO-5005`。快照会冻结成员关系。将工作交给其他线程前先复制 UUID 等不可变值。快照中的 Bukkit 对象仍受线程归属约束。具体见[选择查询](/docs/guides/selection)。
+
+## 验证结果
+
+分别在两个插件上核对成功调用、被拒绝的调用和重启结果。在数据副本上完成导入后核对记录数及代表性编号。
+
+**相关文档** · [接入已有 JavaPlugin](/docs/getting-started/progressive-adoption) · [测试插件](/docs/guides/testing)

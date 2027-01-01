@@ -8,6 +8,7 @@ import { Step, Steps } from 'fumadocs-ui/components/steps';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import { TypeTable } from 'fumadocs-ui/components/type-table';
 import defaults, { createRelativeLink } from 'fumadocs-ui/mdx';
+import { ExtensionBadge } from './extension-badge';
 import { RedirectPage } from '@/components/redirect-page';
 import type { MDXComponents } from 'mdx/types';
 
@@ -20,8 +21,27 @@ export function getMDXComponents(page: typeof source.$inferPage, locale: Locale)
     const resolved = source.resolveHref(href, page);
     return localize(scopeDocsHref(resolved, page.url, locale), locale);
   };
+  const sectionExtensions = page.data.sectionExtensions;
+  const heading = (tag: 'h2' | 'h3') => {
+    const Heading = defaults[tag];
+    return function SectionHeading(props: React.HTMLAttributes<HTMLHeadingElement>) {
+      const id = props.id;
+      if (!id || !sectionExtensions || !Object.hasOwn(sectionExtensions, id)) {
+        return <Heading {...props} />;
+      }
+      return (
+        <div className="heading-with-badge">
+          <Heading {...props} />
+          <ExtensionBadge id={sectionExtensions[id]} locale={locale} />
+        </div>
+      );
+    };
+  };
+
   return {
     ...defaults,
+    h2: heading('h2'),
+    h3: heading('h3'),
     Accordion,
     Accordions,
     File,

@@ -1,0 +1,10 @@
+{
+  "title": "Example projects",
+  "pagesIndex": "index",
+  "pages": [
+    "demo",
+    "plain",
+    "libraries",
+    "ultraft"
+  ]
+}

@@ -1,0 +1,376 @@
+---
+title: "Refresh a view when state changes"
+description: "Track a value and stop its effects when a view closes."
+---
+
+Model stock as a value. Derive the display label from it, then let one effect redraw the open view. Attach the effect to a scope that ends with the view. A player who opens the shop twice should never leave two redraws running.
+
+## Track a change
+
+Inject `SignalScope` or obtain it from `zero.signals()`. Run this code on the global thread.
+
+```java
+Signal<Integer> stock = signals.state(10);
+ReadOnlySignal<Boolean> soldOut = signals.computed(ref -> stock.get() <= 0);
+
+signals.effect(ref -> {
+    if (ref.watch(soldOut)) {
+        logger.info("Sold out");
+    }
+});
+```
+
+`stock` is the source of truth. `soldOut` is derived. The effect runs once immediately and again when
+`stock` invalidates `soldOut`. A change from 10 to 9 still runs the effect, even though `soldOut` stays
+false: the derived value was invalidated, and effects re-run on invalidation rather than on a value
+comparison. For a one-time transition, compare the previous and current flag in the effect. A repeated
+write of 9 is suppressed at the state signal because the state itself did not change.
+
+## Computed values
+
+`computed` is lazy and memoized:
+
+```java
+ReadOnlySignal<Integer> total = signals.computed(ref ->
+        ref.watch(price) * ref.watch(quantity));
+
+int now = total.get();   // computes once
+int again = total.get(); // cached
+```
+
+- The first read computes; later reads return the cached value until a dependency changes. Creating
+  the computed node and reading it both require the global thread.
+- `get()` registers a dependency when called during an evaluation; `peek()` reads without tracking.
+- A computation must be pure. Writing a signal from a computed value fails with `ZERO-4204`.
+- Resources created by the computation can be released with `ref.onDispose(...)`; cleanups run in
+  reverse registration order before the next computation and when the node is disposed.
+- A computed value may depend on signals in its own scope or in an ancestor scope; a signal from a
+  child, sibling or unrelated graph fails with `ZERO-4201`.
+
+Use `peek()` sparingly: it is the right tool inside an effect that must not re-run for one particular
+read, and the wrong tool when you actually want the dependency.
+
+## Effects and batching
+
+```java
+Subscription subscription = signals.effect(ref -> {
+    int stock = ref.watch(stockSignal);
+    if (stock == 0) {
+        logger.info("Sold out");
+    }
+});
+```
+
+- The body runs immediately on the global thread, then again after any signal it read changed.
+- Writes performed by the body settle before the outer call returns: effects triggered by those
+  writes run synchronously before the write call returns to your code.
+- `ref.onDispose(...)` registers cleanup for this evaluation; cleanups run in reverse registration
+  order before the next evaluation and when the effect is disposed.
+- The returned `Subscription` disposes the effect; `dispose()` is idempotent, including after the
+  scope closed, and a disposed effect is released from the owning scope instead of being retained.
+- Writes in a batch are visible to reads immediately; effects run once at the end of the outermost
+  batch. Nested batches settle at the outer end. If the batch action throws, pending effects still run
+  and the exception is rethrown.
+
+<Accordions>
+  <Accordion title="The first run fails">
+    `effect(...)` throws `ZERO-4205`, disposes the effect and removes it from the scope. No later
+    change retriggers it. An effect that may fail on startup should validate its inputs before
+    reading state, or be created inside a guarded path that can retry.
+  </Accordion>
+  <Accordion title="A later run fails">
+    The failure is reported to the scope's failure handler with `ZERO-4205`; the effect keeps the
+    dependencies it observed on its last successful run, so a later change can retrigger recovery.
+    Reads that were reached only during the failed run are not added as dependencies until a run
+    succeeds, so make sure a recovery trigger is already watched on the successful path.
+  </Accordion>
+  <Accordion title="An effect closes its own scope">
+    Closing a scope from an effect is accepted: the scope is marked closed immediately (new writes and
+    nodes fail with `ZERO-4203`), while node disposal is deferred until the current evaluation, batch
+    or dispatch finishes. During that disposal, cleanup actions may still write state signals of the
+    closing scope and dispose sibling subscriptions.
+  </Accordion>
+  <Accordion title="Two effects keep invalidating each other">
+    Effect dispatch runs in rounds: each effect pending at the start of a round runs once with the
+    latest values, in creation order, and effects invalidated by that round run in the next round.
+    After 100 rounds the update guard stops, clears the pending effects and reports `ZERO-4206` to the
+    failure handler. The guard counts rounds, not individual effects, so one write with a large fan-out
+    — for example one observer per online player — is fine. An endless ping-pong is a graph bug:
+    restructure it or read with `peek()`.
+  </Accordion>
+</Accordions>
+
+<Callout type="warn" title="What an effect may not do">
+An effect may read and write signals and close its scope. It may **not** create nodes (state,
+computed, async, fork) or dispose a subscription; both fail with `ZERO-4204`. Create nodes outside
+the effect and use `ref.onDispose(...)` for per-evaluation cleanup. A `Ref` is valid only during its
+own evaluation; storing it or using it later also fails with `ZERO-4204`.
+</Callout>
+
+## Scopes and ownership
+
+A **scope** owns its nodes. The root is created on first injection or accessor use.
+`Zero.close()` disposes it after the components' `@PreDestroy` callbacks. Resource scopes close before
+components; see [Resource scopes](/docs/guides/scopes) when state shares a lifetime with listeners or tasks.
+
+```java
+SignalScope root = zero.signals();
+SignalScope cart = root.fork("cart-" + playerId);
+try (cart) {
+    // nodes created from `cart` are disposed when the block exits
+}
+```
+
+Rules:
+
+- A child may depend on its own signals and on signals from its ancestors, including its parent.
+- A dependency on a child, a sibling or an unrelated graph fails with `ZERO-4201`. A self-dependency
+  from a computed to itself is also rejected.
+- Closing a child does not close the parent; closing the parent closes children first, then its nodes
+  in reverse creation order, then its `onClose` callbacks. Cleanup failures are reported with
+  `ZERO-4207` and do not stop the remaining cleanup.
+- After close, using a node fails with `ZERO-4203`. During the scope's own close, cleanup actions may
+  write signals and dispose sibling subscriptions; the signal graph is disposed last and the
+  re-dispose of an already-disposed subscription stays a no-op.
+- `fork()` names are for failure messages only (for example `root/cart-7 effect #3`); they are not
+  unique keys and not used for lookup.
+- `onClose` callbacks run in reverse registration order after children and nodes; disposing the
+  returned `Subscription` removes the callback.
+
+The usual pattern is one root scope plus a child per player or per arena. `@PlayerCache` closes the
+child for you:
+
+```java
+@Component
+public final class Carts {
+    private final SignalScope root;
+    @PlayerCache private final Map<UUID, SignalScope> scopes = new ConcurrentHashMap<>();
+
+    public Carts(SignalScope root) {
+        this.root = root;
+    }
+
+    public SignalScope of(Player player) {
+        return scopes.computeIfAbsent(player.getUniqueId(),
+                id -> root.fork("cart-" + id));
+    }
+}
+```
+
+`Map<UUID, SignalScope>` is exactly what `@PlayerCache` understands: it removes the entry and closes
+the `AutoCloseable` value when the player quits. On Folia the runtime hands that close to the global
+thread, where signal scope operations belong.
+
+## Async loading
+
+```java
+AsyncSignal<List<String>> names = signals.async(
+        zero.scheduler(),
+        this::readNamesFromFile);
+
+List<String> visible = names.get().valueOrElse(List.of());
+// Later, when the file changes, call names.refresh() on the global thread.
+```
+
+- `signals.async(scheduler, loader)` starts the loader on an async thread immediately.
+- The result is published on the global thread. A loader that throws or returns `null` publishes
+  `AsyncValue.Error`.
+- `AsyncSignal<T>` is a `ReadOnlySignal<AsyncValue<T>>`; `get()` returns the current
+  `AsyncValue.Loading`, `Data` or `Error` and is a snapshot read that works on any thread.
+- `get().previousValue()` keeps the last successful value while a new load is in flight or after a
+  failed refresh, so a view does not flash empty. `valueOrElse(fallback)` returns the loaded value,
+  then the previous value, then the fallback.
+- `refresh()` starts a new load, publishes a loading state that keeps the previous value, and
+  discards the result of the load it superseded. A late result never overwrites a newer load.
+- If the scheduler rejects the asynchronous submission (for example because the scheduler is already
+  closed), the signal publishes `AsyncValue.Error` and reports `ZERO-4205` instead of staying in
+  `Loading` forever. Refreshing after that fails with `ZERO-4203` because the async signal has stopped.
+- Closing the owning scope stops delivery; late results are ignored.
+- The loader may read an external file. Keep Bukkit objects and Zero repository calls on the owning
+  server thread. Publish immutable results.
+
+```java
+ReadOnlySignal<AsyncValue<List<String>>> value = names;
+signals.effect(ref -> {
+    AsyncValue<List<String>> current = ref.watch(value);
+    if (current.isLoading()) {
+        logger.fine("Reloading names");
+    } else if (current.error().isPresent()) {
+        logger.warning("Name load failed: " + current.error().get().getMessage());
+    }
+});
+```
+
+## Integrating with a menu and a reload
+
+Give each open menu a child scope. Read the **shared** stock signal in the effect. Copying its current
+value into a new state signal would disconnect the menu from later stock changes.
+
+```java
+import dev.akinova.zero.api.item.Items;
+import dev.akinova.zero.api.runtime.signal.ReadOnlySignal;
+import dev.akinova.zero.api.runtime.signal.SignalScope;
+import dev.akinova.zero.api.ui.Menu;
+import dev.akinova.zero.api.ui.UiService;
+import dev.akinova.zero.kernel.runtime.Component;
+import dev.akinova.zero.kernel.text.Text;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+@Component
+public final class StockMenu {
+    private final SignalScope root;
+    private final UiService ui;
+
+    public StockMenu(SignalScope root, UiService ui) {
+        this.root = root;
+        this.ui = ui;
+    }
+
+    public void open(Player player, ReadOnlySignal<Integer> stock) {
+        SignalScope view = root.fork("stock-" + player.getUniqueId());
+        try {
+            ui.open(player, menu(stock.peek(), view));
+            view.effect(ref -> {
+                int remaining = ref.watch(stock);
+                if (player.isOnline() && ui.isOpen(player)) {
+                    ui.update(player, menu(remaining, view));
+                }
+            });
+        } catch (RuntimeException failure) {
+            view.close();
+            throw failure;
+        }
+    }
+
+    private Menu menu(int remaining, SignalScope view) {
+        var icon = Items.builder(Material.DIAMOND)
+                .name(Text.plain("In stock: " + remaining)).build();
+        return Menu.builder(Text.plain("Shop"), 1)
+                .button(0, 4, icon, p -> p.sendMessage("Stock: " + remaining))
+                .onClose(p -> view.close())
+                .build();
+    }
+}
+```
+
+Inject `Stock` and `StockMenu` into a command, then call `stockMenu.open(player, stock.view())`.
+The first effect run happens immediately and repaints the same values once; later runs repaint after
+stock changes. Keep the close hook on **every** menu produced by `update`, because the current menu
+owns the next close notification. A normal close, quit or replacement with `open` releases the child;
+the root closes remaining children at shutdown.
+
+<Callout type="warn" title="The menu example is Paper-shaped">
+On Folia, signal effects run on the global thread while a player's inventory belongs to the player's
+region. A `ui.update` or `ui.open` from the effect is not safe there, and a menu close callback that
+calls `view.close()` directly runs on a region thread while signal scope close requires the global
+thread. Hand off both: in the effect, use `zero.executors().entity(player).execute(() -> ui.update(...))`
+and update only if the player is still online and the menu is open; in `onClose`, hand `view.close()`
+to `zero.executors().global().execute(view::close)`. On Paper the example works as written.
+</Callout>
+
+For a reloadable setting, inject `SignalScope` into a config model. Initialize the signal in the
+constructor, publish file values in `onBound` and republish them in `onReload`.
+
+```java
+@ConfigFile("limits.yml")
+public final class ShopLimits extends ConfigModel {
+    @Entry @Range(min = 1, max = 64)
+    private int maxItems = 16;
+    private final Signal<Integer> capacity;
+
+    public ShopLimits(SignalScope root) {
+        capacity = root.state(maxItems);
+    }
+
+    @Override protected void onBound() { capacity.set(maxItems); }
+    @Override protected void onReload() { capacity.set(maxItems); }
+
+    public ReadOnlySignal<Integer> capacity() { return capacity.asReadOnly(); }
+}
+```
+
+For a declared model the constructor runs during activation before the first bind, so the initial
+signal value is the Java field default; `onBound` then publishes the loaded value. A failed
+validation skips `onReload` and keeps the previous values. If `onReload` throws, the model already
+contains the new values and the failure is reported. Check the
+[reload report](/docs/guides/configuration) before reporting success.
+
+## Threading and failures
+
+| Operation | Thread |
+| --- | --- |
+| Create scope/child, state, computed, effect, async, fork, batch | Global |
+| Register `onClose`, dispose a `Subscription` | Global |
+| `Signal.set` / `update`, computed `get`, effect body | Global |
+| State `get`/`peek`, `AsyncSignal.get`/`isLoading`, `Subscription.isDisposed`, `isClosed` | Any |
+| `AsyncSignal.refresh` | Global |
+| Async loader | Async |
+
+Writes, computed reads, effect dispatch and scope lifecycle require the global thread and fail with
+`ZERO-4202` otherwise. The root scope uses the runtime's global-thread check; `SignalScope.create`
+accepts a guard for tests and embedding.
+
+| Code | Meaning |
+| --- | --- |
+| `ZERO-4201` | Dependency on a descendant, sibling, self, foreign graph or non-library signal |
+| `ZERO-4202` | Graph operation off the global thread |
+| `ZERO-4203` | Use after disposal |
+| `ZERO-4204` | Illegal operation during an evaluation: write in computed, node creation or subscription disposal in effect, `Ref` used after evaluation |
+| `ZERO-4205` | Effect or cleanup failed, first-run failure, or async load could not be scheduled |
+| `ZERO-4206` | Update did not settle after 100 dispatch rounds |
+| `ZERO-4207` | A cleanup failed while closing a scope |
+
+The production failure handler logs at warning level and includes the operation, location and code.
+In tests, pass a handler that fails the test so a swallowed effect failure cannot pass silently.
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### Load data without blocking the server [#case-async-load]
+
+`AsyncSignal` handles independent file I/O. This example reads a plugin-owned text file, one
+announcement per line, using a path captured on the global thread.
+
+```java
+@Component
+public final class Announcements {
+    private final AsyncSignal<List<String>> lines;
+
+    public Announcements(SignalScope signals, Scheduler scheduler, JavaPlugin plugin) {
+        Path file = plugin.getDataFolder().toPath().resolve("announcements.txt");
+        lines = signals.async(scheduler, () -> {
+            try {
+                return List.copyOf(Files.readAllLines(file));
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
+    }
+
+    public void refresh() { lines.refresh(); }
+
+    public void send(Player player) {
+        AsyncValue<List<String>> state = lines.get();
+        if (state.error().isPresent()) {
+            player.sendMessage("Could not load announcements");
+        } else if (state.previousValue().isPresent()) {
+            state.previousValue().orElseThrow().forEach(player::sendMessage);
+        } else {
+            player.sendMessage("Loading...");
+        }
+    }
+}
+```
+
+Keep live server state out of the loader; with the default JSON store, repository calls also stay on
+the global thread, while a database-backed repository must run off the main thread. Call `refresh()`
+on the global thread after replacing the file. A refresh keeps the last successful value while
+loading, superseded loads cannot publish, and closing the scope stops delivery.
+
+## Check the result
+
+Change stock while the view is open and after it closes. Count redraws in each case. A disposed view must receive none.
+
+**Related pages** · [Signals](/docs/api/zero-core/signals) · [Close a session cleanly](/docs/guides/scopes)

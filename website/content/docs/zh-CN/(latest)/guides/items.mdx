@@ -1,0 +1,204 @@
+---
+title: "渲染与保存物品"
+description: "复用物品描述，避免玩家之间共享可变物品堆。"
+---
+
+先构建不可变的 `ItemSpec`，发给不同玩家时分别渲染物品堆。插件创建的物品可以保留原始描述。若物品来自玩家，先确定哪些组件必须在往返存储后保留，再选保存方式。
+
+## 构建物品
+
+```java
+ItemSpec icon = Items.builder(Material.DIAMOND)
+        .name(Text.parsed("<aqua>Diamond"))
+        .lore(Text.plain("Right-click to buy."), Text.plain("Price: 50 coins"))
+        .amount(1)
+        .build();
+```
+
+`ItemSpec` 不可变。builder 调用会修改并返回 builder，`build()` 冻结为值对象。`icon.toBuilder().amount(2).build()`
+可派生新描述而不影响原描述。两个描述的所有字段按值相等时即相等，包括文本模板、组件值和原始组件；因此只要传入的原始组件值本身具备值相等语义，`ItemSpec` 就可以安全地作为菜单缓存键。
+
+| Builder | 含义 |
+| --- | --- |
+| `builder(Material)` | 创建描述；旧版材质以及 `AIR`/`CAVE_AIR`/`VOID_AIR` 会被拒绝 |
+| `amount(int)` | 堆叠数量，1 至 99 |
+| `name(Text)` | 显示名称 |
+| `lore(Collection<Text>)` / `lore(Text...)` | 替换描述行 |
+| `addLore(Text...)` | 追加描述行 |
+| `glow()` / `glint(Boolean)` | 不附魔的光效覆盖；`glint(false)` 显式关闭，`null` 清除 |
+| `enchant(Enchantment, int)` / `enchantments(Map)` | `minecraft:enchantments` 组件；等级 1 至 255 |
+| `tooltipHidden(boolean)` / `hiddenComponents(...)` / `addHiddenComponent(...)` | 隐藏整条提示框或指定组件 |
+| `customModelData(Integer)` | 旧版自定义模型数据；设置时清除现代组件 |
+| `customModelDataComponent(CustomModelData)` | 现代自定义模型数据（float、flag、string、color）；设置时清除旧版值 |
+| `marker(String)` | 写入物品堆和快照的可选插件标记 |
+| `component(type, value)` | 设置受控的有值组件 |
+| `flag(type)` | 设置受控的 `unbreakable` 标记 |
+| `data(type, value)` / `data(type)` | 允许列表外的任意组件（仅渲染时生效） |
+| `remove(type)` / `reset(type)` | 移除组件或恢复材质原型值 |
+| `toBuilder()` | 复制为独立的 builder |
+| `build()` | 冻结描述 |
+
+## 渲染
+
+```java
+ItemStack stack = zero.items().render(icon);
+```
+
+`zero.items()` 是插件作用域的渲染器。两个重载都使用 `ItemMarker.forPlugin(plugin)`，并通过 `Messages`
+解析目录键：不带 viewer 时使用回退语言，带 viewer 时按该玩家的语言解析。
+
+```java
+ItemStack localized = zero.items().render(icon, player);
+```
+
+没有 `Zero` 实例时可以使用静态帮助方法。所有渲染调用都要求全局线程，因为解析注册表组件需要读取服务端注册表。
+
+| 静态调用 | 写入的标记 | 目录键 |
+| --- | --- | --- |
+| `Items.render(spec)` | 默认标记（`zero:*`） | 不解析；`Text.key`/`Text.of` 显示为键文本 |
+| `Items.render(spec, marker)` | 指定标记 | 不解析 |
+| `Items.render(spec, messages, viewer)` | 默认标记 | 按 `viewer` 解析 |
+| `Items.render(spec, messages, viewer, marker)` | 指定标记 | 按 `viewer` 解析 |
+
+`Items.render(spec)` 不会查询目录。如果名称或描述行使用了目录键，应通过 `Messages` 或 `zero.items()` 渲染，否则玩家会看到原始键文本。如果某个目录键在所有语言中都缺失，它也会显示为键文本并记录一次警告；因此在面向玩家的代码中请使用 `zero.items().render(spec, viewer)`，并在重载后检查目录。
+
+## 标记与回读
+
+标记是写入持久数据的一小段字符串。它让你无需依赖显示名称就能识别插件自己的物品：
+
+```java
+ItemSpec shopIcon = Items.builder(Material.EMERALD)
+        .name(Text.parsed("<green>Buy diamond"))
+        .marker("shop:buy-diamond")
+        .build();
+
+ItemMarker marker = ItemMarker.forPlugin(zero.plugin());
+ItemStack stack = zero.items().render(shopIcon, player);
+Optional<ItemSpec> read = Items.read(stack, marker);
+Optional<String> action = marker.readFrom(stack);
+```
+
+`ItemMarker.forPlugin(plugin)` 使用插件命名空间下的两个键：`item_marker` 保存可选标签，`item_spec` 保存
+JSON 快照。默认标记使用 `zero:item_marker` 和 `zero:item_spec`；`ItemMarker.write/read/clear` 是它的静态快捷方法。标签也会记录在快照中，因此可读的快照会恢复 `spec.marker()`。你可以只清除标签而保留描述；没有标签的描述仍然可以回读。
+
+| 渲染调用 | 用以下方式读取描述 | 用以下方式读取可选标记文本 |
+| --- | --- | --- |
+| `zero.items().render(spec)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `zero.items().render(spec, player)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `Items.render(spec, marker)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `Items.render(spec, messages, viewer, marker)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `Items.render(spec)` | `Items.read(stack)` | `ItemMarker.read(stack)` |
+| `Items.render(spec, messages, player)` | `Items.read(stack)` | `ItemMarker.read(stack)` |
+
+读取时必须使用与渲染时匹配的键对。`zero.items()` 的两个重载共享插件标记，因此
+`zero.items().render(spec)` 和 `zero.items().render(spec, player)` 都用同一个 `ItemMarker.forPlugin(plugin)`
+回读。静态 `Items.render(spec)` 保留默认标记。
+
+- `Items.read` 在快照键缺失或无效时返回空 Optional，不要求标签键存在。
+- `ItemMarker.readFrom` 只读取标签，从不校验快照；`clearFrom` 只移除标签，快照保持不变。
+- 有效快照表示原始描述，即使之后可变物品堆被修改。移除或重置组件会按键记录，因此 `Items.read` 返回相同的
+  `removedComponents()` / `resetComponents()` 集合。
+- 标签必须匹配 `[A-Za-z0-9_.:-]{1,64}`。`Items.builder(...).marker(...)`、`ItemMarker.writeTo` 和
+  `ItemMarker.write` 对其他值抛出 `IllegalArgumentException`。
+- 需要自定义键名时，构造 `new ItemMarker(markerKey, specKey)`；两个键都不能为 null。
+
+<Callout type="info" title="回读用于检查，不用于复制行为">
+`Items.read(stack)` 返回的是快照中记录的意图：类型化字段和受控组件表。它不检查实时物品堆，因此看不到原始
+`data(...)` 组件、之后的 NBT 修改或其他插件的改动。识别物品时先检查标记；重建物品时渲染读回的描述，并重新应用原始组件。
+</Callout>
+
+## 类型化持久数据
+
+`ItemMarker` 和物品快照属于 Zero 的物品契约。自己的类型化值请使用 `Pdc`：键绑定在插件命名空间下，适用于物品堆、实体（含玩家）、方块实体状态、区块和世界。
+
+```java
+Pdc.Key<Integer> kills = Pdc.Key.of(zero.plugin(), "kills", PersistentDataType.INTEGER);
+Pdc data = Pdc.of(player);
+data.set(kills, data.get(kills).orElse(0) + 1);
+
+Pdc.View readOnly = Pdc.View.of(stack);
+int current = readOnly.get(kills).orElse(0);
+```
+
+- `Pdc.Key.of(plugin, name, PersistentDataType)` 在插件命名空间下创建键；键无法访问其他插件的数据。命名空间键与数据类型都相同时两个键才相等；键是不可变值，可以保存在 `static final` 字段中。
+- `Pdc.of(holder)` 返回可写句柄；`Pdc.View.of(holder)` 返回只读视图。支持的持有者是 `ItemStack`（其
+  `ItemMeta`）、`Entity`/`Player`、`TileState`、`Chunk` 和 `World`。`Pdc.view()` 返回可写句柄的只读视图。
+- 键不存在、以不同原始类型存储，或无法按该键的数据类型解码时，读取返回空。句柄提供 `get`、`has`、`keys`、
+  `isEmpty`、`set` 和 `remove`；`keys()` 列出容器中所有命名空间的键。
+- 物品写入会读取当前 metadata、应用改动并写回一次；没有 metadata 的物品（例如 `AIR`）读取为空，写入抛出
+  `IllegalArgumentException`。方块实体状态写入会调用一次 `update()`，服务端拒绝时抛出 `IllegalStateException`。
+- `Pdc.Json.encode(plugin, view)` 输出确定性的 version 1 JSON 文档，只包含本插件命名空间。
+  `Pdc.Json.decode(plugin, json, Pdc.of(holder))` 先校验整个文档，再替换该插件的顶层键并一次性提交；校验失败不会改动目标。其他命名空间的键在编码时被跳过，在解码时被拒绝。
+- JSON 格式为 `{"version":1,"entries":{...}}`。每个条目把完整 `namespace:key` 映射到
+  `{"type":"...","value":...}`。支持的类型标签有 `byte`、`short`、`integer`、`long`、`float`、`double`、
+  `string`、`byte_array`、`integer_array`、`long_array` 和 `container`（嵌套条目）。布尔值使用 byte 原始类型；
+  自定义类型通过其支持的原始存储写入，并解码回内置原始类型；列表存储及其他不支持的原始类型在编码时抛出
+  `IllegalArgumentException`，并指出对应的键。
+- 双向限制为 64 层嵌套和 1,048,576 个字符；嵌套 PDC 容器最多 30 层。
+- 线程与区域归属遵循持有者的规则；物品 metadata 由调用方拥有。`Pdc` 不会切换线程，也不检查线程。
+  `ItemMarker`/`Items` 的键与快照格式保持不变。
+
+## 保存任意物品堆
+
+对于玩家获得、而非你构建的物品，使用编解码器：
+
+```java
+String encoded = Items.encode(stack);       // Base64 of Paper's versioned NBT bytes
+ItemStack restored = Items.decode(encoded);
+```
+
+- `encodeAll`/`decodeAll` 处理 `ItemStack[]`，保留顺序和空槽位。
+- `isEncoded` 尝试解码单个物品堆。已经需要解码结果时不要重复解码。
+- `decode`/`decodeAll` 对非法 Base64 或非法物品数据抛出 `IllegalArgumentException`；`isEncoded(null)` 和
+  `isEncoded("")` 返回 `false`。
+- 载荷由 Minecraft 而非 Zero 进行版本管理，并受服务端物品 NBT 限制约束。它会随服务端版本迁移，但不是跨服协议，也不应交给其他工具解析。
+- 把字符串存入列（`@Column("item") private String item;`），读取时再解码。把编码文本当作不透明的持久数据。
+- 不要用 `encode` 保存目录构建的图标；描述加标记更小、可读、可本地化，也能用 `Items.read` 检查。
+
+## 菜单中的物品
+
+菜单从 `ItemSpec` 渲染 `Button`；平台在菜单打开和每次更新时按查看者渲染：
+
+```java
+Button buy = Button.of(
+        Items.builder(Material.DIAMOND)
+                .name(Text.of(messages.key("shop.buy-name"), Arg.number("price", 50)))
+                .build(),
+        player -> shops.buy(player, Material.DIAMOND, 1));
+```
+
+菜单图标应保存描述而非物品堆：同一描述可被所有玩家复用，并按查看者重新渲染。如果需要按玩家变化的描述，请在点击处理器或菜单工厂中构建描述，不要在模块加载时只构建一次。按钮与会话生命周期见
+[菜单与对话框](/docs/guides/menus-and-dialogs)。
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 数据组件、附魔光效与提示框 [#case-data-components]
+
+```java
+ItemSpec blade = Items.builder(Material.DIAMOND_SWORD)
+        .name(Text.parsed("<gold>Blade"))
+        .enchant(Enchantment.SHARPNESS, 5)
+        .glint(true)
+        .tooltipHidden(false)
+        .addHiddenComponent(DataComponentTypes.ATTRIBUTE_MODIFIERS)
+        .customModelDataComponent(CustomModelData.customModelData().addString("blade").build())
+        .remove(DataComponentTypes.UNBREAKABLE)
+        .build();
+
+ItemStack stack = zero.items().render(blade, player);
+ItemSpec restored = Items.read(stack, ItemMarker.forPlugin(zero.plugin())).orElseThrow();
+```
+
+类型化字段——附魔光效、附魔、提示框隐藏、隐藏组件和现代自定义模型数据——都支持快照，可由 `Items.read` 还原。`component(...)` 和 `flag(...)` 覆盖小型受控白名单（最大堆叠、最大耐久、耐久、附魔光效覆盖、物品模型、提示框样式、不可破坏）；`remove(...)` 对应 `unsetData`，`reset(...)` 对应 `resetData`，两者最后执行。`glow()` 是 `glint(true)` 的简写，设置的是 `enchantment_glint_override`，而不是隐藏附魔。
+
+<Callout type="warn" title="原始数据组件只影响渲染">
+`data(...)` 设置的值会写入渲染后的物品堆，但不会进入 JSON 快照，因此 `Items.read` 不会返回它们；白名单之外的组件请使用 `data(...)`，例如 `.data(DataComponentTypes.RARITY, ItemRarity.EPIC)`。快照带有 `"version": 1`，严格校验已知字段，嵌套上限为 64 层、输入上限为 1 MiB，并拒绝 `AIR` 等非物品材质。物品渲染应在全局线程执行。
+</Callout>
+
+## 验证结果
+
+修改一份物品堆的数量，再次渲染时应得到原始数量。在测试背包里保存并恢复物品，逐项比较标记与组件。
+
+**相关文档** · [物品与配方接口](/docs/api/zero-core/items) · [注册合成配方](/docs/guides/recipes) · [Zero Demo](/docs/examples/demo)

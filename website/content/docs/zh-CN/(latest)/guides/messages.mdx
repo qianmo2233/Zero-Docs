@@ -1,0 +1,203 @@
+---
+title: "发送本地化消息"
+description: "按接收者语言解析消息键，避免把玩家输入解析成标签。"
+---
+
+先为同一个问候键准备两种语言。格式写在消息目录里，玩家名作为普通文本参数传入。如果先渲染再广播，所有接收者都会看到同一种语言。
+
+## 消息目录
+
+内置 backend 会读取插件数据目录中的文件。UltiShop 可在 `plugins/UltiShop/messages/en.yml` 中添加：
+
+```yaml
+shop:
+  bought: "<green>Bought <white><item></white> for <gold><price></gold>."
+  sold: "<green>Sold <white><item></white>."
+  balance: "<gray>Your balance: <gold><amount></gold>."
+  title: "<gradient:#ffd700:#ff8c00>UltiShop"
+  subtitle: "Choose an item"
+  hint: "Use /shop help"
+  announcement: "The shop is open!"
+  price: "<gold><price></gold>"
+```
+
+为中文客户端添加 `plugins/UltiShop/messages/zh.yml`。未提供的路径会回退到英文：
+
+```yaml
+shop:
+  bought: "<green>已购买 <white><item></white>，花费 <gold><price></gold>。"
+  title: "<gold>商店"
+```
+
+如果目录打包在 `src/main/resources/messages`，必须在任何服务读取消息之前将其解压。在 `ZeroPlugin` 中，可在主类添加如下辅助方法和 hook。文件已存在时不会覆盖管理员修改。手动管理生命周期时，在 `builder.enable()` 前调用该方法：
+
+```java
+@Override
+protected void configure(ZeroBuilder builder) {
+    installCatalog("messages/en.yml");
+    installCatalog("messages/zh.yml");
+}
+
+private void installCatalog(String path) {
+    if (!new java.io.File(getDataFolder(), path).exists()) {
+        saveResource(path, false);
+    }
+}
+```
+
+目录默认名为 `messages`，可以使用 `builder.messages("lang")` 修改；路径相对插件数据目录，不能是绝对路径，也不能逃出该目录。文件名是语言标签，例如 `en.yml`、`en_us.yml`、`zh_cn.yml`、`de-de.yml`，也接受 `.yaml`。下划线会规范为连字符，标签也会转小写，因此 `en_us.yml` 和 `en-US.yml` 都会加载为 `en-us` 目录。文件名主体不是合法语言标签时，会记录一条 `ZERO-5004` 警告并跳过该文件。
+
+Key 是嵌套 YAML 路径，读取时用点号表示，例如 `shop.bought`。每个叶子值必须是字符串：数字或布尔值会被跳过并记录 `ZERO-5004` 警告，行为等同缺失 key。空白目录文件加载零个条目。
+
+插件 namespace 由插件名派生：转小写，并把 `[a-z0-9_-]` 之外的字符替换为 `_`。`UltiShop` 的 namespace 是 `ultishop`，因此 `messages.key("shop.bought")` 对应完整 key `ultishop:shop.bought`；key 缺失时接收者看到的就是这个文本。
+
+<Callout type="info" title="消息目录何时加载">
+文本服务首次创建时才会读取目录：如果插件安装激活期命令，或有组件注入 `Messages`、`ItemRenderer` 或 `UiService`，会发生在激活期间；否则发生在首次 `zero.messages()`、`zero.items()` 或消息调用时。请在 `configure(...)` 中或 `builder.enable()` 之前解压内置目录，确保首次加载能看到它们。之后的文件修改需要 `zero.reload()` 或 `messages.reload()`。
+</Callout>
+
+## 发送消息
+
+```java
+// One player, their locale.
+messages.send(player, messages.key("shop.bought"),
+        Arg.string("item", item.name()),
+        Arg.number("price", price));
+
+// Every recipient of the server audience, each in their own locale.
+messages.send(server, messages.key("shop.announcement"));
+
+// Render without sending; useful for item names and GUI titles.
+Component rendered = messages.render(player, messages.key("shop.title"));
+```
+
+| 方法 | 行为 |
+| --- | --- |
+| `send(audience, text, args...)` | 展开 audience 并为每位接收者单独渲染 |
+| `send(audience, key, args...)` / `send(audience, "path", args...)` | 按接收者解析目录 key；路径在插件 namespace 中解析 |
+| `sendActionBar(...)` | 同样按接收者展开，作为 action bar 发送 |
+| `sendTitle(audience, title, subtitle, args...)` | 按接收者发送标题和副标题；默认渐入 0.5 秒、停留 3 秒、渐出 1 秒 |
+| `sendTitle(..., fadeIn, stay, fadeOut, ...)` | 指定时间参数；时长不能为负 |
+| `forEachRecipient(audience, text, (recipient, component) -> ...)` | 自定义投递；简单 audience 调用一次，server audience 会展开 |
+| `render(text, args...)` | 使用配置的回退语言渲染 |
+| `render(text, locale, args...)` | 使用指定语言渲染 |
+| `render(audience, text, args...)` | 按单个 audience 的语言渲染 |
+| `renderOrDefault` / `sendOrDefault` | 按接收者回退：接收者语言链无法解析 key 时使用回退文本 |
+| `has(key)` / `has(path)` | 检查**任意**语言目录是否包含路径 |
+| `has(key, audience)` / `has(key, locale)` | 检查该接收者或该语言的链能否解析 key |
+
+广播时优先调用一次 `send(server, key)`，而不是循环调用 `send(player, key)`。audience 形式本来也会为每位接收者单独渲染，并且让广播逻辑更集中。
+
+`sendTitle` 必须提供副标题；不需要副标题时传入 `Text.plain("")`。标题和副标题都会按接收者渲染，因此两部分都可以是目录 key 并按玩家语言解析。`renderOrDefault` 和 `sendOrDefault` 接收 `MessageKey`（不是路径字符串）与回退 `Text`，并按接收者使用与渲染相同的语言链做决策。
+
+## 语言选择与回退
+
+默认 resolver 读取 `Player#locale()`；对非玩家以及客户端语言不可用时，回退到 `localeFallback`，默认值为 `Locale.US`。resolver 返回 `null` 也会使用回退语言。目录标签按小写 BCP 47 形式比较（`en-US` 变成 `en-us`）。中文客户端 `zh-CN` 的查找顺序如下：
+
+1. `zh-cn` 目录（来自 `zh_cn.yml`、`zh-CN.yml` 或 `zh_cn.yaml`）
+2. `zh` 目录
+3. 回退标签，默认是 `en-us`
+4. 回退语言 `en`
+
+非玩家 audience（控制台、`Bukkit.getServer()`）使用回退语言。可以用 `builder.localeFallback(Locale.GERMANY)` 修改回退语言；标签和语言都会随之变化。
+
+如需为玩家单独保存语言，可安装 resolver：
+
+```java
+builder.localeResolver(audience ->
+        audience instanceof Player player
+                ? languages.getOrDefault(player.getUniqueId(), Locale.US)
+                : Locale.US);
+```
+
+resolver 会在发送线程上针对每位接收者调用——标题每位接收者会调用两次，一次用于标题、一次用于副标题。请从内存映射快速读取语言，并在需要配置的回退语言时返回 `null`。
+
+## 占位符
+
+参数使用具名形式。目录中的名称对应 tag，不含 `<` 和 `>`。名称必须符合 MiniMessage 的 tag 语法
+`[a-z0-9_-]+`（小写字母、数字、`_` 与 `-`）；带点号、大写字母或空格的名称会在创建 `Arg` 时以
+`IllegalArgumentException` 被拒绝，早于任何渲染。MiniMessage 在匹配 tag 时忽略大小写，因此 `<Item>` 和 `<item>` 都会解析名为 `item` 的参数；请仍在目录和代码中使用小写名称。
+`Arg.string`、`Arg.number` 和 `Arg.parsed` 都遵循同一规则：
+
+```java
+messages.send(player, messages.key("shop.bought"),
+        Arg.string("item", item.name()),
+        Arg.number("price", price));
+```
+
+```yaml
+shop:
+  bought: "<green>Bought <item> for <price>."
+```
+
+| 工厂 | 是否转义 MiniMessage | 适用场景 |
+| --- | --- | --- |
+| `Arg.string(name, value)` | 是 | 玩家名、物品名、自由文本 |
+| `Arg.number(name, value)` | 不适用 | 数字 |
+| `Arg.parsed(name, value)` | 否 | 自行构造的可信片段 |
+
+`Text` 也可以携带自己的参数：
+
+```java
+Text.of(messages.key("shop.price"), Arg.number("price", price));
+```
+
+`Text` 参数会与传入 `send` / `render` 的参数合并。名称冲突时，调用位置提供的参数优先。
+
+## 标题、Action Bar 和物品文本
+
+```java
+messages.sendTitle(player, messages.key("shop.title"), messages.key("shop.subtitle"));
+messages.sendActionBar(player, messages.key("shop.hint"));
+```
+
+物品名称和描述由 item renderer 渲染。针对特定 viewer：
+
+```java
+ItemStack icon = Items.render(spec, messages, viewer);
+```
+
+`Items.render(spec)` 只处理 `Text.plain` / `Text.parsed`。名称使用目录键时，需要传入 `Messages`；也可使用 `zero.items().render(spec, viewer)`，它会通过插件目录解析 key。不带 viewer 的 `zero.items().render(spec)` 会使用回退语言解析 key。文本在渲染物品堆时解析，因此请为每位 viewer 重新渲染，不要复用为其他语言渲染好的物品堆。
+
+显式指定标题时间时传入 `Duration`；负时长会在显示前抛出 `IllegalArgumentException`：
+
+```java
+messages.sendTitle(player,
+        Text.key(messages.key("shop.title")),
+        Text.key(messages.key("shop.subtitle")),
+        Duration.ofMillis(250), Duration.ofSeconds(2), Duration.ofMillis(500));
+```
+
+## Key 缺失或模板错误 [#when-a-key-is-missing-or-a-template-is-broken]
+
+- Key 缺失时渲染为 `namespace:path`，并对每个 key 和请求语言记录一次 `ZERO-5004` 警告。不会抛异常，也不会阻塞命令。缺失 key 的警告会去重，直到下一次成功加载目录。
+- MiniMessage 模板格式无效时，会显示原始模板并记录 `ZERO-5004`。消息不会丢失，只是不带格式。
+- 消息目录缺失时记录 `ZERO-5004` 并把目录替换为空目录，清除之前加载的条目。命令仍会使用 key fallback 和 `sendOrDefault` 工作。
+- 目录存在但没有任何 `.yml`/`.yaml` 文件时，同样记录 `ZERO-5004` 并清空目录。非字符串叶子值会被跳过并记录警告；空白文件加载零个条目。
+- 任意 YAML 文件解析失败时，整个加载会被丢弃，上一份目录快照继续生效；不会发布只包含部分新目录的状态。
+- 重载会发布一个不可变的目录快照，并发渲染只会看到旧目录或完整的新目录，不会看到半应用的中间态；缺失 key 的警告集合是线程安全的。
+- 参数或模板问题不会让渲染抛异常：非法的 MiniMessage tag 名会在创建 `Arg` 时失败，格式错误的模板会以原始文本显示。
+
+<Callout type="warn" title="has() 针对整个目录，而不是单个接收者">
+`messages.has(key)` 和 `has(path)` 只要**任意**已加载语言包含该路径就返回 `true`，所以语言链无法解析的接收者仍会看到原始 key。需要按接收者判断时请使用 `has(key, audience)` 或 `has(key, locale)`；`sendOrDefault`/`renderOrDefault` 已经按接收者决策，链未命中时会使用 fallback 文本。公共 key 仍应在 fallback 语言中定义，让所有接收者都能解析。
+</Callout>
+
+插件目录属于可选内容且缺失时预期可用的情况下，使用 `sendOrDefault`：
+
+```java
+messages.sendOrDefault(player, messages.key("shop.optional"),
+        Text.plain("Optional message"));
+```
+
+## 重载
+
+`zero.reload()` 依次重载消息目录、所有已绑定配置和按 key 绑定的计划任务，并返回 `ReloadReport`。`messageEntries()` 是当前已加载各语言的条目总数。目录警告单独写入日志，不包含在 `report.failures()` 中，因此日志里出现 `ZERO-5004` 时 `report.successful()` 仍可能为 `true`。YAML 解析失败的重载会保留旧快照，条目数也反映旧目录；目录缺失会清空目录并报告零条目。
+
+`messages.reload()` 只重载消息目录并返回加载的条目数。它不会改动配置、命令、UI 会话或计划任务。它在调用线程读取目录并发布一个不可变快照，因此目录较大时可以安全地安排到主线程之外；通常仍在服务端线程的重载命令中调用。`zero.reload()` 必须在全局线程执行，否则以 `ZERO-5001` 失败。
+
+重载后发送消息的命令会直接使用新模板，无需重建组件。重载不会重新编译命令、重建菜单或改变已绑定的配置模型。
+
+## 验证结果
+
+给语言设置不同的两位玩家发送同一消息键。再测试缺失译文和含尖括号的名称，核对回退结果与原样显示的名称。
+
+**相关文档** · [消息与文本](/docs/api/zero-core/messages) · [创建第一个插件](/docs/getting-started/first-plugin) · [排查首次启动](/docs/troubleshooting/first-run)

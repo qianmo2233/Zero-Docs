@@ -1,5 +1,0 @@
-{
-  "title": "开发指南",
-  "description": "连接后端、管理表结构并遵守数据库语义。",
-  "pages": ["backends", "migrations", "limits"]
-}

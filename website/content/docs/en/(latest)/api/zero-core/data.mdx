@@ -1,0 +1,326 @@
+---
+title: "Repository and query"
+description: "Inspect entity keys, query windows and persistence boundaries."
+---
+
+`repository.query()` returns a fluent builder. `Query.all()` returns a value you can pass to methods that take `Query`. Use the overload signature to distinguish these two paths before chaining a terminal operation.
+
+## Minimal use
+
+Here homes is an open repository. Read on the global thread for JSON and off it for a database.
+
+```java
+var firstFive = homes.query().orderBy("id").limit(5).list();
+```
+
+<include cwd>content/generated-assets/api-catalog/en/data.md</include>
+
+## `Repository`
+
+`dev.akinova.zero.kernel.data.Repository<T, ID>` — `@since 0.1.0`, with `query()` added in `0.10.0`.
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `find(ID)` | `Optional<T>` | `null` id returns empty on every backend. |
+| `findAll()` | `List<T>` | Unmodifiable list of live rows. Default order: JSON insertion order, SQL `id` ascending, MongoDB natural order. |
+| `save(T)` | `T` | Assigns an id when absent (backend rules above), writes the row and returns the stored entity. The JSON store rejects non-finite floating values and key/unique conflicts before touching memory; SQL and MongoDB write to the database and report database failures as `ZERO-3108`, constraint violations as `ZERO-3111`, and SQL schema mismatches as `ZERO-3110`. |
+| `delete(ID)` | `boolean` | Whether a row existed. |
+| `query(Query)` | `List<T>` | Filtering and ordering applied; default and tie order follow the backend rules under [Query](#query). |
+| `query()` | `QueryBuilder<T, ID>` | Starts the fluent query builder (`@since 0.10.0`). |
+| `page(Query, int index, int size)` | `Page<T>` | Paging after filtering, ordering, offset and limit. |
+| `page(int index, int size)` | `Page<T>` | All rows. |
+| `count()` / `count(Query)` | `long` | `count(Query)` matches only conditions and ignores offset/limit. |
+| `findFirst(Query)` | `Optional<T>` | Returns the first row inside the ordered window, honoring ordering, offset and limit. The JSON store uses the interface default (`query(query).stream().findFirst()`); SQL and MongoDB run a paged query. |
+| `exists(ID)` / `exists(Query)` | `boolean` | The query form ignores the window. SQL and MongoDB use an existence probe; the JSON store uses `count(Query)`. |
+| `saveAll(Collection<? extends T>)` | `List<T>` | Calls `save` in iteration order and returns the saved entities in input order. Wrap in a transaction if a later failure should undo earlier saves. |
+| `deleteAll(Query)` / `deleteAll()` | `int` | Returns the removed count. `deleteAll(Query)` respects ordering, offset and limit; `deleteAll()` clears the table. |
+
+Thread rules differ by backend: the JSON store requires the global thread for repository calls;
+database repositories call `DataBackendContext#requireOffServerThread` and throw `ZERO-3107` on the
+main thread. Queries and lookups return stored instances. For changes, build a replacement with the
+same ID and call `save` so indexes and persistence track the update; mutating a live entity in place
+can change a stored field before validation and leave an index pointing to the old value.
+
+## `Query`
+
+`dev.akinova.zero.kernel.data.Query` — immutable filter, ordering and window (`@since 0.1.0`). Each
+builder method returns a new query. Conditions are combined with logical AND; there is no OR or
+grouping. Filtering precedes ordering, offset and limit.
+
+| Factory / method | Meaning |
+| --- | --- |
+| `Query.all()` | No conditions. |
+| `Query.where(column, value)` / `Query.where(column, Op, value)` | First condition; the two-argument form uses `EQUAL`. |
+| `and(column, value)` / `and(column, Op, value)` | Additional condition, ANDed. |
+| `orderBy(column)` / `orderByDesc(column)` / `orderBy(column, ascending)` | Ordering; the first clause has the highest precedence. `orderBy` is ascending; `orderByDesc` is `@since 0.3.0`. |
+| `offset(n)` / `limit(n)` | Window after filtering and ordering. `offset` must be ≥ 0; `limit` must be positive (`@since 0.4.0`). |
+| `conditions()`, `orders()`, `offset()`, `limit()` | Accessors; `limit()` returns `OptionalInt` (`offset()` is `@since 0.4.0`). |
+
+`Op` values: `EQUAL`, `NOT_EQUAL`, `GREATER`, `GREATER_OR_EQUAL`, `LESS`, `LESS_OR_EQUAL`, `IN`,
+`LIKE`, `IS_NULL`, `IS_NOT_NULL`. `IS_NULL`/`IS_NOT_NULL` take a `null` value and were added in
+`0.10.0`. The two-argument `Condition` constructor is kept for source compatibility; `Query.Condition`
+and `Query.Order` are the public nested records.
+
+- Column names must match `[A-Za-z0-9_-]+` or be `id`; invalid names are rejected while building.
+  Unknown columns are rejected when the query runs.
+- In the JSON store, the first `EQUAL` condition uses a lazy in-memory index on its column and a
+  query without equality scans the table; SQL and MongoDB execute the query in the database.
+- `EQUAL` with `null` and `EQUAL` against a `null` id are backend-specific. On the JSON store, a
+  `null` id matches no rows, a nullable column matches rows storing `null`, and a primitive column
+  fails with `IllegalArgumentException`. SQL and MongoDB reject null operands for equality and range
+  operators with `IllegalArgumentException`; use `IS_NULL`/`IS_NOT_NULL` there.
+- Ordering operators require a non-null value: the raw `Query` builder throws `NullPointerException`
+  when the condition is built, while `QueryColumn` throws `IllegalArgumentException` immediately.
+  Numbers compare numerically, strings lexicographically and enums by constant name; a stored `null`
+  never matches an ordering operator and sorts after non-null values ascending (`null` first
+  descending). SQL and MongoDB also reject range ordering on `UUID` columns and filtering or ordering
+  `List` columns with `IllegalArgumentException`.
+- `IN` takes a nonempty collection containing no nulls. `LIKE` takes a nonempty string pattern and
+  uses `%` for any sequence and `_` for one character; there is no escape character. In the JSON
+  store `LIKE` on a non-string column simply does not match; SQL and MongoDB reject it with
+  `IllegalArgumentException`.
+- Query validation is backend-specific. The JSON store validates operands in
+  `ValueCodec.validateQueryValue` when the query runs: a list for a string column, a non-boolean for a
+  boolean column, an unknown enum name or a non-number for a numeric column throws
+  `IllegalArgumentException`; a fractional number for an integral column is never truncated (equality
+  and range comparisons do not match it). SQL and MongoDB convert operands in
+  `SqlValueCodec.queryOperand` when the query compiles: null operands, fractional numbers for
+  integral columns and `LIKE` on non-string columns throw `IllegalArgumentException`. Database
+  failures map to `ZERO-3108`; a SQL schema mismatch maps to `ZERO-3110`.
+- `limit` and `offset` apply after filtering and ordering. `page` pages inside that window, `count`
+  ignores it and `deleteAll(query)` respects it.
+
+### Ordering across backends
+
+- **Raw `Query`:** the JSON store evaluates in memory; rows with equal ordering values, and queries
+  with no ordering, keep insertion order. SQL selects with `ORDER BY id ASC`, appending `id ASC`
+  after explicit clauses unless `id` is already ordered. MongoDB uses natural order when the query
+  has no ordering or window, and otherwise appends `id ASC` to the `$sort` unless `id` is already
+  ordered.
+- **`QueryBuilder` with no ordering and no window:** the builder passes `Query.all()`, so JSON
+  returns insertion order, SQL returns `id` ascending and MongoDB returns natural order.
+- **`QueryBuilder` with ordering, offset or limit:** it appends `orderBy("id")` as the final clause
+  unless `id` is already ordered (see below).
+- `count`/`exists` ignore the window; `first`/`page` honor ordering, offset and limit on every
+  backend.
+
+## `QueryBuilder` and `QueryColumn`
+
+`dev.akinova.zero.kernel.data.QueryBuilder<T, ID>` (`@since 0.10.0`) — an immutable fluent query
+bound to one repository. Start it with `Repository.query()`. `where(column)` and `and(column)` select
+a column and return a `QueryColumn<T, ID>`; exactly one comparison method finishes the condition and
+returns a new builder. A builder never holds a half-specified condition, so any builder you hold can
+be executed.
+
+| Member | Meaning |
+| --- | --- |
+| `where(column)` | Selects the first condition's column. |
+| `and(column)` | Selects the next condition's column; throws `IllegalStateException` when no condition was added yet. |
+| `orderBy(column)` / `orderByDesc(column)` | Appends an ordering clause; repeated calls add lower-precedence clauses. |
+| `offset(n)` / `limit(n)` | Window after ordering; same validation as `Query`. |
+| `list()` | Executes and returns all matches in the backend order. |
+| `first()` | Executes and returns the first match inside the ordered window; ordering, offset and limit are honored. |
+| `exists()` / `count()` | Match filter only; the result window is ignored. |
+| `page(index, size)` | Pages inside the filtered and ordered window. |
+| `delete()` | Deletes rows selected by conditions and the window; throws `IllegalStateException` when no condition was added (use `Repository.deleteAll()` to clear a table). |
+
+`QueryColumn` comparison methods: `eq(value)`, `ne(value)`, `gt(value)`, `gte(value)`, `lt(value)`,
+`lte(value)`, `like(pattern)`, `in(Collection<?>)`, `isNull()`, `isNotNull()`. Comparison operands
+are type-checked against the mapped column when the query runs (backend rules above apply); null
+operands for the ordering comparisons are rejected with `IllegalArgumentException` ("use isNull() or
+isNotNull()"). `in` copies its collection and rejects null elements immediately; an empty collection
+is rejected when the condition is added. `like` requires a non-null pattern and rejects an empty
+pattern when the condition is added.
+
+**Final tie-breaker.** When a builder has an ordering clause, an offset or a limit, it appends
+`orderBy("id")` as the final ordering clause unless `id` is already ordered. Rows with equal explicit
+ordering values therefore come out in identifier order, which makes paging stable on every backend.
+With no ordering and no window the builder passes `Query.all()` and the backend default order applies
+(JSON insertion order, SQL `id` ascending, MongoDB natural order). The raw `Repository.query(Query)`
+path does not add this tie-breaker; its ordering is described under [Ordering across
+backends](#ordering-across-backends).
+
+```java
+List<Order> top = orders.query()
+        .where("player_id").eq(playerId)
+        .and("amount").gte(10)
+        .orderByDesc("amount")
+        .limit(5)
+        .list();
+
+Page<Order> page = orders.query()
+        .where("status").in(List.of("paid", "shipped"))
+        .orderBy("created_at")
+        .page(0, 20);
+```
+
+## `Page`
+
+`record Page<T>(List<T> content, int index, int size, long total)`. The canonical constructor copies
+`content` to an immutable list, requires `index ≥ 0`, `size ≥ 1` and `total ≥ 0`, and throws
+`IllegalArgumentException` otherwise.
+
+| Method | Returns |
+| --- | --- |
+| `content()` | Immutable list of the page. |
+| `index()` / `size()` / `total()` | Zero-based position, positive page size and total rows in the query window. |
+| `totalPages()` | At least 1. |
+| `hasNext()` / `hasPrevious()` | Navigation; `hasNext` is `index + 1 < totalPages()`, `hasPrevious` is `index > 0`. |
+
+For `page(Query, index, size)`, `total` counts rows in the query window (after filter, order, offset
+and limit) on every backend. For `page(index, size)` it counts all rows. An index past the end
+returns empty content; the index is not clamped.
+
+## `Entity`
+
+`dev.akinova.zero.kernel.data.Entity<ID>` — the base class (`@since 0.1.0`).
+
+| Member | Returns | Meaning |
+| --- | --- | --- |
+| `id()` | `ID` | The identifier, or `null` before the first save. `String` (UUID) or `Long` (auto-increment). |
+| `id(ID)` | `void` | Sets the identifier explicitly; `null` is rejected with `NullPointerException`. |
+
+Use a public concrete class with a public no-argument constructor, a `@Table` and an
+`Entity<String>` or `Entity<Long>` identifier. Store columns in non-static, non-transient fields;
+inherited `@Column` fields from superclasses are included. Supported types are `String`, `boolean`,
+`int`, `long`, `double`, `float`, their wrappers, `UUID`, enums and `List`. `long`/`Long` values keep
+exact 64-bit JSON integers across a restart. Declare `List<String>`: the JSON adapter stringifies
+elements, and other generic element types are rejected when the table opens (a raw `List` is treated
+as `List<String>`). Column names match `[A-Za-z0-9_-]+`, cannot be `id` and must be unique. The
+entity shape is validated when the repository opens; the JSON store also validates the column types
+listed above, while SQL and MongoDB apply their own column mapping and schema rules (see the
+[Zero Database reference](/docs/api/zero-database/database)). Invalid or duplicate
+table names use `ZERO-3101`; invalid entity shapes use `ZERO-3105`.
+
+## `@Table` and `@Column`
+
+| Annotation | Element | Default | Meaning |
+| --- | --- | --- | --- |
+| `@Table` | `value` | required | Table name, matching `[a-z0-9_]+`. The JSON store maps it to `<table>.json`, SQL to a table and MongoDB to a collection. Two entity classes may not share a name. |
+| `@Column` | `value` | field name | Stored column name; must match `[A-Za-z0-9_-]+` and not be `id`. |
+| `@Column` | `key` | `false` | Natural key. At most one column may be the key on every backend. The JSON store enforces uniqueness (values unique; at most one row may leave the key unset). SQL and MongoDB do not enforce it at runtime; declare the constraint in a migration or collection index. |
+| `@Column` | `unique` | `false` | The JSON store rejects duplicate non-null values on save. SQL and MongoDB rely on schema constraints or indexes; multiple columns may each be unique. |
+
+Field names are stable API for the storage format: renaming a column without a migration reads it as
+absent in the JSON store and MongoDB, and fails SQL schema checks. On save, an id that is `null` or
+blank is assigned by the backend, and a non-blank id set with `id(...)` is kept. A `String` id is
+generated as a random UUID string on every backend. A `Long` id is the highest existing id + 1
+(starting at 1) in the JSON store, the database identity/auto-increment value on SQL (the entity
+receives the generated key), or the next value of the per-collection `zero_counters` sequence in
+MongoDB.
+
+`@Column(key)` and `@Column(unique)` are enforced by the JSON store on save: a collision throws
+`IllegalArgumentException` naming the conflicting column and table. SQL and MongoDB do not create
+DDL or indexes from these annotations; define the constraint through migrations or collection
+indexes, and a database constraint violation surfaces as `ZERO-3111`.
+
+## `DataStore`
+
+`dev.akinova.zero.kernel.data.DataStore` extends `AutoCloseable`; obtain it from `zero.dataStore()`.
+The store is created on the global thread; its thread rules then follow the backend.
+
+| Method | Meaning |
+| --- | --- |
+| `repository(Class<T>)` | Opens and returns a repository; same instance per type. The first access opens the store on the global thread. The JSON store loads the table synchronously; database repositories validate their mapping at this point. |
+| `transaction()` | Opens a `Transaction` for manual commit/rollback. Cannot nest and only one transaction may be active per store (`IllegalStateException`); thread and deployment rules are backend-specific (see [Transactions](#transactions)). |
+| `transaction(Consumer<Transaction>)` | Commits when the callback returns, rolls back when it throws. A commit failure happens after the callback returned. |
+| `transactionReturning(Function<Transaction, R>)` | Transaction with a return value. |
+| `flush()` | JSON store: drains the queued batch on the calling thread (no scheduler heartbeat needed) and waits up to `dataFlushTimeout` for a writer owned by another thread; timeout is `ZERO-3104`, writer failure `ZERO-3103`; a timeout does not cancel the write and `flush()` after close is a no-op. Database stores: a no-op while open (statements autocommit outside a transaction and a transaction is durable at commit); after close it throws `ZERO-5002`. |
+| `close()` | JSON store: rolls back an unfinished manual transaction (with a warning), writes all opened tables synchronously without a flush timeout, cancels writer tasks and releases the directory lock. Database stores: aborts an open transaction and clears repositories; the plugin-owned `DataSource`/Mongo client is not closed. Idempotent; leave shutdown to `Zero.close()`. |
+
+### Transactions
+
+`Transaction` exposes `commit()`, `rollback()` and `close()`; `commit`/`rollback` after the transaction
+finished throw `IllegalStateException`. `transaction(Consumer)` and `transactionReturning(Function)`
+commit when the callback returns and roll back when it throws; a commit failure occurs after the
+callback returned, so check stored data before retrying an operation that could be applied twice.
+
+- **JSON store:** `transaction()` snapshots all open tables; a table first opened inside the
+  callback joins the same snapshot. `rollback()` restores every snapshot, including tables opened
+  during the transaction. `close()` on an unfinished transaction rolls it back; `commit()` and
+  `rollback()` end the transaction. Commit marks only the touched tables dirty; a commit with no
+  changes does not flush or rewrite anything. When the store closes with an unfinished manual
+  transaction, it rolls the transaction back before the shutdown flush, so uncommitted rows are never
+  persisted. A failed commit can leave memory and files out of sync.
+- **SQL and MongoDB:** `transaction()` opens a real database transaction on one connection or
+  session. It is bound to the thread that opened it: opening, using, committing, rolling back and
+  closing it from another thread throws `IllegalStateException`. While a transaction is active on
+  another thread, repository operations from this thread fail with `ZERO-3108` ("transaction is
+  active on another thread"). Outside a transaction each statement autocommits (SQL) or is
+  acknowledged according to the write concern (MongoDB). Opening a transaction on the server
+  main thread fails with `ZERO-3107`. MongoDB transactions require a replica set or sharded
+  cluster; a standalone deployment throws `ZERO-3112`. Store shutdown aborts an open transaction.
+  A SQL commit failure rolls back and throws the mapped database error (usually `ZERO-3108`); a
+  MongoDB commit failure throws `ZERO-3108` and warns that the commit outcome may be unknown, so
+  verify data before retrying.
+
+See [transactions and recovery](/docs/guides/data) for the JSON-store walkthrough and the
+[Zero Database reference](/docs/api/zero-database/database) for database setup.
+
+```java
+zero.dataStore().transaction(tx -> {
+    orders.save(order);
+    wallets.save(wallet);
+});
+```
+
+## JSON persistence and failure
+
+The following describes the built-in JSON store. Database backends follow their own storage rules
+but the same repository, query and transaction contracts.
+
+- Files: `plugins/<Plugin>/data/<table>.json` (the data directory can be changed with
+  `ZeroBuilder.data`). The schema is `{ "version": 1, "table": "...", "rows": [...] }`; a legacy
+  bare JSON array is still read and is rewritten in the schema form on the next save. Row properties
+  that no `@Column` maps are preserved across rewrites.
+- A corrupt, unreadable or unsupported-version file is renamed
+  `<table>.json.corrupt-<epochMillis>`, the table starts empty and `ZERO-3102` is logged. If the file
+  cannot be quarantined, opening the table throws `ZERO-3102`. The JSON parser caps nesting at 256
+  levels and document size at 64 MiB, so a deeply nested or oversized file is quarantined instead of
+  raising `StackOverflowError`.
+- Writes force a temporary file to disk and request an atomic rename. Filesystems without atomic
+  moves use ordinary replacement. A write failure reports `ZERO-3103`. Non-finite floating-point
+  values are rejected with `IllegalArgumentException` before writing instead of producing invalid
+  JSON. A key or unique-column violation reports the column that actually collided.
+- A data directory can be opened by one live store: a `.lock` file in the directory guards it, and a
+  second live store reports `ZERO-3106`. The lock is released and removed on close.
+- Repository, transaction and store calls after close fail with `ZERO-5002` (the built-in `flush()`
+  is a no-op). For capacity and schema changes see the
+  [compatibility policy](/docs/api/compatibility).
+
+| Code | Raised when |
+| --- | --- |
+| `ZERO-3101` | Invalid table name, or two entity classes claim the same table name. |
+| `ZERO-3102` | JSON store: a data file is corrupt, unreadable, has an unsupported version, or cannot be quarantined. |
+| `ZERO-3103` | JSON store: a table write failed, a writer failed during `flush()`, or the data directory cannot be opened. |
+| `ZERO-3104` | JSON store: `flush()` or transaction commit timed out waiting for another writer. |
+| `ZERO-3105` | Entity declaration is invalid (shape, constructor, identifier, columns, field types). |
+| `ZERO-3106` | JSON store: another live store already holds the data directory lock. |
+| `ZERO-3107` | Database backend: a blocking operation ran on the server main thread. |
+| `ZERO-3108` | Database backend: an operation or transaction failed, a transaction is active on another thread, or a commit outcome is unknown. |
+| `ZERO-3109` | Database migration failed. |
+| `ZERO-3110` | Database schema does not match the entity. |
+| `ZERO-3111` | A database constraint (unique, key or foreign) was violated. |
+| `ZERO-3112` | The database deployment does not support transactions (for example standalone MongoDB). |
+
+## Custom data backends
+
+`dev.akinova.zero.kernel.data.spi.DataBackend` (`@since 0.10.0`) creates the store for one `Zero`
+instance. Select it explicitly with `ZeroBuilder.dataBackend(...)`; backends are never discovered
+from the classpath.
+
+| Member | Meaning |
+| --- | --- |
+| `attach(DataBackendContext)` | Default no-op; receives the instance context before activation so a backend can keep the thread guard. |
+| `open(DataBackendContext)` | Called once on the global thread when the store is first needed; must return a non-null `DataStore`. Opening must be cheap and must not perform blocking I/O; connections and migrations belong to the first data operation. |
+
+`DataBackendContext` carries `dataDirectory()`, `logger()`, `flushTimeout()`, `isServerThread()` and
+`requireOffServerThread(String)` (throws `ZERO-3107` on the main thread). The SQL and MongoDB
+backends, their migration types and their limits are documented in the
+[Zero Database API reference](/docs/api/zero-database/database) and the
+[Zero Database guides](/docs/guides/data/limits). The shared fluent query builder is
+covered in [Fluent queries](/docs/guides/data/queries).
+
+[Save orders and update wallets](/docs/guides/data) · [API reference](/docs/api/zero-core)
+
+**Related pages** · [Filter and page results](/docs/guides/data/queries) · [Transactions and durability](/docs/guides/data/limits) · [Zero Database](/docs/api/zero-database)

@@ -1,6 +1,0 @@
-{
-  "title": "Core Concepts",
-  "description": "The lifecycle, ownership and threading contracts behind the API.",
-  "pagesIndex": "index",
-  "pages": ["lifecycle", "dependency-injection", "runtime-and-threading", "platform-and-access-modes", "errors-and-api-stability", "layers-and-slices"]
-}

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { parse } from 'parse5';
 import { staticClient } from 'fumadocs-core/search/client/orama-static';
+import { extensionLabel } from '../lib/extension-labels.mjs';
+import { required, mixed, inlineNotice } from './validate-content.mjs';
 import { siteI18n } from '../lib/locales.mjs';
 
 const prefix = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').replace(/\/$/, '');
-const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const origin = 'https://docs.test';
 const apiIndex = JSON.parse(readFileSync('../reference/api-index.json', 'utf8'));
 const projectVersion = apiIndex.version;
@@ -15,9 +16,23 @@ const errors = new Set();
 const targets = [];
 const normalized = path => path.replace(/\/$/, '') || '/';
 
-function inspect(node, page) {
+function inspect(node, page, inOutline = false) {
+  if (inOutline && node.nodeName === '#text' && inlineNotice.test(node.value)) {
+    errors.add(`${page.path}: extension notice in outline: ${node.value}`);
+  }
   if (node.attrs) {
     const { id, href, lang, src } = Object.fromEntries(node.attrs.map(attr => [attr.name, attr.value]));
+    if (['nd-sidebar', 'nd-sidebar-mobile', 'nd-toc'].includes(id) || /^(h[1-6]|title)$/.test(node.tagName)) inOutline = true;
+    if (inOutline && node.attrs.some(attr => attr.name === 'data-extension')) {
+      errors.add(`${page.path}: extension badge nested in a heading or navigation`);
+    }
+    if (node.attrs.some(attr => attr.value === 'heading-with-badge')) {
+      const [heading, badge] = node.childNodes.filter(child => child.tagName);
+      const anchor = heading.attrs.find(attr => attr.name === 'id')?.value ?? 'page';
+      if (badge?.attrs.some(attr => attr.name === 'data-extension')) {
+        page.badges.set(anchor, badge.childNodes.map(child => child.value).join(''));
+      }
+    }
     if (id) page.ids.add(id);
     if (node.tagName === 'html' && page.locale !== lang) errors.add(`${page.path}: unexpected lang="${lang}"`);
     if (node.tagName === 'a' && href) targets.push([page, href]);
@@ -30,7 +45,7 @@ function inspect(node, page) {
       errors.add(`Missing script ${src}`);
     }
   }
-  for (const child of node.childNodes ?? []) inspect(child, page);
+  for (const child of node.childNodes ?? []) inspect(child, page, inOutline);
 }
 
 for (const name of readdirSync('out', { recursive: true })) {
@@ -41,6 +56,7 @@ for (const name of readdirSync('out', { recursive: true })) {
     locale: path.startsWith('/zh-CN') ? 'zh-CN' : 'en',
     docsVersion: /^\/(?:zh-CN\/)?docs\/(\d+\.\d+\.\d+)(?:\/|$)/.exec(path)?.[1],
     ids: new Set(),
+    badges: new Map(),
   };
   const html = readFileSync('out/' + name, 'utf8');
   page.refresh = /<meta http-equiv="refresh" content="0;url=([^"]+)"\s*\/?>/.exec(html)?.[1];
@@ -103,45 +119,48 @@ if (errors.size) throw Error([...errors].join('\n'));
 const html = route => readFileSync('out/' + route + '/index.html', 'utf8');
 // The landscape is shared by the bilingual home pages and the reader. A bare
 // /valley.svg works locally but would escape the GitHub Pages project path.
-for (const route of ['index.html', 'zh-CN/index.html', 'docs/zero-core/index.html', '404.html']) {
+for (const route of ['index.html', 'zh-CN/index.html', 'docs/getting-started/index.html', '404.html']) {
   const body = readFileSync('out/' + route, 'utf8');
   for (const asset of ['valley.svg', 'valley-day.svg', 'clouds.svg']) {
     assert(body.includes(`src="${prefix}/${asset}"`), `${route}: missing ${asset} or base path`);
   }
 }
-assert.match(html('docs/zero-core/getting-started/zh'), /zh-CN\/docs\/zero-core\/getting-started/);
-assert.match(html('zh-CN/docs/zero-core/development/contributing'), /本页保留英文原文/);
-assert.match(html('docs/zero-core/development/adrs/0019-progressive-adoption'), /This record is in Chinese/);
-assert.match(html('zh-CN/docs/zero-core/getting-started/first-plugin'), /构建与验证/);
-assert.match(html('zh-CN/docs/zero-core/api-reference/commands'), /类型目录/);
-assert.match(html('docs/zero-core/api-reference/commands'), /CommandInstaller\.java/);
-assert.match(html('docs/zero-core/api-reference/items'), /ItemSpec\.Builder/);
-assert.match(html('zh-CN/docs/zero-core/api-reference/items'), /ItemSpec\.Builder/);
 for (const base of ['docs', 'zh-CN/docs']) {
-  assert.match(html(`${base}/zero-core/guides/recipes`), /RegisterRecipe/);
-  assert.match(html(`${base}/zero-core/api-reference/items`), /UltraftBuilder/);
+  const zh = base.startsWith('zh-CN');
+  const start = html(`${base}/getting-started/first-plugin`);
+  assert.match(start, /id="build-and-verify"/);
+  assert.match(start, /HelloZero/);
+  assert.match(html(`${base}/api/zero-core/commands`), /CommandInstaller\.java/);
+  assert.match(html(`${base}/api/zero-core/items`), /ItemSpec\.Builder/);
+  assert.match(html(`${base}/api/zero-core/items`), /UltraftBuilder/);
+  assert.match(html(`${base}/guides/recipes`), /RegisterRecipe/);
+  assert.match(html(`${base}/api/zero-database/database`), /MongoZeroDatabase/);
+  const locale = zh ? 'zh-CN' : 'en';
+  for (const [slug, extension] of Object.entries({ ...required, 'guides/recipes': 'zero-ultraft' })) {
+    assert.equal(pages.get(`/${base}/${slug}`).badges.get('page'),
+      extensionLabel(extension, locale, slug === 'guides/recipes'), `Missing page badge: ${base}/${slug}`);
+  }
+  for (const [slug, entries] of Object.entries(mixed)) {
+    const badges = pages.get(`/${base}/${slug}`).badges;
+    if (slug !== 'guides/recipes') assert(!badges.has('page'), `Unexpected page badge: ${slug}`);
+    for (const [id, extension] of Object.entries(entries)) {
+      assert.equal(badges.get(id), extensionLabel(extension, locale), `Missing section badge: ${base}/${slug}#${id}`);
+    }
+  }
+  assert.match(html(`${base}/troubleshooting/codes`), /ZERO-3107/);
+  assert.match(html(`${base}/migration/changes`), new RegExp(projectVersion.replaceAll('.', '\\.')));
+  assert.match(html(`${base}/guides/commands`), zh ? /注册命令/ : /Register a command/);
+  assert.match(html(`${base}/guides/data/migrations`), zh ? /执行表结构迁移/ : /Apply a schema migration/);
+  assert.doesNotMatch(html(`${base}/guides/commands`), /http-equiv="refresh"/);
+  assert.match(html(`${base}/0.10.0/zero-core/guides/commands`), /Zero Database/);
   assert.doesNotMatch(html(`${base}/0.10.0/zero-core/api-reference/items`), /UltraftBuilder/);
+  assert(html(base).includes(`url=${prefix}/${base}/getting-started/`));
+  for (const path of pages.keys()) {
+    if (!path.startsWith('/' + base + '/')) continue;
+    const rest = path.slice(base.length + 2);
+    assert(!/^(?:zero-core|zero-database|development)(?:\/|$)/.test(rest), `Unexpected old route: ${path}`);
+  }
 }
-assert.match(html('docs/zero-core/api-reference/ui'), /Form\.TextField/);
-assert.match(html('docs/zero-database'), /Zero Database/);
-assert.match(html('docs/zero-database/api-reference'), /ZeroDatabase/);
-assert.match(html('docs/zero-database/api-reference/database'), /MongoZeroDatabase/);
-for (const route of ['docs/zero-core', 'docs/zero-database', 'zh-CN/docs/zero-core', 'zh-CN/docs/zero-database']) {
-  assert.doesNotMatch(html(route), /http-equiv="refresh"/, `${route} must be a real module landing page`);
-  assert.doesNotMatch(html(route), /Opening the new documentation address|正在打开新的文档地址/, `${route} must not redirect`);
-}
-assert.match(html('docs'), new RegExp(`<meta http-equiv="refresh" content="0;url=${escapedPrefix}/docs/zero-core/"`));
-assert.match(html('docs/zero-database'), /<h1[^>]*>Zero Database<\/h1>|<title>Zero Database \| Zero<\/title>/);
-assert.match(html('docs/guides/commands'), /\/docs\/zero-core\/guides\/commands/);
-assert.match(html('docs/guides/commands'), new RegExp(
-  `<meta http-equiv="refresh" content="0;url=${escapedPrefix}/docs/zero-core/guides/commands/"`,
-));
-const commandsPage = html('docs/zero-core/guides/commands');
-assert.match(commandsPage, new RegExp(projectVersion.replaceAll('.', '\\.') + ' \\(latest\\)'));
-assert.match(commandsPage, /Zero Database/);
-const versionLabelAt = commandsPage.indexOf(`${projectVersion} (latest)`);
-const moduleLabelAt = commandsPage.indexOf('>Zero Core</p>', versionLabelAt);
-assert(versionLabelAt !== -1 && moduleLabelAt > versionLabelAt, 'version tab must precede the module tab');
 
 // The generated type catalogs must cover every indexed public type, including nested types.
 for (const locale of siteI18n.languages) {
@@ -166,10 +185,14 @@ const fetch = globalThis.fetch;
 try {
   globalThis.fetch = async () => new Response(searchFile);
   for (const locale of siteI18n.languages) {
-    const client = staticClient({ locale });
+    const client = staticClient({ locale, tag: 'latest', search: { limit: 120, groupBy: { properties: ['page_id'], maxResult: 3 } } });
     const base = locale === 'en' ? '/docs/' : '/zh-CN/docs/';
-    for (const [term, slug] of [['RegisterRecipe', 'zero-core/guides/recipes'], ['ZeroBuilder', 'zero-core/api-reference/entry'], [locale === 'en' ? 'Commands' : '命令', 'zero-core/guides/commands']]) {
+    const old = await staticClient({ locale, tag: '0.10.0' }).search('ZeroBuilder');
+    assert(old.length && old.every(hit => hit.url.startsWith(base + '0.10.0/')), 'Snapshot search escaped version');
+    for (const [term, slug] of [['RegisterRecipe', 'guides/recipes'], ['ZeroBuilder', 'api/zero-core/entry'],
+      ['ZERO-3107', 'troubleshooting/codes#zero-3107'], [locale === 'en' ? 'command' : '命令', 'guides/commands']]) {
       const hits = await client.search(term);
+      assert(hits.every(hit => !hit.url.startsWith(base + '0.10.0/')), 'Archived result in latest search');
       assert(hits.some(hit => hit.url.startsWith(base + slug)), `No ${locale} result for ${term}`);
       for (const hit of hits) {
         const [path, hash] = hit.url.split('#');

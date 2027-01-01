@@ -1,5 +1,8 @@
 import { defineDocs } from 'fumadocs-mdx/macro';
 import { loader } from 'fumadocs-core/source';
+import { pageSchema } from 'fumadocs-core/source/schema';
+import { z } from 'zod';
+import { extensions } from './extension-labels.mjs';
 import { docsRoute } from './shared';
 import { siteI18n } from './locales.mjs';
 import {
@@ -8,8 +11,15 @@ import {
   versionOfSlugs,
 } from './docs-navigation';
 
-const authoredDocs = defineDocs({ dir: 'content/docs' });
-const generatedDocs = defineDocs({ dir: 'content/generated' });
+const extension = z.enum(Object.keys(extensions) as (keyof typeof extensions)[]);
+const schema = pageSchema.extend({
+  extension: extension.optional(),
+  advancedExtension: extension.optional(),
+  sectionExtensions: z.record(z.string(), extension).optional(),
+});
+
+const authoredDocs = defineDocs({ dir: 'content/docs', docs: { schema } });
+const generatedDocs = defineDocs({ dir: 'content/generated', docs: { schema } });
 
 export const source = loader(
   {

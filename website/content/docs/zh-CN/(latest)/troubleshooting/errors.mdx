@@ -1,0 +1,199 @@
+---
+title: "从失败中恢复"
+description: "读懂聚合诊断，判断能否安全重试。"
+---
+
+第一个错误码只提供线索。重启前先看本轮全部诊断。重载失败时，先确认哪些值仍在生效，再决定是否写回磁盘。
+
+## 阅读聚合异常
+
+`ZeroPlugin` 会将启动失败传递给服务端。同一轮校验中的多个错误可能出现在同一异常中，例如：
+
+```text
+2 declaration error(s):
+ZERO-2102 plugins/UltiShop/config.yml:shop.max-items: expected 1..64, got 128
+ZERO-2102 plugins/UltiShop/config.yml:shop.name: must not be empty
+```
+
+即使诊断来自配置或命令，聚合头部也始终写作 `declaration error(s)`。可直接阅读异常消息，也可以在代码中调用 `diagnostics()` 查看条目。
+
+把它当作待办清单处理：
+
+1. **代码**：代码段表示所属区域，见下表。仅凭消息难以判断时，再查阅[错误代码目录](/docs/troubleshooting/codes)。
+2. **位置**：出现问题的类、方法或 `file:path`。
+3. **消息**：具体违反的规则，目的是指导修复。
+4. **数量**：修复列出的所有问题。重启后的后续校验还可能发现更多问题。
+
+| 前缀 | 区域 | 代码 |
+| --- | --- | --- |
+| `ZERO-11xx` | 命令声明、绑定与执行 | 1100–1106 |
+| `ZERO-12xx` | 命令安装器生命周期 | 1201 |
+| `ZERO-21xx` | 配置绑定、校验与写入 | 2101–2103 |
+| `ZERO-31xx` | JSON 数据存储与数据库 backend | 3101–3112 |
+| `ZERO-41xx` | 容器、注入、玩家缓存与调度 | 4101–4105 |
+| `ZERO-42xx` | Signals | 4201–4207 |
+| `ZERO-50xx` | 生命周期、Selection、执行、作用域、消息目录与 UI | 5001–5008 |
+
+`ZeroException` 携带稳定代码；若为聚合异常，还携带完整诊断列表：
+
+- `code()` 返回第一条诊断的代码；空聚合返回 `ZERO-1100`。
+- `diagnostics()` 返回所有 `Diagnostic`；用单个代码构造的普通异常（如生命周期错误）其列表为空，并保留自身代码。
+- `Diagnostic.format()` 渲染为 `CODE location: message`；人类可读消息不属于稳定 API。
+- 单个失败的 `getMessage()` 是 `CODE message`，不含位置；聚合异常的位置写在每条诊断行中。
+
+## 诊断流程
+
+<Accordions>
+  <Accordion title="插件无法启用">
+    1. 阅读异常及其 cause。聚合错误以 `N declaration error(s)` 开头；单个 `ZeroException` 以代码开头。`onBound()` 钩子抛出的异常会保留自身类型和消息。
+    2. 修复所有列出的位置。不了解某个代码时，请查阅[错误代码](/docs/troubleshooting/codes)。
+    3. 重启。激活要么完整成功，要么全部回滚，不会留下需要手动清理的半成品实例。
+    4. 如果日志出现 `ZERO-5001`，说明激活运行在非服务端线程。请在 `onEnable()` 或平台的激活线程调用 `enable()`。
+    5. 不支持的 Paper API 会在平台类加载时失败，请核对服务端版本和构件。
+    6. 单独出现 `ZERO-5004` 消息目录警告仍可激活。检查是否还有其他启动异常。
+  </Accordion>
+  <Accordion title="对话框无法显示">
+    1. 日志出现 `ZERO-5008` 表示 Paper 的对话框注册表不可用，常见于 MockBukkit 测试或没有对话框 API 的服务端。请在真实 Paper 服务端运行该流程，或在测试中提供自定义 `Platform`/`UiBackend`；内置 builder 没有 presenter 注入钩子。
+    2. 内置 Paper 平台渲染的对话框需要运行中的真实服务端；菜单、物品、命令、数据与库的其余部分在 MockBukkit 下仍可工作。
+  </Accordion>
+  <Accordion title="命令返回错误回执">
+    1. 回执包含代码和简短消息。`ZERO-1103` 表示参数绑定失败（无效值、玩家离线、未知材质、解析器异常）；`ZERO-1104` 表示发送者类型不匹配（控制台运行了玩家专属路由）；`ZERO-1105` 表示缺少权限或 OP 状态。
+    2. 这些情况**不会**作为方法执行失败记录。检查命令声明和执行者类型。
+    3. `ZERO-1106` 可能来自命令方法或 cooldown provider。原因会写入日志，发送者只收到回执。`@Async` 路由的回执在服务端线程送达。
+    4. 如果命令显示帮助而不是回执，说明没有路由匹配：未知字面量、缺少必填参数或多出 token。该分支会发送自动生成的帮助，不写日志。
+    5. 使用相同发送者类型（玩家或控制台）复现。发送者推断取决于参数类型；路由权限会替换根权限，`requireOp = true` 也不会被路由放宽。
+  </Accordion>
+  <Accordion title="重载失败">
+    1. `zero.reload()` 返回 `ReloadReport`，检查 `failures()` 和日志。报告可能成功，同时日志里仍有消息目录警告。
+    2. 校验失败的模型保留旧值。`onReload()` 钩子失败发生在新值安装后，因此新值仍会保留。
+    3. 无效 YAML 会保留旧消息目录，目录缺失则清空目录。检查日志中的 `ZERO-5004`。
+    4. 如果以 key 绑定的调度没有改变，可能是 provider 执行失败；报告会包含诊断（通常是 `ZERO-4103`），并保留旧调度。
+    5. 修复文件后再次运行 `zero.reload()`，成功的文档无需重启。直接调用 `model.reload()` 或 `messages.reload()` 范围更窄，并且以抛异常而不是返回报告的方式失败。
+  </Accordion>
+  <Accordion title="启动后数据表为空">
+    1. 查找 `ZERO-3102`。文件损坏时会被隔离为 `<table>.json.corrupt-<timestamp>`，表从空状态开始。
+    2. 对于 `ZERO-3103`，检查磁盘空间和文件权限。对于 `ZERO-3104`，检查写入延迟。二者都不能证明事务已经回滚。保留文件，核对受影响的数据后再重试。
+    3. 查找 `ZERO-3106`，确认目录未被另一个 store 占用，例如另一个插件实例或尚未退出的旧服务端进程。
+    4. 写入之前核对数据目录、插件名、表名和预期文件。从未写入过的空表本来就是空的。
+  </Accordion>
+  <Accordion title="Signal 或 effect 失败">
+    - `ZERO-4202`：写入、computed 读取、effect 或作用域操作在全局线程之外运行。使用 `scheduler.sync(...)` 切回。
+    - `ZERO-4204`：求值期间执行了不允许的操作，例如 computed 修改 Signal、effect 创建节点或关闭作用域，或 `Ref` 超出本次求值生命周期。把操作移到求值之外。
+    - `ZERO-4201`：子 scope 依赖了兄弟或后代 scope。把依赖放在相同 scope 或祖先 scope 中。
+    - `ZERO-4206`：effect 彼此触发，超过 100 轮仍未稳定。打断循环；对明确不应建立依赖的读取使用 `peek()`。
+    - 其他 Signal 代码：`ZERO-4203` 释放后继续使用，`ZERO-4205` effect 或清理抛错，`ZERO-4207` 作用域释放时的清理失败。
+  </Accordion>
+  <Accordion title="重载后计划任务没有变化">
+    - 只有声明了 `periodKey` 或 `delayKey` 的任务会在重载时重新解析；字面量时间保持不变。
+    - provider key 必须通过 `builder.scheduleTicks(...)` 注册并返回正周期。provider 失败会保留旧调度，并在报告中添加诊断。
+    - 用 `model.reload()` 重载单个配置不会重启计划任务；请使用 `zero.reload()`。
+    - 修改任务注解或 provider 注册需要重新启用插件，而不是重载。
+  </Accordion>
+</Accordions>
+
+## 按阶段恢复
+
+<Tabs items={['激活', '运行时命令', '重载', '关闭']}>
+  <Tab value="激活">
+    修复全部诊断并重启。回滚会释放任务、监听器、组件、Signals、数据 store 和平台，因此无需追踪残留的半初始化状态。不要在 `enable()` 外层捕获 `Exception` 后继续运行，否则插件会以半初始化状态启动。
+  </Tab>
+  <Tab value="运行时命令">
+    发送者会收到 `command.error`（或覆盖后的消息目录键），插件继续运行。如果是程序错误，就修复方法；如果属于预期的业务失败，应在方法内捕获领域异常并发送业务消息。不要吞掉异常，否则发送者看不到结果，日志也会失去上下文。并发限制由框架释放，异步任务由框架跟踪和取消，无需自行清理；冷却记录会保留到过期或命令卸载。避免自动重试非幂等命令。
+  </Tab>
+  <Tab value="重载">
+    一次重载可能成功更新一个模型，却无法更新另一个模型。记录每项诊断，并区分校验失败与钩子失败。消息目录问题需另外检查日志。如果调用本身抛错，原因可能是非全局线程重载（`ZERO-5001`）、激活前或关闭后调用（`ZERO-5002`），或直接 `model.reload()` 的校验/钩子失败。修复文件后再次重载即可，无需重启。
+  </Tab>
+  <Tab value="关闭">
+    `Zero.close()` 在全局线程运行，会取消任务、注销监听器、关闭组件、释放 Signals、flush 数据 store 并关闭平台。该操作幂等，重复调用无效果。关闭后调度工作或使用服务会以 `ZERO-5002` 失败。在 Folia 上 `onDisable` 运行在服务端关闭线程；服务端停止期间该上下文会被接受。作用域清理失败会以 `ZERO-5007` 报告：其余清理仍会执行，作用域也会关闭；需要程序化获取失败时使用 `closeWithFailures()`。
+  </Tab>
+</Tabs>
+
+## 在业务代码中处理错误
+
+下面假设商店服务会抛出带有 `missing()` 金额的应用异常 `InsufficientFunds`。为区分消息占位符和 `@Arg`，这里使用完整类名：
+
+```java
+@Subcommand("buy <item> [amount]")
+public void buy(Player player,
+                @Arg("item") Material item,
+                @Arg(value = "amount", defaultValue = "1") int amount) {
+    try {
+        shops.buy(player, item, amount);
+    } catch (InsufficientFunds failure) {
+        messages.send(player, messages.key("shop.no-funds"),
+                dev.akinova.zero.kernel.text.Arg.number("missing", failure.missing()));
+    }
+    // Let unexpected exceptions propagate: the command layer logs ZERO-1106
+    // and sends command.error with the code and a short message.
+}
+```
+
+在 `@Async` 路由中，应在方法体内捕获预期失败，并在可以安全访问 audience 的线程发送消息——玩家消息属于服务端线程，因此用 `scheduler.sync(...)` 包起来。意外异常继续抛出：Zero 会记录 `ZERO-1106`，并在服务端线程送达回执。
+
+规则：
+
+- 捕获**预期的领域错误**并转换为消息目录内容。
+- 让意外异常继续抛出，框架会添加上下文并发送回执。
+- 不要捕获 `ZeroException` 来隐藏激活失败，否则插件会以不完整状态启动。
+- 不要自动重试非幂等命令。`@UsageLimit` 只阻止并发执行。需要识别稍后到达的重复请求时，应使用持久化请求 ID。
+- 回调抛出异常时事务会自动回滚。只有打算提交部分结果时，才应在回调内部捕获异常。回滚后应重新获取实体，不要复用旧实例。
+- 测试中也不要忽略 `command.error` 路径；断言代码，而不只是断言收到了消息。
+
+## 日志约定
+
+- 使用注入的 `Logger`。它是带插件名称的插件级 logger。
+- 不调用 `Bukkit.getLogger()`、`System.out` 或 `printStackTrace()`。在掌握上下文的边界处只记录一次，不要记录后再抛出。
+- 不记录密码、令牌、聊天内容、IP 地址或玩家个人数据。引用文件时使用相对数据目录的路径，而不是绝对路径。
+- 框架警告和错误通常形如 `[Zero] ZERO-NNNN <message>`。命令执行失败会附带 cause 堆栈；可预期的绑定、权限和发送者失败不写日志。少数校验前警告（例如配置键因父路径是标量而被跳过）只带文件位置，不带代码。
+- 自定义警告要提供足以定位对象的信息，例如玩家 UUID、表名或路由，同时避免泄露个人数据。
+- 新增运行时错误需要 `ErrorCode` 常量、包含触发条件/修复/测试的目录行，以及回归测试。仓库策略测试会拒绝生产代码中的字符串代码字面量和任一方向的目录漂移。
+
+## 测试失败路径
+
+<Steps>
+  <Step>
+    **激活。** 构造故意无效的声明并调用 `enable()`（或在 MockBukkit 下加载插件），断言 `ZeroException.diagnostics()` 包含预期的 `ErrorCode` 和位置。配置失败时还要断言文件没有被重写。
+  </Step>
+  <Step>
+    **命令绑定。** 使用错误参数、离线玩家或错误发送者类型 dispatch 路由；断言发送者收到带预期代码的 `command.error` 且方法没有运行。dispatch 缺少必填参数的调用，断言收到自动生成的帮助而不是回执。
+  </Step>
+  <Step>
+    **命令执行。** 让服务抛错，断言日志记录 `ZERO-1106` 且附带 cause，并发送回执。再用会抛错的 cooldown provider 重复一次，断言方法没有运行。
+  </Step>
+  <Step>
+    **重载。** 写入无效配置并调用 `zero.reload()`，断言 `successful()` 为 false、失败带有 `file:path`、旧值仍生效。让 `onReload()` 抛错，断言新值保留而报告记录失败。在非全局测试线程调用 `zero.reload()`，断言 `ZERO-5001`。
+  </Step>
+  <Step>
+    **消息目录。** 让目录目录指向格式错误的 YAML 并重载，断言旧文本仍能渲染且日志记录 `ZERO-5004`。删除目录并重载，断言目录为空。日志断言只匹配代码和消息前缀。
+  </Step>
+  <Step>
+    **数据。** 在一次性测试目录中截断 fixture，打开表并断言 `ZERO-3102`、表为空且存在 `<table>.json.corrupt-*` 文件。并发和超时测试依赖时间，应与单元测试分开。
+  </Step>
+  <Step>
+    **Signals。** 在线程守卫返回 false 的测试中从非全局线程写入，断言 `ZERO-4202`。还要断言 computed 写入导致 `ZERO-4204`、循环失效导致 `ZERO-4206`。
+  </Step>
+</Steps>
+
+自己负责的每类失败至少保留一项测试。断言应使用 `ZeroException.code()`、`diagnostics()` 和稳定的 `ErrorCode` 常量；人类可读消息不属于稳定 API。[测试插件](/docs/guides/testing)介绍了 MockBukkit 搭建与测试组织。
+
+## 常见错误
+
+| 错误 | 后果 | 修复 |
+| --- | --- | --- |
+| 捕获 `enable()` 的 `Exception` 后继续运行 | 插件处于半初始化状态 | 让激活失败并修复声明 |
+| 捕获并忽略命令异常 | 发送者看不到结果 | 转换预期失败，其余异常继续抛出 |
+| 记录后再抛出同一错误 | 重复日志 | 在边界处只记录一次 |
+| 把消息文本当稳定键 | 消息可能变化 | 根据 `code()` 或 `ErrorCode` 判断 |
+| 把 `diagnostics()` 当成单条错误 | 每次只修复一项 | 遍历完整列表 |
+| 认为配置或命令问题会变成发送者回执 | 激活错误不会回复发送者 | 激活以异常失败；回执只用于运行期命令失败 |
+| 从异步线程调用 `close()` 或 `reload()` | `ZERO-5001` | 在全局线程调用；异步命令体用 `scheduler.sync` 切回 |
+| 认为任何重载失败都会回滚所有模型 | 数据和逻辑不一致 | 检查 `ReloadReport.failures()`；各模型独立重载 |
+| 调用 `model.reload()` 后期待调度或目录也刷新 | 只重载该模型 | 调用 `zero.reload()` |
+| 认为 save 失败会保留内存修改 | 字段会恢复到最近一次成功快照 | 修复值后重新保存；或重载后重新应用 |
+| 期待缺少必填参数时得到 `ZERO-1103` | 没有路由匹配，发送的是帮助 | 修正调用方式；检查路由格式或声明兜底路由 |
+
+## 验证结果
+
+在副本上复现。恢复后同时验证原先失败的操作和另一项未受影响的功能，保留失败输入编写回归测试。
+
+**相关文档** · [错误码目录](/docs/troubleshooting/codes) · [测试插件](/docs/guides/testing)

@@ -1,0 +1,170 @@
+---
+title: "Add Zero to a JavaPlugin"
+description: "Keep the existing lifecycle while moving one feature at a time."
+---
+
+Pick a command with no persistent side effects. Remove its old registration when switching it to Zero. Keep startup and shutdown in the existing plugin until both paths have passed a restart test.
+
+## Use values directly
+
+You can create these values without a container or a package scan. The builder returns an
+`ItemSpec`. Render it on the appropriate server thread when you need an `ItemStack`.
+
+```java
+ItemSpec icon = Items.builder(Material.DIAMOND)
+        .name(Text.plain("Diamond"))
+        .lore(Text.plain("Shiny"))
+        .build();
+Ticks delay = Ticks.of(20);
+```
+
+A standalone `SignalScope.create(...)` also works for tests or embedding, but it owns resources. Supply
+a thread check and failure handler and close that scope yourself. In a plugin with a running Zero
+instance, obtain its managed root through `zero.signals()`.
+
+## Try one command in an ordinary JavaPlugin
+
+Start with the [HelloZero files](/docs/getting-started/first-plugin), including the descriptor, `messages/en.yml` and
+`HelloCommand.java`. Replace **only** `HelloZero.java` with this version. For an existing plugin,
+merge these steps into its existing callbacks and keep its own descriptor and class name.
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.Zero;
+import dev.akinova.zero.platform.paper.PaperPlatform;
+import java.io.File;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public class HelloZero extends JavaPlugin {
+    private Zero zero;
+
+    @Override
+    public void onEnable() {
+        String path = "messages/en.yml";
+        if (!new File(getDataFolder(), path).exists()) {
+            saveResource(path, false);
+        }
+        zero = Zero.builder(this, PaperPlatform.create(this)).command(HelloCommand.class).enable();
+    }
+
+    @Override
+    public void onDisable() {
+        Zero current = zero;
+        zero = null;
+        if (current != null) {
+            current.close();
+        }
+    }
+}
+```
+
+<Steps>
+  <Step>
+    **Remove the old registration.** Delete any existing `commands` entry for `hello` and any manual
+    command-map registration so only Zero installs the route.
+  </Step>
+  <Step>
+    **Build and restart.** The `[Zero] Scanned` summary should report `Scanned 0 classes` and
+    `1 commands (1 routes)`. No scan is configured here; the explicit declaration installs the command.
+  </Step>
+  <Step>
+    **Run `/hello Alex`.** The reply matches the first plugin, and `/hello help` shows the generated
+    usage.
+  </Step>
+</Steps>
+
+If you only want a service, omit `.command(HelloCommand.class)`; the empty builder is valid. For
+example, `zero.messages()` loads the catalog without opening the JSON store.
+
+The two-argument builder passes the platform explicitly; `PaperPlatform.create(this)` selects the
+Paper or Folia runtime backend. An ordinary `JavaPlugin` can instead implement `PlatformFactory` and
+return `PaperPlatform.create(this)` from `create()`, which keeps the one-argument
+`Zero.builder(this)` call. `PlatformFactory` is the seam for that convenience or for a custom
+platform; see [Custom platforms](/docs/guides/platforms).
+
+## Expand the declarations
+
+The [Zero Plain example](/docs/examples/plain) uses a configuration model and a
+command together. The order of the calls does not determine initialization order: declared
+configuration models bind before the components and commands that depend on them.
+
+```java
+zero = Zero.builder(this, PaperPlatform.create(this))
+        .command(GreetCommand.class)
+        .config(PlainConfig.class)
+        .enable();
+```
+
+- `.config(...)` declares a `@ConfigFile` class extending `ConfigModel`. Activation binds it before
+  instantiating the components and commands that depend on it.
+- `.component(...)` declares a `@Component` or `@Service`. Zero handles injection, lifecycle hooks,
+  listener registration, `@Scheduled` methods and `@PlayerCache` cleanup.
+- `.command(...)` declares a `@Command`. Zero constructs it and installs its routes.
+
+A missing annotation fails at the builder call with `IllegalArgumentException`. A class marked
+`@Command(runtimeOnly = true)` is rejected there too; register runtime-only commands through
+`ZeroScope.command(...)` instead. Invalid shapes such as a top-level class violation or a duplicate
+route fail during activation. Read the whole diagnostic list and fix the declarations before
+restarting. A builder can be enabled once.
+
+## Scan a package and keep your lifecycle
+
+In the ordinary `HelloZero` main class above, replace only the builder line.
+
+```java
+zero = Zero.builder(this, PaperPlatform.create(this)).scan("com.example.hellozero").enable();
+```
+
+The scan reads matching top-level classes in the plugin JAR, including subpackages. Separate
+dependency JARs and the server classpath are outside this scan. Keep explicit declarations for
+classes outside the chosen prefix. Classes declared both ways are installed once.
+
+Rebuild and check `/hello Alex` again. The scanned class count changes, but the command still runs
+once. Keep `onDisable()` while you own the lifecycle.
+
+## Initialize services on the right thread
+
+A service can be created by an accessor or by injection. Related services may be initialized
+together; for example, the default UI also requests the item renderer and message catalog. "Global
+thread" means the Paper main thread or the Folia global region thread.
+
+| Operation | Thread requirement |
+| --- | --- |
+| `enable()` and `ZeroPlugin.onEnable` | Server activation thread: Paper main thread or Folia `Server` thread. `ZeroPlugin` runs this for you. |
+| `reload()`, `close()`, first UI access, first data store access including `zero.data(...)`, binding an undiscovered model with `zero.config(Type.class)`, opening a scope with `zero.scope()` | Server global thread. An off-thread first UI or store access raises `ZERO-5001`. On Folia, `close()` during server shutdown is accepted on the shutdown thread; `ZeroPlugin` does that for you. |
+| Obtain `messages()`, `items()`, `selection()`, `signals()` or `executors()` | The calling thread may initialize the service. Each method on the returned object keeps its own thread requirement. |
+| Write a signal, read a computed inside an effect, evaluate a live selection, register a `ZeroListener` or close a scope | Server global thread, even after initialization. Expect `ZERO-4202`, `ZERO-5005` or `ZERO-5001` when called elsewhere. |
+
+A model bound with `zero.config(Type.class)` joins subsequent `zero.reload()` calls; declare
+constructor dependencies before activation so they are injected. Avoid creating new closeable
+services during teardown: once shutdown begins, late initialization can fail with `ZERO-5002`. See
+[Lifecycle and rollback](/docs/concepts/lifecycle),
+[Runtime and threading](/docs/concepts/runtime-and-threading) and
+[Compatibility](/docs/api/compatibility).
+
+## Let ZeroPlugin manage the lifecycle
+
+Use the [original HelloZero main class](/docs/getting-started/first-plugin#prepare-the-catalog-before-activation) when
+you want Zero to manage activation and shutdown. `ZeroPlugin` lives in
+`dev.akinova.zero.platform.paper`; import it from there. Its `onEnable()` and `onDisable()` are final:
+
+1. `onEnable()` creates the platform with `PaperPlatform.create(this)`, adds the main class package
+   from the descriptor as a scan prefix, calls `configure(ZeroBuilder)`, enables the instance and
+   calls `onZeroEnabled(Zero)`.
+2. `onDisable()` calls `onZeroDisabled(Zero)` and then closes the instance. If `onZeroEnabled` throws,
+   the instance is closed before the error propagates; `onZeroDisabled` still closes the instance when
+   it throws.
+
+| Existing code | Where it goes |
+| --- | --- |
+| Extract catalogs before building, add converters or providers | `configure(ZeroBuilder)` |
+| Work that uses the running instance | `onZeroEnabled(Zero)` |
+| Plugin-specific cleanup while services are still available | `onZeroDisabled(Zero)`, using its parameter |
+| Manual `enable()`, field assignment and `close()` | Remove these when switching to `ZeroPlugin`. The superclass owns both final lifecycle methods. |
+
+## Check the result
+
+Exercise an untouched command alongside the migrated command, then restart and repeat. Watch for duplicate registration and lingering tasks.
+
+**Related pages** · [Zero Plain](/docs/examples/plain) · [Activation and shutdown](/docs/concepts/lifecycle)

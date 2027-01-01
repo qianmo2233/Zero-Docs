@@ -1,12 +1,8 @@
 import { Sprite, type SpriteName } from '@/components/sprites';
 import { getMDXComponents } from '@/components/mdx';
 import { RedirectPage } from '@/components/redirect-page';
-import {
-  legacyAliasSlugs,
-  legacySections,
-  targetSlugForLegacy,
-  versionLandingHref,
-} from '@/lib/docs-navigation';
+import { ExtensionBadge } from './extension-badge';
+import { versionLandingHref } from '@/lib/docs-navigation';
 import {
   contentLanguage,
   isLegacy,
@@ -21,40 +17,13 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layo
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-function legacyTarget(slug: string[] | undefined, locale: Locale) {
-  if (!slug?.length || !legacySections.has(slug[0])) return undefined;
-  return source.getPage(targetSlugForLegacy(slug), locale);
-}
-
 export function docParams(locale: Locale) {
-  const seen = new Set<string>();
-  const params: Array<{ slug: string[] }> = [];
-  const add = (slug: string[]) => {
-    const key = slug.join('/');
-    if (seen.has(key)) return;
-    seen.add(key);
-    params.push({ slug });
-  };
-  for (const page of source.getPages(locale)) {
-    add(page.slugs);
-    if (pageVersion(page)) continue;
-    const alias = legacyAliasSlugs(page.slugs);
-    if (alias) add(alias);
-  }
-  return params;
+  return source.getPages(locale).map(({ slugs }) => ({ slug: slugs }));
 }
 
 export function docMetadata(slug: string[] | undefined, locale: Locale): Metadata {
   const page = source.getPage(slug, locale);
-  if (!page) {
-    const target = legacyTarget(slug, locale);
-    if (!target) notFound();
-    return {
-      title: locale === 'zh-CN' ? '正在跳转' : 'Redirecting',
-      robots: { index: false, follow: true },
-      alternates: { canonical: target.url },
-    };
-  }
+  if (!page) notFound();
   const english = source.getPage(slug, 'en');
   const translated =
     (pageSection(page) !== 'development' || page.path.startsWith('zh-CN/'))
@@ -81,25 +50,22 @@ export function docMetadata(slug: string[] | undefined, locale: Locale): Metadat
 
 export async function Document({ slug, locale }: { slug?: string[]; locale: Locale }) {
   const page = source.getPage(slug, locale);
-  if (!page) {
-    const target = legacyTarget(slug, locale);
-    if (!target) notFound();
-    return <RedirectPage href={target.url} locale={locale} />;
-  }
+  if (!page) notFound();
   if (isVersionLanding(page)) {
     return (
       <RedirectPage
         href={versionLandingHref(locale, pageVersion(page))}
         locale={locale}
-        label={locale === 'zh-CN' ? '正在打开 Zero Core 文档…' : 'Opening the Zero Core documentation…'}
+        label={locale === 'zh-CN' ? '正在打开文档…' : 'Opening documentation…'}
       />
     );
   }
   const { body: MDX, toc } = await page.data.load();
   const section = pageSection(page);
+  const extension = page.data.extension ?? page.data.advancedExtension;
   let icon: SpriteName = 'book';
   if (page.slugs.includes('zero-database')) icon = 'chest';
-  else if (section === 'api-reference') icon = 'crystal';
+  else if (section === 'api' || section === 'api-reference') icon = 'crystal';
   else if (!section || section === 'getting-started') icon = 'grass';
   const original = contentLanguage(page);
   const legacy = isLegacy(page);
@@ -122,7 +88,10 @@ export async function Document({ slug, locale }: { slug?: string[]; locale: Loca
       <header className="article-intro">
         <div className="article-title">
           <Sprite name={icon} />
-          <DocsTitle>{page.data.title}</DocsTitle>
+          <div className="heading-with-badge">
+            <DocsTitle>{page.data.title}</DocsTitle>
+            <ExtensionBadge id={extension} locale={locale} advanced={!!page.data.advancedExtension} />
+          </div>
         </div>
         <DocsDescription>{page.data.description}</DocsDescription>
       </header>

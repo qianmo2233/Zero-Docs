@@ -25,12 +25,12 @@ export function SiteNav({ locale, version, release }: SiteNavProps) {
   const links = [
     [zh ? '文档' : 'Docs', ''],
     [zh ? '开发指南' : 'Guides', '/guides'],
-    [zh ? 'API 参考' : 'API Reference', '/api-reference'],
-    [zh ? '更新日志' : 'Changelog', '/development/changelog'],
+    [zh ? 'API 参考' : 'API Reference', '/api'],
+    [zh ? '更新日志' : 'Changelog', '/migration/changes'],
   ];
-  const docs = localize('/docs/zero-core', locale);
-  const changelog = docs + '/development/changelog';
-  const releaseLink = release === version ? docs + '/development/releases/' + version : changelog;
+  const docs = localize('/docs', locale);
+  const changelog = docs + '/migration/changes';
+  const releaseLink = release === version ? changelog + '#v' + version.replaceAll('.', '-') : changelog;
   const language = zh ? 'English' : '简体中文';
 
   function toggleTheme() {

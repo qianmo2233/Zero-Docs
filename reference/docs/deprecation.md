@@ -7,8 +7,8 @@ and a replacement. From 1.0, removal requires `@Deprecated(forRemoval = true)`, 
 migration row and at least one minor release.
 
 Start at the first minor version after your current one and review every intervening section.
-The [release checklist](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/development/releases/index.mdx) links to the individual notes.
-For an UltiTools module, use the [module migration guide](https://github.com/qianmo2233/Zero-Docs/blob/main/docs/migration/ultitools.md).
+See [version history](https://qianmo2233.github.io/Zero-Docs/docs/migration/changes/) and the [release checklist](https://github.com/qianmo2233/Zero/blob/main/docs/release-checklist.md).
+For an UltiTools module, use the [module migration guide](https://qianmo2233.github.io/Zero-Docs/docs/migration/ultitools/).
 
 ## 0.2.0 breaking changes
 
@@ -124,13 +124,13 @@ signal API is unaffected.
 When upgrading from `0.7.0`, keep the existing entry signatures and review first use.
 Initialize UI and data on the global thread before any worker tries to obtain them.
 Repository operations and UI calls retain their own thread requirements. A `ZeroPlugin`
-still scans its main package and owns shutdown. See [incremental adoption](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/getting-started/progressive-adoption.mdx).
+still scans its main package and owns shutdown. See [incremental adoption](https://qianmo2233.github.io/Zero-Docs/docs/getting-started/progressive-adoption/).
 
 ## 0.9.0 additions
 
 `0.9.0` is additive for plugin authors; no public type or method is removed. The temporary-listener
 API adds two top-level types, `ZeroListener` and `ListenerRegistrar`, and the surface moves from 90
-to 92 of the 100 allowed types ([ADR-0020](adr/0020-temporary-listener-api.md)).
+to 92 of the 100 allowed types ([ADR-0020](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0020-temporary-listener-api.md)).
 
 | Item | Before | After |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ to 92 of the 100 allowed types ([ADR-0020](adr/0020-temporary-listener-api.md)).
 | Registration thread | no such API | `register()` requires the global thread (`ZERO-5001`); use after close is `ZERO-5002` |
 
 The execution-context API adds three more top-level types, `ExecutionService`, `Executor` and
-`Execution`, and one `Handle#execute` method ([ADR-0021](adr/0021-execution-contexts.md)). The
+`Execution`, and one `Handle#execute` method ([ADR-0021](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0021-execution-contexts.md)). The
 planned surface moves from 92 to 95 of the 100 allowed types. The platform consolidation in this
 same release removes the `UniversalPlatform` entry interface (see [0.9.0 breaking
 changes](#090-breaking-changes)), so the released API index counts **94** of the 100 allowed types.
@@ -187,14 +187,14 @@ SQL/MongoDB migration APIs, raising the surface from 94 to 109 of the 112 allowe
 types; ADR-0028 adds one top-level and three nested PDC types, bringing the index to 110
 top-level and 29 nested entries (139 total), and adds two controlled platform types
 (`PersistentDataType`, `TileState`). None adds a new layer, slice or platform port
-([ADR-0024](adr/0024-resource-scopes.md), [ADR-0027](adr/0027-zero-database.md),
-[ADR-0028](adr/0028-typed-pdc.md)).
+([ADR-0024](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0024-resource-scopes.md), [ADR-0027](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0027-zero-database.md),
+[ADR-0028](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0028-typed-pdc.md)).
 
 The public-surface accounting also changes in this release: public nested types (builders,
 registration handles, failure records and value variants) become first-class API entries with
 `@since`, Javadoc and status, and the budget is split into 112 top-level and 40 nested public types
-([ADR-0025](adr/0025-nested-api-budget.md), top-level budget raised by
-[ADR-0027](adr/0027-zero-database.md)). `typeCount` in the index is the sum of both counts.
+([ADR-0025](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0025-nested-api-budget.md), top-level budget raised by
+[ADR-0027](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0027-zero-database.md)). `typeCount` in the index is the sum of both counts.
 
 | Item | Before | After |
 | --- | --- | --- |
@@ -223,11 +223,11 @@ command.
 
 ## 0.11.0 recipes and Zero Ultraft
 
-[ADR-0029](adr/0029-recipes-and-ultraft.md) adds Core recipes and the optional
+[ADR-0029](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0029-recipes-and-ultraft.md) adds Core recipes and the optional
 `dev.akinova:zero-ultraft` companion. The combined index now contains 116 top-level and
 38 nested entries (154 total). Third-party `Platform` implementations inherit a default
 `recipes(...)` method that fails explicitly only when a plugin uses recipes. Existing plugins
-need no configuration change. See the [recipe guide](recipes.md) for extension setup.
+need no configuration change. See the [recipe guide](https://qianmo2233.github.io/Zero-Docs/docs/guides/recipes/) for extension setup.
 
 Registration and cleanup use the global thread. Check `ReloadReport.failures()` for recipe
 diagnostics if you opt into reloading. Replacing or removing a recipe may reset discoveries.
@@ -238,4 +238,4 @@ through [GitHub Releases](https://github.com/qianmo2233/Zero/releases/tag/0.11.0
 
 - No public type may be removed without a replacement and one minor of overlap.
 - The deprecation ledger is checked against the API index during release review.
-- Update the [migration table](https://github.com/qianmo2233/Zero-Docs/blob/main/docs/migration/ultitools.md) in Zero-Docs alongside public API changes.
+- Update the [migration table](https://qianmo2233.github.io/Zero-Docs/docs/migration/ultitools/) in Zero-Docs alongside public API changes.
