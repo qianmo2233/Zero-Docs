@@ -1,0 +1,122 @@
+---
+title: "Zero Database"
+description: "Use SQL or MongoDB instead of the built-in JSON store, with explicit schema migrations."
+---
+
+Zero Database is the optional `dev.akinova:zero-database` artifact. It connects the core
+`Repository`, `Query` and `DataStore` contracts to SQLite, MySQL, PostgreSQL or MongoDB. Without
+it, Zero keeps using its built-in JSON store. The module is experimental since `0.10.0`.
+
+The plugin supplies the driver, pool or MongoDB client. Zero Database never downloads a driver,
+reads a JDBC URL or closes a caller-owned connection source. Schema is never inferred from entity
+classes: tables, columns, indexes, collections and constraints come from explicit migrations.
+
+<Callout type="info" title="Experimental in 0.10.0">
+The module ships behind the same experimental API policy as the rest of Zero. Its public surface
+is small and documented here, but it may change before 1.0. The repository tests cover SQLite end
+to end, unit-test the MySQL and PostgreSQL dialects, and compile MongoDB filters and pipelines
+without a live server. Test against the database product and driver version you deploy.
+</Callout>
+
+## When to use Zero Database
+
+| Need | Built-in JSON store | Zero Database |
+| --- | --- | --- |
+| One server owns the data | Recommended default | Works, but adds a database dependency |
+| Several servers, processes or tools share data | Not supported | SQLite (local), MySQL, PostgreSQL or MongoDB |
+| Table larger than about 100,000 rows or 50 MB | Outside the guidance | Designed for database-sized tables |
+| Multi-row atomic writes | In-memory snapshot; commit flushes JSON files | Real JDBC transaction or MongoDB session |
+| Schema changes | No schema; fields evolve with the entity | Explicit versioned migrations |
+| Thread contract | Server global thread | Blocking operations must run off the server thread |
+| Dependencies | None beyond `zero-paper` | `zero-database`, a driver and a pool or client |
+
+Switching backends does not copy existing JSON files. Plan an export and import, or start fresh on
+the new backend. See [the data guide](../zero-core/guides/data.mdx) for the JSON store and the
+shared repository API.
+
+## Quick start
+
+Add `dev.akinova:zero-database` next to `dev.akinova:zero-paper` at the same version, plus the
+driver and pool for your product. The published `zero-database` POM declares no dependencies, so it
+does not pull in Zero core or a driver. Then select the backend with `ZeroBuilder.dataBackend(...)`
+before `enable()`:
+
+```java
+public class HomePlugin extends ZeroPlugin {
+
+    private ZeroDatabase database;
+
+    @Override
+    protected void configure(ZeroBuilder builder) {
+        SQLiteDataSource source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + getDataFolder().toPath().resolve("homes.db"));
+        source.setJournalMode("WAL");
+        source.setBusyTimeout(5000);
+        database = ZeroDatabase.jdbc(
+                "my_plugin", DatabaseKind.SQLITE, source, getClass().getClassLoader());
+        builder.dataBackend(database);
+    }
+
+    @Override
+    protected void onZeroEnabled(Zero zero) {
+        // Open repositories on the global thread; run blocking work asynchronously.
+        zero.data(Home.class);
+        zero.executors().async().execute(() ->
+                database.migrations().scan("com.example.homes.migrations").run());
+    }
+}
+```
+
+`Home` and its migration classes are shown in
+[Explicit migrations](./guides/migrations.md). The same wiring works for MySQL, PostgreSQL and
+MongoDB; see [Backends and connections](./guides/backends.md) for every product, ownership rules
+and the full example.
+
+<Callout type="warn" title="Blocking operations need an async thread">
+Every database read, write, query, transaction and migration rejects the server main thread with
+`ZERO-3107`. Open the store and resolve repositories on the global thread, then run data work
+through `zero.executors().async()`.
+</Callout>
+
+## How it fits together
+
+- **Same repository contract.** `zero.data(Order.class)` returns a `Repository`; `save`, `find`,
+  `query`, `page`, `count` and transactions keep their core semantics. Queries are pushed down to
+  the database with bound parameters.
+- **One shared query DSL.** `Repository.query()` returns the same immutable `QueryBuilder` on JSON
+  and every database backend. See [Fluent queries](../zero-core/guides/query-dsl.md).
+- **Explicit schema.** Declare `@Migration` classes, scan their package and call `run()` from an
+  asynchronous startup task. `down` and `revertLast()` are maintenance operations; nothing runs
+  automatically.
+- **Plugin-owned connections.** Zero Database never loads a driver, parses a URL or closes your
+  `DataSource` or `MongoClient`. A SQL-only plugin does not need the MongoDB driver.
+- **Real transactions, with limits.** SQL transactions use one JDBC connection; MongoDB needs a
+  replica set or sharded cluster (`ZERO-3112` on standalone). Transactions are bound to the thread
+  that opened them and never span stores.
+
+## Start here
+
+<Cards>
+  <Card title="Backends and connections" href="./guides/backends.md" description="Add the artifact, connect SQLite, MySQL, PostgreSQL or MongoDB and wire it into Zero." />
+  <Card title="Explicit migrations" href="./guides/migrations.md" description="Declare versioned SQL and MongoDB migrations, apply them at startup and repair dirty history." />
+  <Card title="Transactions and limits" href="./guides/limits.md" description="Thread rules, real transactions, backend differences and error codes." />
+  <Card title="Fluent queries" href="../zero-core/guides/query-dsl.md" description="The shared query builder, the immutable Query value, ordering, windows and paging." />
+</Cards>
+
+## Reference
+
+The [API reference](./api-reference/index.mdx) lists all ten public database types. The core data
+model — `Entity`, `@Table`, `@Column`, `Repository`, `Page`, `Query`, `QueryBuilder`, `DataStore`
+and the `DataBackend` SPI — stays in the [Zero Core data reference](../zero-core/api-reference/data.mdx).
+
+The [data guide](../zero-core/guides/data.mdx) covers entities, the JSON store, transactions and
+schema evolution. The [compatibility policy](../zero-core/advanced/compatibility.md) records the
+supported products, access modes and non-goals.
+
+## What Zero Database does not do
+
+- No schema generation, schema diff or automatic migration from entity classes.
+- No driver loading, connection-string parsing, pooling, retry or connection health check.
+- No cross-instance transactions, joins, OR conditions or collection-column filtering.
+- No import of existing JSON files or migration between database products.
+- No backup, restore or automatic repair of a dirty migration history.

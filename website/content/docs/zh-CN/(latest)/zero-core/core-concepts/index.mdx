@@ -1,0 +1,24 @@
+---
+title: "核心概念"
+description: "了解 Zero 实例、启动声明、服务生命周期、代码分层与线程约定。"
+---
+
+每个插件拥有一个 `Zero` 实例。插件在启动时声明类，在运行期间使用服务，并在禁用时关闭实例。
+所有权贯穿各页：容器拥有组件，资源作用域拥有登记项，`Zero` 实例拥有运行时及其服务。下面每页回答一个
+问题，按需阅读即可，不必从头读到尾。
+
+<Cards>
+  <Card title="生命周期与回滚" href="./lifecycle.mdx" description="启动顺序、失败回滚、关闭顺序、关服线程与重载。" />
+  <Card title="组件与依赖注入" href="./dependency-injection.mdx" description="发现规则、构造器与成员注入、生命周期回调、内置服务、玩家状态清理与定时任务。" />
+  <Card title="运行时与线程模型" href="./runtime-and-threading.mdx" description="全局、异步与调用线程约定，Folia 所有权，调度器与执行上下文，以及关闭处理。" />
+  <Card title="平台模型与加载方式" href="./platform-and-access-modes.mdx" description="选择入口和唯一的加载方式：Shade、plugin.yml libraries 或 Paper 加载器。" />
+  <Card title="错误与 API 稳定性" href="./errors-and-api-stability.mdx" description="读懂 ZERO-* 诊断、选择恢复路径，并规划实验性 API 的升级。" />
+  <Card title="分层与功能切片" href="./layers-and-slices.mdx" description="贡献者需要了解的模块依赖图、八个功能切片和平台类型白名单。" />
+</Cards>
+
+## 如何使用这些页面
+
+- **构建插件：** 先阅读[生命周期](./lifecycle.mdx)，再阅读[组件与依赖注入](./dependency-injection.mdx)和[运行时与线程模型](./runtime-and-threading.mdx)。需要一个可运行项目时，请跟随[渐进式接入](../getting-started/progressive-adoption.mdx)。
+- **发布插件：** [平台模型与加载方式](./platform-and-access-modes.mdx)说明打包与类加载；[兼容性策略](../advanced/compatibility.mdx)定义支持边界、重载语义和容量。
+- **排查故障：** 先阅读[错误与 API 稳定性](./errors-and-api-stability.mdx)，再在[错误目录](../development/error-codes.md)和[错误处理指南](../guides/errors.mdx)中查找对应错误码。
+- **修改 Zero 本身：** 阅读[分层与功能切片](./layers-and-slices.mdx)、[架构规则](../development/architecture-rules.md)、[构建与质量门禁](../development/build-and-gates.md)和[决策记录](../development/adrs/index.md)。

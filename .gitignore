@@ -1,0 +1,8 @@
+.DS_Store
+.pnpm-store/
+.env
+.env.*
+*.log
+.idea/
+.vscode/
+.reference-build/

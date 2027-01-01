@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1440" height="336" viewBox="0 0 480 112" shape-rendering="crispEdges">
+  <title>Zero</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#101535"/>
+      <stop offset=".39" stop-color="#343786"/>
+      <stop offset=".66" stop-color="#8462bd"/>
+      <stop offset=".83" stop-color="#ec91aa"/>
+      <stop offset="1" stop-color="#ffd9a8"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#f7a99f"/>
+      <stop offset=".32" stop-color="#a173c4"/>
+      <stop offset="1" stop-color="#353574"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#97ddff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#97ddff" stop-opacity="0"/>
+    </radialGradient>
+    <path id="star" d="M0-2h1v2h2v1H1v2H0V1h-2V0h2z"/>
+    <path id="pine" d="M-1-26h2v4h1v3h2v2H2v2h2v2h2v2H3v2h2v2h2v2h1v2H1v4h-2v-4h-7v-2h1v-2h2v-2h2v-2h-3v-2h2v-2h2v-2h-2v-2h2v-3h1z"/>
+    <g id="grove">
+      <use xlink:href="#pine" transform="translate(2) scale(.8)"/>
+      <use xlink:href="#pine" transform="translate(10) scale(.54)"/>
+      <use xlink:href="#pine" x="19"/>
+      <use xlink:href="#pine" transform="translate(28) scale(.7)"/>
+      <use xlink:href="#pine" transform="translate(35) scale(.42)"/>
+    </g>
+    <g id="zero" fill-rule="evenodd">
+      <path d="M0 0h10v3H9v1H8v1H7v1H6v1H5v1H4v1h6v3H0V9h1V8h1V7h1V6h1V5h1V4h1V3H0z"/>
+      <path d="M13 3h7v1h1v5h-6v1h6v2h-8v-1h-1V4h1z M15 5v2h3V5z"/>
+      <path d="M23 3h3v1h1V3h3v3h-4v6h-3z"/>
+      <path d="M32 3h7v1h1v7h-1v1h-7v-1h-1V4h1z M34 5v5h3V5z"/>
+    </g>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h480v91H0z"/>
+  <g fill="#b8c6ff">
+    <path d="M16 10h1v1h-1zM59 27h1v1h-1zM77 8h1v1h-1zM105 18h1v1h-1zM131 39h1v1h-1zM152 6h1v1h-1zM165 48h1v1h-1zM191 14h1v1h-1zM215 23h1v1h-1zM235 8h1v1h-1zM260 30h1v1h-1zM292 23h1v1h-1zM317 7h1v1h-1zM331 43h1v1h-1zM365 20h1v1h-1zM400 10h1v1h-1zM418 38h1v1h-1zM445 16h1v1h-1zM472 29h1v1h-1z"/>
+    <use xlink:href="#star" x="43" y="17"/>
+    <use xlink:href="#star" x="146" y="28"/>
+    <use xlink:href="#star" x="272" y="13"/>
+    <use xlink:href="#star" x="315" y="53"/>
+    <use xlink:href="#star" x="391" y="32"/>
+  </g>
+  <circle cx="89" cy="32" r="39" fill="url(#halo)"/>
+  <path fill="#fff4cb" d="M85 22h6v2h-3v2h-2v4h2v3h2v2h4v1h4v-2h2v3h-2v2h-2v2h-4v1h-7v-2h-3v-2h-2v-3h-1v-7h2v-3h2v-2h2z"/>
+  <path fill="#ffd7cb" d="M339 28h4v1h-4zM343 26h5v1h-5zM348 24h5v1h-5zM353 22h5v1h-5zM358 20h4v1h-4z"/>
+  <use xlink:href="#star" x="338" y="29" fill="white"/>
+  <path fill="#f6a5dc" opacity=".38" d="M47 51h17v-2h12v-2h15v2h7v2h19v1H47zM113 59h32v-2h8v2h10v1h-50zM323 55h23v-2h9v-2h23v2h11v2h18v1h-84zM372 45h31v1h-31zM157 72h50v1h-50zM284 68h25v1h-25z"/>
+
+  <!-- Ridges and lake -->
+  <path fill="#775bb0" d="M0 50h84v8h10v4h6v-5h8v-4h6v-4h6v-4h7v5h5v5h6v5h8v5h8v4h10v-4h11v4h8v4h10v4h15v4h17v3h31v-2h10v-3h9v-3h15v-4h8v-3h13v-5h7v-4h8v-4h7v3h5v4h7v-4h6v-4h5v-5h7v-5h8v4h6v4h6v3h11v-4h10v-6h76v45H0z"/>
+  <path fill="#ae82d4" d="M120 45h7v5h5v5h6v5h8v5h-10v-3h-7v-4h-3v-5h-4v3h-6v-3h-5v-4h9zM356 50h7v-5h8v4h6v4h-7v-2h-5v5h-6v4h-8v-5h5z"/>
+  <path fill="#443e89" d="M0 49h51v5h14v5h9v4h15v4h12v-3h12v4h11v4h16v4h11v-4h9v4h13v3h15v3h15v3h13v2h21v4H0zM250 91v-3h19v-3h12v-2h16v-3h14v-4h8v-4h12v3h13v-6h11v-4h13v-3h14v4h15v-5h21v-6h62v36z"/>
+  <path fill="url(#water)" d="M0 90h480v22H0z"/>
+  <path fill="#ffdbb7" d="M204 90h71v1h-71zM226 92h30v1h-30zM212 94h25v1h-25zM243 94h20v1h-20zM229 97h21v1h-21zM237 100h17v1h-17zM221 103h20v1h-20zM250 106h9v1h-9z"/>
+  <path fill="#d99abc" d="M151 93h41v1h-41zM271 93h28v1h-28zM192 97h21v1h-21zM263 98h34v1h-34zM175 102h36v1h-36zM272 103h17v1h-17zM223 108h19v1h-19z"/>
+  <g fill="#282962">
+    <use xlink:href="#grove" transform="translate(69 76) scale(.86)"/>
+    <use xlink:href="#grove" transform="translate(99 81) scale(.65)"/>
+    <use xlink:href="#grove" transform="translate(122 86) scale(.6)"/>
+    <use xlink:href="#grove" transform="translate(144 89) scale(.4)"/>
+    <use xlink:href="#grove" transform="translate(163 90) scale(.27)"/>
+    <use xlink:href="#grove" transform="translate(325 88) scale(.46)"/>
+    <use xlink:href="#grove" transform="translate(343 84) scale(.72)"/>
+    <use xlink:href="#grove" transform="translate(371 80) scale(.68)"/>
+    <use xlink:href="#grove" transform="translate(398 75) scale(1.1)"/>
+    <path d="M0 67h85v7h20v5h17v5h26v3h13v2h20v2h14v1H0zM297 92v-2h17v-2h19v-3h18v-5h23v-4h24v-4h82v20z"/>
+  </g>
+
+  <!-- A cabin on the far bank -->
+  <g transform="translate(376 60)">
+    <path fill="#f3c7e2" opacity=".48" d="M28 1v-5h4v5zM25-6v-4h5v4zM29-12v-3h7v3zM35-17v-2h7v2z"/>
+    <path fill="#201b40" d="M0 11h39v17H0zM27 0h6v10h-6z"/>
+    <path fill="#633551" d="M0 13h20v15H0zM2 9h16v4H2zM5 6h10v3H5zM8 3h4v3H8z"/>
+    <path fill="#c25d60" d="M10 1h21v3h3v3h3v3h3v3h3v2H20v-4h-4V7h-3V4h-3z"/>
+    <path fill="#ffb26f" d="M8 0h23v2H12v2H9v3H6v3H3v3H0v2h-4v-3h3V9h3V6h3V3h3z"/>
+    <path fill="#161630" d="M11 2h3v3h3v3h3v3h3v4h-4v-3h-3V9h-3V6h-2zM1 16h18v2H1zM1 24h18v2H1z"/>
+    <path fill="#ff9841" d="M6 16h8v12H6zM24 17h5v7h-5zM32 17h5v7h-5zM8 9h4v4H8z"/>
+    <path fill="#ffeb98" d="M7 17h6v11H7zM25 18h3v5h-3zM33 18h3v5h-3z"/>
+  </g>
+  <g fill="#141835">
+    <use xlink:href="#grove" transform="translate(12 80) scale(1.85)"/>
+    <use xlink:href="#grove" transform="translate(69 87) scale(1.12)"/>
+    <use xlink:href="#grove" transform="translate(108 93) scale(.76)"/>
+    <use xlink:href="#pine" transform="translate(362 90) scale(1.24)"/>
+    <use xlink:href="#pine" transform="translate(348 91) scale(.86)"/>
+    <use xlink:href="#grove" transform="translate(425 87) scale(1.82)"/>
+    <path d="M0 74h57v6h24v5h22v4h18v3h23v2h15v2h-11v1H0zM316 96v-2h15v-3h25v-2h17v-2h47v-5h60v14z"/>
+  </g>
+  <path fill="#ffbb70" d="M376 87h20v1h-20zM370 89h16v1h-16zM382 96h17v1h-17zM367 98h22v1h-22zM375 101h12v1h-12zM357 103h13v1h-13z"/>
+  <g fill="#090e25">
+    <use xlink:href="#grove" transform="translate(-38 99) scale(3.4)"/>
+    <use xlink:href="#pine" transform="translate(92 103) scale(1.54)"/>
+    <use xlink:href="#grove" transform="translate(488 100) scale(-2.6 2.6)"/>
+    <path d="M0 89h51v4h16v3h25v3h20v3h23v3h20v3h25v2h11v2H0zM305 112v-2h18v-2h18v-2h35v-2h14v-3h15v-3h20v-3h19v-4h36v21z"/>
+  </g>
+  <path fill="#ffc476" d="M66 85h2v2h-2zM77 97h1v1h-1zM110 94h2v2h-2zM101 85h1v1h-1zM129 105h2v2h-2zM345 92h1v1h-1zM434 77h2v2h-2zM446 92h1v1h-1zM414 103h2v2h-2z"/>
+
+  <g transform="translate(180 28) scale(3)">
+    <use xlink:href="#zero" y="2" fill="#1c174e"/>
+    <use xlink:href="#zero" y="1" fill="#98a5ed"/>
+    <use xlink:href="#zero" fill="#fafbff"/>
+  </g>
+</svg>

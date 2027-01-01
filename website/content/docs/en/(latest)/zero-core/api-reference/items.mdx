@@ -1,0 +1,251 @@
+---
+title: "Items"
+description: "Item specs, renderers, markers, typed persistent data and JSON and Base64 codecs."
+---
+
+`ItemSpec` is an immutable description of an item; `Items` renders it, reads it back and encodes
+arbitrary stacks. Keep the immutable spec for reuse and render a fresh stack for each viewer.
+
+```java
+ItemSpec spec = Items.builder(Material.DIAMOND_SWORD)
+        .name(Text.parsed("<gold>Blade of Zero"))
+        .lore(Text.plain("Right-click to open the shop."))
+        .marker("shop:blade")
+        .build();
+
+ItemStack stack = zero.items().render(spec, player);
+Optional<ItemSpec> restored = Items.read(stack, ItemMarker.forPlugin(zero.plugin()));
+```
+
+## `ItemSpec`
+
+`dev.akinova.zero.api.item.ItemSpec` — an immutable description of a rich item (`@since 0.1.0`).
+Typed data-component fields are snapshot-safe, the controlled allowlist covers the remaining
+portable components, and the raw escape hatch stays runtime-only.
+
+| Member | Returns | Notes |
+| --- | --- | --- |
+| `static builder(Material)` | `ItemSpec.Builder` | Starts a spec; rejects legacy, `AIR`, `CAVE_AIR` and `VOID_AIR` with `IllegalArgumentException`. |
+| `toBuilder()` | `Builder` | Derives a modified spec without rebuilding every field (`@since 0.3.0`). |
+| `material()` | `Material` | |
+| `amount()` | `int` | 1–99, matching the `minecraft:max_stack_size` range. |
+| `name()` | `Optional<Text>` | |
+| `lore()` | `List<Text>` | Immutable, in display order. |
+| `glow()` | `boolean` | Effective glint state: `true` only when the resolved override is `true`; `false` when it is absent or explicitly disabled. Resolves typed `glint`, then controlled, then raw, then `remove`/`reset`. |
+| `glint()` | `Optional<Boolean>` | Effective `minecraft:enchantment_glint_override` after the typed, controlled and raw stages; empty when no stage sets it or a later `remove`/`reset` clears it (`@since 0.10.0`). |
+| `enchantments()` | `Map<Enchantment, Integer>` | The `minecraft:enchantments` component in insertion order; empty means not set (`@since 0.10.0`). |
+| `tooltipHidden()` / `hiddenComponents()` | `boolean` / `Set<DataComponentType>` | `minecraft:tooltip_display`; any component type may be hidden (`@since 0.10.0`). |
+| `customModelData()` | `OptionalInt` | Legacy integer form; mutually exclusive with the modern form (the last setter wins). |
+| `customModelDataComponent()` | `Optional<CustomModelData>` | Modern form (`@since 0.10.0`); a snapshot containing both reads the modern component. |
+| `marker()` | `Optional<String>` | Plugin-scoped marker label. |
+| `components()` / `flags()` | `Map<DataComponentType, Object>` / `Set<DataComponentType>` | Entries added through `component(...)` / `flag(...)`; typed fields are reported by their own accessors. |
+| `rawComponents()` / `rawFlags()` | same | Entries added through `data(...)` (`@since 0.4.0`). |
+| `removedComponents()` / `resetComponents()` | `Set<DataComponentType>` | Components removed with `remove` or restored with `reset` (`@since 0.10.0`). |
+| `static allowedComponent(String key)` | `DataComponentType` | Looks up a key in the controlled allowlist; returns `null` for an unknown key. |
+| `equals` / `hashCode` / `toString` | | Value equality over every attribute; raw component values must have value equality for menu caches to behave (`@since 0.10.0`). |
+
+Builder methods: `amount`, `name`, `lore` (collection or varargs), `addLore` (appends without
+replacing), `glow`/`glint`, `enchant`/`enchantments`, `tooltipHidden`/`hiddenComponents`/
+`addHiddenComponent`, `customModelData` (legacy), `customModelDataComponent`, `marker`,
+`component`/`flag` (controlled), `data` (raw), `remove`/`reset` and `build`.
+
+- `amount` accepts 1–99, `enchant` levels 1–255, `customModelData` values ≥ 0, and a modern
+  `CustomModelData` may not contain a non-finite float.
+- Setting a typed field clears an earlier `remove`/`reset` record for that component, including the
+  empty forms (`glint(null)`, `enchantments(Map.of())`, `tooltipHidden(false)`,
+  `hiddenComponents(List.of())`, `customModelData(null)`, `customModelDataComponent(null)`).
+  `name`/`lore` clear a pending removal of `minecraft:custom_name`/`minecraft:lore` the same way.
+- `customModelData(Integer)` and `customModelDataComponent(...)` are mutually exclusive; a non-null
+  setter clears the other form.
+- `remove(type)` clears the matching typed value, controlled entry and raw entry, then records the
+  removal; `reset(type)` clears them and records a reset. A later setter for the same component wins
+  again.
+- `component(...)` and `flag(...)` enforce the controlled allowlist; `data(...)` accepts any
+  component. `component(MAX_STACK_SIZE, value)` validates 1–99.
+
+The controlled allowlist is `minecraft:max_stack_size`, `minecraft:max_damage`, `minecraft:damage`,
+`minecraft:enchantment_glint_override`, `minecraft:item_model`, `minecraft:tooltip_style` and the
+`minecraft:unbreakable` flag. `data(...)` exists for the rare case that needs a component outside the
+list; prefer a typed field or `component(...)`.
+
+Render order is: `ItemMeta` name/lore/legacy custom model data, typed fields, controlled flags and
+components, raw flags and components, then `remove`/`reset`. A later stage wins on a conflict;
+`remove(type)` maps to `ItemStack#unsetData` and `reset(type)` maps to `ItemStack#resetData`.
+
+### Snapshot format
+
+The JSON snapshot has `"version": 1`; a snapshot without a version reads as v1, while any other
+version is invalid. It stores material, amount, name, lore, marker, the typed fields, the controlled
+components/flags and the removed/reset sets; raw entries are applied to the stack but deliberately
+absent from the snapshot, so `Items.read` does not return them.
+
+Known fields are type-checked strictly: a wrong JSON type, a fractional number for an integer field,
+an invalid material, an invalid `item_model`/`tooltip_style` key or an over-deep or oversized
+document makes the whole snapshot invalid (`Items.read` returns empty). Unknown top-level keys,
+unknown enchantment/component registry keys and unknown component entries are skipped for forward
+compatibility. A legacy `glow: true` field reads as a true glint override; `glint` wins when both are
+present. The item codec caps parsing at 64 nesting levels and 1 MiB of input. Reading an `AIR` stack
+returns empty.
+
+## `Items`
+
+`dev.akinova.zero.api.item.Items` — static helpers (`@since 0.1.0`). Use the server thread for stack
+rendering, metadata, serialization and deserialization, including `isEncoded`.
+
+| Method | Returns | Meaning |
+| --- | --- | --- |
+| `builder(Material)` | `ItemSpec.Builder` | |
+| `render(ItemSpec)` | `ItemStack` | Renders with the default marker and no catalog resolution. |
+| `render(ItemSpec, Messages, Audience)` | `ItemStack` | Resolves catalog keys for the viewer with the shared default marker. |
+| `render(ItemSpec, Messages, Audience, ItemMarker)` | `ItemStack` | Same, with a plugin-scoped marker. |
+| `render(ItemSpec, ItemMarker)` | `ItemStack` | Renders with a plugin-scoped marker and no catalog resolution. |
+| `read(ItemStack)` / `read(ItemStack, ItemMarker)` | `Optional<ItemSpec>` | Reads the JSON snapshot under the selected keys. A marker label is optional. |
+| `encode(ItemStack)` / `encodeAll(ItemStack[])` | `String` | Base64 of Paper's versioned NBT bytes; `encodeAll` preserves order and empty slots (`@since 0.2.0`). |
+| `decode(String)` / `decodeAll(String)` | `ItemStack` / `ItemStack[]` | Inverse of `encode`; throws `IllegalArgumentException` for invalid Base64 or item data. |
+| `isEncoded(String)` | `boolean` | Attempts to decode one stack; false on a null, blank or invalid value (`@since 0.2.0`). |
+| `renderer()` | `ItemRenderer` | The static default renderer (`Items::render`), suitable for configuration defaults. |
+
+The encoded payload is versioned NBT that Paper migrates across Minecraft versions. It is not a
+cross-server protocol and should not be parsed by another tool. `encodeAll`/`decodeAll` use Paper's
+item-array serialization, so empty slots survive.
+
+A snapshot resolves enchantment and component keys through Paper's read-only registry access.
+Unknown keys are skipped; a malformed known field or component value, an invalid
+`item_model`/`tooltip_style` key, an over-deep or oversized document or a missing item metadata makes
+the snapshot invalid and is reported as an empty optional instead of leaking a runtime exception.
+
+## `ItemMarker`
+
+`dev.akinova.zero.api.item.ItemMarker` carries the keys for a label and a JSON snapshot. The
+no-viewer built-in `zero.items()` overload resolves catalog keys in the fallback locale; both
+`zero.items()` overloads use `ItemMarker.forPlugin(zero.plugin())`, while the static `Items.render(spec)`
+entry keeps `ItemMarker.defaultMarker()`. Pair the render and read calls as shown in the
+[items guide](/docs/zero-core/guides/items).
+
+| Member | Meaning |
+| --- | --- |
+| `ItemMarker(NamespacedKey markerKey, NamespacedKey specKey)` | Creates a marker bound to two explicit keys. |
+| `static forPlugin(Plugin)` | Marker keys scoped to the plugin name (`<plugin>:item_marker`, `<plugin>:item_spec`). |
+| `static defaultMarker()` | The shared default marker (`zero:item_marker`, `zero:item_spec`). |
+| `static write(ItemStack, String)` / `read(ItemStack)` / `clear(ItemStack)` | Static helpers with the default marker; `clear` leaves the snapshot untouched. |
+| `writeTo`, `readFrom`, `clearFrom` | Instance variants for a scoped marker. |
+
+A marker is a string such as `shop:blade`; it must match `[A-Za-z0-9_.:-]{1,64}` and is stored in the
+persistent data container, not derived from display names. The plugin scope is stored in the key, not
+in the value, so two plugins can use the same marker text without colliding. An invalid marker is
+rejected with `IllegalArgumentException`; a null stack or marker throws `NullPointerException`.
+
+## Persistent data
+
+`dev.akinova.zero.api.item.Pdc` is the plugin-scoped typed persistent-data API (`@since 0.10.0`). It
+wraps Paper's persistent data containers for item metadata, entities (including players), tile states,
+chunks and worlds. Keys always live in the owning plugin's namespace; `ItemMeta`, mutable containers
+and Paper's PDC view interfaces are not exposed.
+
+```java
+Pdc.Key<Integer> kills = Pdc.Key.of(zero.plugin(), "kills", PersistentDataType.INTEGER);
+Pdc data = Pdc.of(player);
+data.set(kills, data.get(kills).orElse(0) + 1);
+
+Pdc.View readOnly = Pdc.View.of(tileState);
+int current = readOnly.get(kills).orElse(0);
+```
+
+### `Pdc`
+
+Create a writable handle with `Pdc.of(ItemStack)`, `Pdc.of(Entity)` (covering `Player`),
+`Pdc.of(TileState)`, `Pdc.of(Chunk)` or `Pdc.of(World)`. A handle exposes the read methods below
+and `view()` for handing out a read-only view.
+
+| Member | Meaning |
+| --- | --- |
+| `static of(holder)` | Opens a writable handle for one holder (`ItemStack`, `Entity`, `TileState`, `Chunk` or `World`). |
+| `view()` | Returns a read-only view of the same data. |
+| `get(Key<T>)` | Reads a typed value; empty when absent, differently typed or unreadable. |
+| `has(Key<?>)` | Whether a value with the key's exact type is present. |
+| `keys()` | Immutable snapshot of every namespaced key in the container, across all namespaces. |
+| `isEmpty()` | Whether the container has no entries. |
+| `set(Key<T>, T)` | Writes a value. Item writes read the current `ItemMeta`, apply the change and write it back; tile-state writes call `update()` once. |
+| `remove(Key<?>)` | Removes the key; removing an absent key is a no-op. |
+
+Writes commit at the holder boundary. `ItemStack` writes without metadata (such as `AIR`) throw
+`IllegalArgumentException`; a rejected tile-state update or item metadata write throws
+`IllegalStateException`. Reads on a missing item metadata return an empty view. Threading follows
+the holder's Paper/Bukkit thread and region ownership; item metadata is caller-owned. The API never
+jumps or checks threads.
+
+### `Pdc.Key<T>`
+
+| Member | Meaning |
+| --- | --- |
+| `static of(Plugin, String, PersistentDataType<P, T>)` | Creates a key in the plugin's namespace; returns `Key<T>`. |
+| `key()` | The full `NamespacedKey`. |
+| `type()` | The bound `PersistentDataType`. |
+
+Keys compare equal when both the namespaced key and data type are equal. Invalid names are rejected
+by `NamespacedKey`; null arguments throw `NullPointerException`. A key is immutable and may be kept
+in a `static final` field and used from any thread; reading or writing through it follows the holder's
+thread ownership.
+
+### `Pdc.View`
+
+The read-only view interface. `Pdc.View.of(ItemStack)`, `of(Entity)`, `of(TileState)`, `of(Chunk)`
+and `of(World)` return views that cannot change the holder. A view of an `ItemStack` reads the
+stack's current metadata on every call (because `getItemMeta()` returns a copy); a view of the other
+holders reads the live container. `get`, `has`, `keys` and `isEmpty` behave as on `Pdc`, including
+returning empty/false when the item has no metadata.
+
+### `Pdc.Json`
+
+`Pdc.Json.encode(Plugin, Pdc.View)` encodes the plugin's entries; `Pdc.Json.decode(Plugin, String,
+Pdc)` validates the document and then replaces the plugin's top-level keys on the target, leaving
+other namespaces untouched. The format is:
+
+```json
+{"version":1,"entries":{"myplugin:level":{"type":"integer","value":7}}}
+```
+
+Type tags are `byte`, `short`, `integer`, `long`, `float`, `double`, `string`, `byte_array`,
+`integer_array`, `long_array` and `container` (a nested entries object). Only the plugin's namespace
+is encoded or decoded at every level: encoding skips foreign-namespace keys and decoding rejects
+them. Booleans use byte storage and are written as `byte`; custom types round-trip through their
+supported primitive storage; list storage is rejected with `IllegalArgumentException` naming the key.
+Encoding is deterministic (keys are sorted).
+
+The JSON parser caps document nesting at 64 levels and input at 1 MiB; encoding additionally caps
+nested containers at 30 levels. Invalid, foreign-namespace or over-limit input throws
+`IllegalArgumentException` before the target changes; a target that rejects the committed change
+throws `IllegalStateException`, and a target item without metadata throws `IllegalArgumentException`.
+
+## `ItemRenderer`
+
+`dev.akinova.zero.api.item.spi.ItemRenderer` is the platform port (`@since 0.1.0`).
+
+| Method | Meaning |
+| --- | --- |
+| `render(ItemSpec)` | Produces the stack. |
+| `render(ItemSpec, Audience)` | Default delegates to `render(spec)`; a renderer can localize text for the viewer. |
+
+The platform renderer returned by `zero.items()` resolves catalog keys (fallback locale without a
+viewer, viewer locale with one) and uses the plugin-scoped marker for both overloads. Replace the
+renderer with `builder.itemRenderer(renderer)` or through a custom `Platform`. The renderer is also
+injected into components and used by the UI backend to display button icons. A custom renderer that
+does not store the same marker and JSON snapshot makes `Items.read` return empty.
+
+## Notes
+
+- The builder is mutable. Call `spec.toBuilder().amount(2).build()` to create a new spec.
+- `addLore(...)` appends; `lore(...)` replaces.
+- `glow()` sets the glint override and does not add an enchantment; `glow()`/`glint()` report the
+  effective rendered state, not just the typed setter.
+- Use `Items.render(spec, messages, viewer)` for catalog-key names and lore. Static `Items.render(spec)`
+  renders key-backed text as `namespace:path`; `zero.items().render(spec)` resolves keys in the
+  fallback locale.
+- Pair `render` and `read` with the same marker: `zero.items()` uses the plugin-scoped marker, while
+  the static `Items` helpers use the default marker unless you pass one.
+- Snapshots written before `0.10.0` keep their `glow` flag and read back as a true glint override.
+- `Items.encode` is for persistence, not for sending an item to a client.
+
+[Build and persist items](/docs/zero-core/guides/items) · [API reference](./index.mdx)
+
+<include cwd>content/generated-assets/api-catalog/en/items.md</include>

@@ -1,0 +1,81 @@
+---
+title: "API 参考"
+description: "公开的数据库入口、迁移和事务契约。"
+---
+
+Zero Database 在核心仓储和查询契约之后提供可选的存储实现。本页所有类型都位于
+`dev.akinova.zero.data.database`，随 `dev.akinova:zero-database` 发布，并自 `0.10.0` 起为实验性。
+
+模块公开十个顶层类型：入口 `ZeroDatabase` 和 `MongoZeroDatabase`、`DatabaseKind`、五个迁移契约以及
+两个迁移管理器。不存在公开的迁移报告或历史类型；历史保存在保留的 `zero_migrations` 表或集合中，通过
+`MigrationManager` / `MongoMigrationManager` 管理。核心数据类型——`Entity`、`@Table`、`@Column`、
+`Repository`、`Page`、`Query`、`QueryBuilder`、`QueryColumn`、`DataStore`、`DataBackend` 和
+`DataBackendContext`——仍位于[Zero Core 数据 API](../../zero-core/api-reference/data.mdx)。
+
+## 公开类型
+
+<TypeTable
+  type={{
+    ZeroDatabase: {
+      type: 'final class', required: true,
+      description: 'SQLite、MySQL 与 PostgreSQL 的 JDBC 入口。实现 DataBackend 并持有 MigrationManager。',
+    },
+    MongoZeroDatabase: {
+      type: 'final class', required: true,
+      description: 'MongoDB 入口。实现 DataBackend 并持有 MongoMigrationManager。',
+    },
+    DatabaseKind: {
+      type: 'enum', required: true,
+      description: 'MYSQL、POSTGRESQL、SQLITE 或 MONGODB。isSql() 表示该类型是否使用 JDBC。',
+    },
+    Migration: {
+      type: '@interface', required: true,
+      description: '用稳定标识符和目标 DatabaseKind 标注迁移类。',
+    },
+    SqlMigration: {
+      type: 'interface', required: true,
+      description: '一个 SQL 迁移的 up 与 down 方法，接收 SqlMigrationContext。',
+    },
+    SqlMigrationContext: {
+      type: 'interface', required: true,
+      description: '迁移使用的 JDBC 会话：execute(...) 与 connection()。',
+    },
+    MongoMigration: {
+      type: 'interface', required: true,
+      description: '一个 MongoDB 迁移的 up 与 down 方法，接收 MongoMigrationContext。',
+    },
+    MongoMigrationContext: {
+      type: 'interface', required: true,
+      description: '迁移使用的 MongoDatabase 句柄。',
+    },
+    MigrationManager: {
+      type: 'final class', required: true,
+      description: '扫描并应用 SQL 迁移；run() 与 revertLast() 阻塞且显式调用。',
+    },
+    MongoMigrationManager: {
+      type: 'final class', required: true,
+      description: '以相同的 run/revertLast 接口扫描并应用 MongoDB 迁移。',
+    },
+  }}
+/>
+
+## 范围与契约
+
+| 领域 | 公开类型 | 指南 |
+| --- | --- | --- |
+| 后端入口 | `ZeroDatabase`、`MongoZeroDatabase`、`DatabaseKind` | [后端与连接](../guides/backends.md) |
+| SQL 迁移 | `Migration`、`SqlMigration`、`SqlMigrationContext`、`MigrationManager` | [显式迁移](../guides/migrations.md) |
+| MongoDB 迁移 | `Migration`、`MongoMigration`、`MongoMigrationContext`、`MongoMigrationManager` | [显式迁移](../guides/migrations.md) |
+| 事务与运行时规则 | 核心 `DataStore`、`DataStore.Transaction`、`DataBackend` | [事务与限制](../guides/limits.md) |
+
+<Callout type="info" title="历史与报告不属于公开 API">
+`run()` 返回本次调用应用的迁移数量，`revertLast()` 返回布尔值。每个迁移的状态（`APPLIED`、`RUNNING`、
+`FAILED`、`REVERTING`、`REVERT_FAILED`）以及 `zero_migrations` 的行结构在文档中列出，便于运维检查和
+修复历史；在应用代码中读写该表或集合不受支持。
+</Callout>
+
+[数据库后端参考](./database.mdx)详细介绍入口、数据库类型、迁移契约和管理器。配置请从
+[后端与连接](../guides/backends.md)开始；表结构变更请阅读[显式迁移](../guides/migrations.md)和
+[事务与限制](../guides/limits.md)。
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/zero-database-summary.md</include>

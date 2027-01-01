@@ -1,0 +1,25 @@
+---
+title: "Core concepts"
+description: "Understand discovery, lifecycle, ownership and the thread requirements of each service."
+---
+
+A plugin owns one `Zero` instance. It declares classes at startup, uses services during play and
+closes the instance on disable. Ownership runs through every page: the container owns components,
+resource scopes own registrations, and the `Zero` instance owns the runtime and its services. Each
+page below answers one question; read them in the order you need rather than front to back.
+
+<Cards>
+  <Card title="Lifecycle and rollback" href="./lifecycle.mdx" description="Startup order, rollback on failure, close order, shutdown threads and reload." />
+  <Card title="Components and injection" href="./dependency-injection.mdx" description="Discovery, constructor and member injection, lifecycle hooks, built-in services, player caches and scheduled work." />
+  <Card title="Runtime and threading" href="./runtime-and-threading.mdx" description="Global, async and caller affinity, Folia ownership, scheduler versus execution contexts and shutdown." />
+  <Card title="Platform model and access modes" href="./platform-and-access-modes.mdx" description="Pick the entry point and one loading mode: shade, plugin.yml libraries or a Paper loader." />
+  <Card title="Errors and API stability" href="./errors-and-api-stability.mdx" description="Read ZERO-* diagnostics, choose the recovery path and plan upgrades of an experimental API." />
+  <Card title="Layers and slices" href="./layers-and-slices.mdx" description="The module graph, eight slices and the platform-type allowlist for contributors." />
+</Cards>
+
+## How to use these pages
+
+- **Build a plugin:** start with [lifecycle](./lifecycle.mdx), then [components and injection](./dependency-injection.mdx) and [runtime and threading](./runtime-and-threading.mdx). For a working project, follow [progressive adoption](../getting-started/progressive-adoption.mdx).
+- **Ship it:** [platform model and access modes](./platform-and-access-modes.mdx) covers packaging and class loading; the [compatibility policy](../advanced/compatibility.md) defines the support boundary, reload semantics and capacity.
+- **Diagnose a failure:** start with [errors and API stability](./errors-and-api-stability.mdx), then match the code in the [error catalog](../development/error-codes.md) and the [error handling guide](../guides/errors.mdx).
+- **Change Zero itself:** read [layers and slices](./layers-and-slices.mdx), the [architecture rules](../development/architecture-rules.md), [build and gates](../development/build-and-gates.md) and the [decision records](../development/adrs/index.md).

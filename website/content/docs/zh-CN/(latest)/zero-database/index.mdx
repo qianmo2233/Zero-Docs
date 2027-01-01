@@ -1,0 +1,111 @@
+---
+title: "Zero Database"
+description: "使用 SQL 或 MongoDB 替代内置 JSON 存储，并通过显式迁移管理表结构。"
+---
+
+Zero Database 是可选的 `dev.akinova:zero-database` 产物。它把核心 `Repository`、`Query` 和
+`DataStore` 契约连接到 SQLite、MySQL、PostgreSQL 或 MongoDB。不添加它时，Zero 继续使用内置
+JSON 存储。该模块自 `0.10.0` 起为实验性。
+
+驱动、连接池或 MongoDB 客户端由插件提供。Zero Database 不会下载驱动、解析 JDBC URL 或关闭调用方
+持有的连接源。系统也不会从实体类推断表结构：表、列、索引、集合和约束都来自显式迁移。
+
+<Callout type="info" title="0.10.0 中的实验性模块">
+该模块遵循与 Zero 其余部分相同的实验性 API 策略。公开类型不多且都在文档中列出，但在 1.0 前仍可能
+调整。仓库测试端到端覆盖 SQLite，对 MySQL 和 PostgreSQL 方言做单元测试，并在没有真实服务端的情况下
+编译测试 MongoDB 过滤器与管道；请针对你实际部署的数据库产品和驱动版本验证。
+</Callout>
+
+## 何时使用 Zero Database
+
+| 需求 | 内置 JSON 存储 | Zero Database |
+| --- | --- | --- |
+| 单个服务端独占数据 | 推荐默认 | 可用，但增加数据库依赖 |
+| 多台服务端、多个进程或工具共享数据 | 不支持 | SQLite（本地）、MySQL、PostgreSQL 或 MongoDB |
+| 表规模超过约 100,000 行或 50 MB | 超出建议范围 | 适合数据库规模的表 |
+| 多行原子写入 | 内存快照；提交时刷新 JSON 文件 | 真实 JDBC 事务或 MongoDB 会话 |
+| 表结构变更 | 无 schema；字段随实体演化 | 显式版本化迁移 |
+| 线程契约 | 服务器全局线程 | 阻塞操作必须在非主线程执行 |
+| 依赖 | 除 `zero-paper` 外无 | `zero-database`、驱动以及连接池或客户端 |
+
+切换后端不会复制已有 JSON 文件。请规划导出和导入，或在新后端上从空数据开始。JSON 存储与共享
+Repository API 见[数据指南](../zero-core/guides/data.mdx)。
+
+## 快速开始
+
+在 `dev.akinova:zero-paper` 之外，添加同版本的 `dev.akinova:zero-database`，以及所选产品的驱动和
+连接池。已发布的 `zero-database` POM 不声明任何依赖，因此不会引入 Zero 核心或驱动。随后在
+`enable()` 之前用 `ZeroBuilder.dataBackend(...)` 选择后端：
+
+```java
+public class HomePlugin extends ZeroPlugin {
+
+    private ZeroDatabase database;
+
+    @Override
+    protected void configure(ZeroBuilder builder) {
+        SQLiteDataSource source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + getDataFolder().toPath().resolve("homes.db"));
+        source.setJournalMode("WAL");
+        source.setBusyTimeout(5000);
+        database = ZeroDatabase.jdbc(
+                "my_plugin", DatabaseKind.SQLITE, source, getClass().getClassLoader());
+        builder.dataBackend(database);
+    }
+
+    @Override
+    protected void onZeroEnabled(Zero zero) {
+        // Open repositories on the global thread; run blocking work asynchronously.
+        zero.data(Home.class);
+        zero.executors().async().execute(() ->
+                database.migrations().scan("com.example.homes.migrations").run());
+    }
+}
+```
+
+`Home` 及其迁移类见[显式迁移](./guides/migrations.md)。同一套接入方式适用于 MySQL、PostgreSQL 和
+MongoDB；各产品配置、所有权规则和完整示例见[后端与连接](./guides/backends.md)。
+
+<Callout type="warn" title="阻塞操作需要异步线程">
+所有数据库读取、写入、查询、事务和迁移都会以 `ZERO-3107` 拒绝服务器主线程。请在全局线程打开存储并
+取得 Repository，然后通过 `zero.executors().async()` 执行数据操作。
+</Callout>
+
+## 组成方式
+
+- **同一套仓储契约。** `zero.data(Order.class)` 返回 `Repository`；`save`、`find`、`query`、
+  `page`、`count` 和事务保持核心语义。查询以绑定参数下推到数据库。
+- **共享查询 DSL。** `Repository.query()` 在 JSON 和所有数据库后端上都返回同一个不可变
+  `QueryBuilder`。见[流式查询](../zero-core/guides/query-dsl.md)。
+- **显式表结构。** 声明 `@Migration` 类，扫描其包，并在异步启动任务中调用 `run()`。`down` 和
+  `revertLast()` 是维护操作；不会自动执行任何迁移。
+- **连接归插件所有。** Zero Database 不会加载驱动、解析 URL 或关闭你的 `DataSource` 或
+  `MongoClient`。只使用 SQL 的插件不需要 MongoDB 驱动。
+- **真实事务，但有边界。** SQL 事务占用一个 JDBC 连接；MongoDB 需要副本集或分片集群（单机部署会
+  收到 `ZERO-3112`）。事务绑定到打开它的线程，且不会跨存储。
+
+## 从这里开始
+
+<Cards>
+  <Card title="后端与连接" href="./guides/backends.md" description="添加产物，连接 SQLite、MySQL、PostgreSQL 或 MongoDB，并接入 Zero。" />
+  <Card title="显式迁移" href="./guides/migrations.md" description="声明带版本的 SQL 与 MongoDB 迁移，在启动时应用并修复脏历史。" />
+  <Card title="事务与限制" href="./guides/limits.md" description="线程规则、真实事务、后端差异和错误代码。" />
+  <Card title="流式查询" href="../zero-core/guides/query-dsl.md" description="共享查询构建器、不可变 Query 值、排序、窗口与分页。" />
+</Cards>
+
+## 参考
+
+[API 参考](./api-reference/index.mdx)列出全部十个公开数据库类型。核心数据模型——`Entity`、`@Table`、
+`@Column`、`Repository`、`Page`、`Query`、`QueryBuilder`、`DataStore` 以及 `DataBackend` SPI——仍位于
+[Zero Core 数据参考](../zero-core/api-reference/data.mdx)。
+
+[数据指南](../zero-core/guides/data.mdx)介绍实体、JSON 存储、事务和表结构演化。
+[兼容性策略](../zero-core/advanced/compatibility.mdx)记录支持的产品、访问模式和非目标。
+
+## Zero Database 不做的事情
+
+- 不生成表结构、不做 schema 差异比较，也不会从实体类自动迁移。
+- 不加载驱动、不解析连接串、不提供连接池、重试或连接健康检查。
+- 不提供跨实例事务、join、OR 条件或集合列筛选。
+- 不导入已有 JSON 文件，也不在不同数据库产品之间迁移数据。
+- 不提供备份、恢复或脏迁移历史的自动修复。

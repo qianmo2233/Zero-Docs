@@ -1,0 +1,34 @@
+---
+title: "发布记录"
+description: "查看各版本变化、确认升级要求并准备发布。"
+---
+
+用这些说明规划升级。标签与可下载产物见 [GitHub Releases](https://github.com/qianmo2233/Zero/releases)。本仓库发布两个坐标：`dev.akinova:zero-paper`（包含 Paper 与 Folia 运行时）以及可选的 `dev.akinova:zero-database`。当前检出中的说明可能早于实际发布；Paper 的库解析器还要求确切版本已存在于其配置的仓库中。
+
+## 版本历史
+
+| 说明 | 主要变化 | 升级时检查什么 |
+| --- | --- | --- |
+| [0.10.0](./0.10.0.md) | 类型化物品数据组件、类型化 PDC、资源作用域、运行期命令、可选的 Zero Database 产物（流式查询与显式迁移）以及审计整改的行为修复 | 基于 `0.10.0` 重新构建；检查自定义 `CommandInstaller` 实现、严格的快照/校验行为、`ConfigModel.save()` 输出、Folia 关服修复；数据库使用者还需检查驱动/连接池与显式迁移。 |
+| [0.9.0](./0.9.0.md) | Zero 品牌、单一 Paper 系产物、临时监听器与执行上下文 | 将 import 更新为 `dev.akinova.zero`，坐标更新为 `dev.akinova:zero-paper`。检查自定义平台覆盖与 `ZeroPlugin` 入口。 |
+| [0.8.0](./0.8.0.md) | 显式声明与惰性服务 | 普通 builder 可以在零声明下启用。检查启动计数，并在全局线程初始化 UI、数据与新绑定的配置。 |
+| [0.7.0](./0.7.0.md) | 信号、effect、异步加载与初始配置钩子 | 检查玩家缓存中 `AutoCloseable` 条目的清理以及子作用域的所有权。 |
+| [0.6.0](./0.6.0.md) | 平台入口接口、默认扫描与选择器 | 重新编译基于 0.5.0 构建的插件。以接口或工厂替换平台构造函数，并在自定义平台上实现 `selection()`。 |
+| [0.5.0](./0.5.0.md) | 三个发行包与显式平台注入 | 将 `game` 导入更新为 `api`，选择一个发行包并更新平台入口。 |
+| [0.4.0](./0.4.0.md) | 命令策略、配置保存、查询窗口、分页与重载 | 为带键的冷却与计划任务注册 provider。 |
+| [0.3.0](./0.3.0.md) | 推断发送者、延迟文本与菜单关闭回调 | 当玩家参数表示目标时使用 `@Arg`。 |
+| [0.2.0](./0.2.0.md) | 内核数据契约、异步 JSON 与 Paper 对话框 | 将 import 移到 `kernel.data`，并在实体与仓储上提供 ID 类型。 |
+| [0.1.0](./0.1.0.md) | 首个公开里程碑 | 原始的四模块布局仅作历史记录。 |
+
+请结合[升级记录](../deprecation.md)与[变更日志](../changelog.md)阅读中间每个版本。在数据目录副本上测试：检查冷启动、插件若有的重载路径、干净关服，以及使用相同文件重启。使用数据库后端时，还要在一次性 schema 或数据库上测试显式迁移流程。
+
+## 维护者发布清单
+
+1. **在 Zero-Docs 归档上个版本。** 在干净的 `Zero-Docs/website/` 目录下运行 `pnpm docs:archive <version>`。更新指南后，再用 `pnpm import:zero /path/to/Zero` 导入下一版本的工程记录与 API 索引。
+2. **同步版本与工具链事实。** 对齐根 POM、子 POM（包括 `zero-database`）、独立示例、插件描述符与基准依赖。核对两个 README、快速开始、站点指南与[兼容性策略](../../advanced/compatibility.mdx)中的版本。
+3. **刷新记录。** 检查[公共索引](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json)、[错误目录](../error-codes.md)、[规则清单](../architecture-rules.md)、[结构性技术债台账](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/debt.md)与[当前仓库结构](../repository-tree.md)。在[升级记录](../deprecation.md)中记录任何破坏性行为。
+4. **撰写发布说明。** 新增 `docs/releases/<version>.md` 并在上表添加一行。使用[贡献者命令](../contributing.md)以及[站点工作流](../docs-site.mdx)中的 `pnpm build` 验证快速开始示例、三个独立示例、基准构建与站点。
+5. **运行与发布等价的门禁。** 运行 `./mvnw -B -ntp clean verify -P relocation`。检查 `zero-paper` JAR、可选的 `zero-database` JAR、两个扁平化 POM、sources 与 Javadoc JAR、覆盖率以及结构报告。单独记录真实服务器检查，包括跳过项与实际使用的服务端构建。
+6. **推送签名标签。** [发布工作流](https://github.com/qianmo2233/Zero/blob/main/.github/workflows/release.yml)由签名的附注标签 `v<version>` 触发（也可以在手动触发时指定该版本）。工作流用 `git verify-tag` 与 GPG 密钥验证标签，比较版本与 POM，运行 `clean verify -P relocation`，并使用匹配的 Markdown 发布说明。重跑可以在既有发布上替换产物，但仅在发布与 Maven Central 可见性校验都成功之后。
+7. **发布并验证 Maven Central。** 缺少 Maven Central 或签名凭据时工作流直接失败，不会跳过部署。部署后，工作流会等待两个已发布 POM（`zero-paper` 与 `zero-database`）出现在 `repo1.maven.org`（最长十分钟），然后创建 GitHub Release，并上传两个产物的 JAR、sources、Javadoc、POM 与 `SHA256SUMS`；临时 GPG 材料与 Maven 设置会被清理。检查发布说明、JAR、POM 与 `SHA256SUMS`，并单独确认 Central 可见性。
+8. **确认其余环节。** CI 供应链任务发布 SBOM 与 OSV 报告；Dependabot 覆盖 Maven、示例、基准与网站清单。确认文档工作流已部署更新后的站点，且 `/docs` 仍打开最新的 Zero Core 模块。

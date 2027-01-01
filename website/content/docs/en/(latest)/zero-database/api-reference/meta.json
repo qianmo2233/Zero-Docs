@@ -1,0 +1,6 @@
+{
+  "title": "API Reference",
+  "description": "Public database entry points, migrations and transaction contracts.",
+  "pagesIndex": "index",
+  "pages": ["database"]
+}

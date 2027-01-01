@@ -1,0 +1,65 @@
+---
+title: "Advanced"
+description: "When to read each deep-dive: Folia ownership, platform ports, custom platforms, capacity and the compatibility policy."
+---
+
+The guides cover everyday features. This section is for decisions that change how a plugin behaves
+on real servers: which thread owns a player or chunk, how far a backend extension reaches, what a
+replacement platform must implement, and what a build or a store is allowed to promise.
+
+<Callout type="info" title="Start with the server you deploy on">
+If you ship to Folia, read [Folia and region scheduling](./folia-and-regions.mdx) before adding
+`folia-supported: true`. The other pages are optional unless you replace an adapter, wrap the
+platform or size a data store.
+</Callout>
+
+## Where to start
+
+<Cards>
+  <Card
+    title="Folia and region scheduling"
+    href="./folia-and-regions.mdx"
+    description="Read when you target Folia or need to know which thread owns a player, chunk or global state."
+  />
+  <Card
+    title="SPI ports and adapters"
+    href="./spi-and-adapters.mdx"
+    description="Read when one builder hook is not enough and you plan to implement, wrap or replace a platform port."
+  />
+  <Card
+    title="Custom platforms"
+    href="./custom-platform.mdx"
+    description="Read when you wrap the shipped platform for tests, instrumentation, a custom store or a new server family."
+  />
+  <Card
+    title="Performance and capacity"
+    href="./performance-and-capacity.mdx"
+    description="Read before setting startup budgets, sizing tables or choosing between JSON and a database backend."
+  />
+  <Card
+    title="Compatibility policy"
+    href="./compatibility.md"
+    description="Read when you choose a server or artifact, rely on reload or persistence semantics, or plan an upgrade."
+  />
+</Cards>
+
+## Which page do I need?
+
+| Your situation | Read first |
+| --- | --- |
+| The plugin sets `folia-supported: true` or touches players, entities and chunks | [Folia and region scheduling](./folia-and-regions.mdx) |
+| One policy is wrong for your plugin: item rendering, locale, a converter, argument parser, suggestion, cooldown or schedule timing | [SPI ports and adapters](./spi-and-adapters.mdx) |
+| You need a different store, command compiler, text renderer, UI backend or listener registration | [SPI ports and adapters](./spi-and-adapters.mdx), then [Custom platforms](./custom-platform.mdx) |
+| You are testing adapter creation, supplying a fake dialog presenter or targeting a non-Paper server family | [Custom platforms](./custom-platform.mdx) |
+| You are choosing a storage strategy, estimating startup or shutdown cost, or planning table growth | [Performance and capacity](./performance-and-capacity.mdx) and [Compatibility policy](./compatibility.md) |
+| You are upgrading Zero or agreeing on reload, access-mode and deprecation behavior | [Compatibility policy](./compatibility.md) |
+
+<Callout type="warn" title="Contracts stay public; implementations do not">
+Use the [public contracts](../api-reference/index.mdx) even when replacing an adapter. Implementation
+packages ending in `.internal` can change between releases; only the public interfaces, their thread
+contracts and the platform entry types are covered by the [compatibility policy](./compatibility.md).
+</Callout>
+
+The [runtime and threading guide](../core-concepts/runtime-and-threading.mdx) explains the shared
+scheduler contract, and the [architecture rules](../development/architecture-rules.md) and
+[decision records](../development/adrs/index.md) explain why Zero's boundaries look the way they do.

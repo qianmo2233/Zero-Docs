@@ -1,0 +1,6 @@
+{
+  "title": "API 参考",
+  "description": "公开的数据库入口、迁移和事务契约。",
+  "pagesIndex": "index",
+  "pages": ["database"]
+}

@@ -1,0 +1,208 @@
+---
+title: "运行时与线程模型"
+description: "为每项操作选择正确线程，并了解调度器、服务初始化、Folia 所有权与关闭行为。"
+---
+
+请为每项操作选择执行上下文。能够在工作线程上取得一个服务，并不表示可以在该服务上调用任意方法；Zero
+也不会替你把调用移动到正确的线程。
+
+## 线程约定
+
+| 线程约定 | 线程 | 典型工作 |
+| --- | --- | --- |
+| `GLOBAL` | Paper 主线程。在 Folia 上：创建平台的启用线程、全局 tick 线程，或关服期间的任意线程。 | 启用、关闭和重载；绑定配置；求值实时选择；写入信号、读取计算信号和运行效果；作用域结构与监听器/命令登记；JSON 仓库访问。 |
+| `ASYNC` | 工作线程（`runAsync`、`executors().async()`、`@Async` 主体、`AsyncSignal` 加载器）。 | 阻塞 I/O、文件或网络操作，以及所有 `zero-database` 读写、事务和迁移。 |
+| `CALLER` | 调用线程。 | 创建 `Ticks`、`Text` 或 `Query`；向 `Scheduler` 或 `ExecutionService` 提交工作；构建 `ZeroListener`；读取状态信号快照、快照选择、`Zero.isRunning()` 或 `ZeroScope.isClosed()`。 |
+
+<Callout type="info" title="线程检查是选择性的">
+在其他线程执行 `enable()`、`reload()`、关闭、绑定未声明配置、登记监听器/作用域或操作作用域结构时，请预期
+`ZERO-5001`；实时选择和句柄对应 `ZERO-5005`；信号图读写对应 `ZERO-4202`；`zero-database` 后端在主线程
+运行对应 `ZERO-3107`。另一些规则，例如 JSON 仓库访问和 `@PlayerCache` 映射修改，完全依赖调用方遵守。
+Folia 在 `Server` 启用线程启用插件、在 `RegionShutdownThread` 禁用插件；运行时接受这些上下文以及全局
+tick 线程，但区域线程和异步线程仍不能作为全局上下文。
+</Callout>
+
+## 哪些操作可以在其他线程执行
+
+- **仅限全局线程：** `enable()`、`reload()`、`close()`、首次调用 `ui()` 或 `dataStore()`、通过
+  `config(...)` 绑定未声明配置、实时选择的终结操作、信号写入、计算信号读取、效果、刷新和作用域释放、
+  `ZeroScope` 结构与登记，以及 `ZeroListener.register()`。JSON 仓库的读取、写入、事务和数据表加载在约定
+  上也属于全局线程。
+- **工作线程：** `@Async` 命令主体（参数绑定之后）、`AsyncSignal` 加载器、`runAsync*`、
+  `executors().async()`，以及所有 `zero-database` 操作。数据库工作请通过 `zero.executors().async()` 执行。
+  类型为 `Player` 的参数仍表示实时状态：请在分派前复制不可变值，或在所属上下文执行玩家操作。
+- **任意线程：** 值对象（`Ticks`、`Text`、`Query`）、提交调度、构建 `ZeroListener`、读取 `state` 信号或
+  `AsyncSignal` 快照、读取 `SnapshotSelection` 或 `SingleSelection`，以及 `Zero.isRunning()`、
+  `Zero.plugin()`、`Zero.logger()`、`ZeroScope.isClosed()`。之前捕获的实时选择或句柄在关闭后以
+  `ZERO-5002` 失败；更早取得的快照仍可读取。
+- **Folia 句柄：** 实时选择的终结操作要求全局线程。`PlayerHandle` 或 `EntityHandle` 也可以在拥有目标的
+  区域线程上读取或修改；在区域回调中已持有实时实体时，使用 `executors().entity(entity)` 可省去额外的
+  解析。
+
+<Callout type="warn" title="JSON 存储与数据库后端的主线程规则相反">
+默认 JSON 存储驻留内存并通过调度器持久化，因此约定在全局线程使用，但不会拦截每次调用。可选的
+`zero-database` 后端执行阻塞 I/O，并会以 `ZERO-3107` 拒绝服务器全局线程。不要为了贴近数据库习惯而把
+JSON 仓库调用移到工作线程，也不要在主线程运行数据库调用。
+</Callout>
+
+## 在线程之间传递值
+
+在 Paper 上，请先在主线程取得所需数据，再将不可变值传给工作线程，并把服务器更新安排回主线程。以下方法
+使用可写目录中的文件路径，以及插件拥有的日志记录器；从全局线程调用时，它在两类服务端上都可用。
+
+```java
+void exportOnline(Zero zero, Path file, Logger logger) {
+    Scheduler scheduler = zero.scheduler();
+    List<String> names = zero.selection().onlinePlayers().toList().stream()
+            .map(Player::getName)
+            .toList();
+    scheduler.runAsync(() -> {
+        try {
+            Files.write(file, names);
+            scheduler.sync(() -> logger.info("Exported " + names.size() + " names"));
+        } catch (IOException failure) {
+            logger.log(Level.WARNING, "Could not write " + file, failure);
+        }
+    });
+}
+```
+
+选择对象的 `snapshot()` 只会固定成员关系，仍然持有实时玩家、实体或区块；在工作线程使用前，请先复制名称、
+UUID 或其他不可变值。仓库 `findAll()` 也会在不可变列表中返回实时实体。所有 JSON 仓库访问，包括读取和
+事务，都应在全局线程执行。
+
+安排玩家状态更新时，两类服务端的做法不同：
+
+<Tabs items={['Paper', 'Folia']}>
+  <Tab value="Paper">
+    在 Paper 上，主线程拥有所有玩家，因此全局回调可以直接更新玩家状态。
+
+    ```java
+    zero.scheduler().runLater(Ticks.ofSeconds(1), () -> {
+        if (player.isOnline()) {
+            player.sendMessage("准备就绪");
+        }
+    });
+    ```
+  </Tab>
+  <Tab value="Folia">
+    在 Folia 上，全局线程不拥有任何玩家、背包或区块。请通过 `executors().entity(player)` 或
+    `thenOn(player, ...)` 回到所属上下文；仅靠全局回调不够。
+
+    ```java
+    zero.executors().entity(player).execute(() -> {
+        if (player.isOnline()) {
+            player.sendMessage("准备就绪");
+        }
+    });
+    ```
+  </Tab>
+</Tabs>
+
+Folia 的写法在 Paper 上同样可用。同一段代码需要在两类服务端运行时，优先使用 `entity(player)` 或
+`thenOn(player, ...)`；`scheduler.sync` 与 `executors().global()` 只到达全局线程。
+
+## 调度
+
+| 方法 | 执行位置 | 是否重复 |
+| --- | --- | --- |
+| `sync(action)` | 全局线程，下一个执行点 | 否 |
+| `runLater(delay, action)` | 延迟后于全局线程 | 否 |
+| `runRepeating(delay, period, action)` | 全局线程 | 是 |
+| `runAsync(action)` | 工作线程 | 否 |
+| `runAsyncRepeating(delay, period, action)` | 工作线程 | 是 |
+
+每次调用都会返回一个 `TaskHandle`。调度器会将 `sync` 排入队列并立即返回；在调度调用返回前，动作绝不会
+被就地执行。重复任务会收到自己的句柄，可以自行取消。可使用 `Ticks.of(20)`、`Ticks.ofSeconds(1)` 或
+`Ticks.of(Duration.ofSeconds(1))` 表示名义上的一秒。`Ticks` 拒绝负值，周期必须大于零，服务器卡顿可能
+延长实际经过的时间。全局重复任务的初始延迟为零时，Folia 会归一化为 1 tick（Paper 直接接受 0）；负延迟
+会在调度前失败。
+
+```java
+scheduler.runRepeating(Ticks.of(20), Ticks.of(20), task -> {
+    if (queue.isEmpty()) {
+        task.cancel();
+        return;
+    }
+    queue.remove().run();
+});
+```
+
+示例中的 `queue` 是只能在全局线程访问的 `Queue<Runnable>`。组件方法上的 `@Scheduled` 默认在全局线程
+运行，设置 `async = true` 后改为工作线程。`periodKey` 和 `delayKey` 引用通过 `ZeroBuilder.scheduleTicks`
+注册的 tick 提供器；重载时会重启使用这些键的任务。校验规则与常见模式见[调度](../guides/scheduling.mdx)，
+事件投递与转交见[监听器](../guides/listeners.mdx)。
+
+## 执行上下文
+
+`zero.executors()` 把执行上下文显式表达出来，而不是让所有操作看起来都运行在同一个线程上。同一套代码
+在 Paper 与 Folia 上都可用。
+
+| 意图 | Executor | Paper | Folia |
+| --- | --- | --- | --- |
+| global 状态或全局 tick | `global()` | 主线程 | global region 线程 |
+| 阻塞 I/O | `async()` | 异步池 | 异步池 |
+| 区块或位置所属状态 | `region(location)` | 主线程 | 拥有创建时捕获区块的 region |
+| 实体或玩家所属状态 | `entity(entity)` | 主线程 | 拥有该实体的 region，跟随传送 |
+
+`Executor.execute` 与 `executeLater` 永远排队，即使 `isCurrent()` 为 true 也不会就地执行。`isCurrent()`
+只是所有权查询，不是跳过队列的许可；`async().isCurrent()` 始终为 `false`。这里故意没有 `main()`，也没有
+阻塞的 `join()` 或 `get()`：Folia 没有单一主线程，阻塞全局线程可能死锁。
+
+```java
+zero.executors().async(() -> database.loadPlayer(playerId))
+        .thenOn(player, data -> player.sendMessage("已加载 " + data.name()))
+        .onError(failure -> zero.logger().log(Level.WARNING, "加载失败", failure));
+```
+
+供应商在工作线程运行，不得触碰实时服务器状态。`thenOn(player, ...)` 在玩家所属上下文交付（Paper 上是
+主线程，Folia 上是拥有该玩家的 region），会跟随传送；实体已被移除或玩家已离线时跳过。`thenOn(Handle)` 在
+交付时于全局线程解析目标，因此多一次全局交接。供应商抛出异常时，执行失败并按 `ZERO-5006` 报告（若抛出
+的是 `ZeroException`，则保留其错误码）；回调抛出异常时按 `ZERO-5006` 报告，不会跳过其他回调。区域执行器
+所在世界已卸载或目标无法解析时，也以 `ZERO-5006` 失败。
+
+entity/region executor 只授予该实体或区块的拥有权；其他 region、全局配置、仓库、信号和跨实体状态仍各自
+遵守线程契约。region executor 在创建时捕获区块，不跟随移动中的实体；entity executor 会在实体移除后退役。
+完整约定见[执行上下文](../api-reference/execution.mdx)与[Folia 与区域调度](../advanced/folia-and-regions.mdx)。
+
+## 会初始化服务的调用
+
+有些访问器会在首次使用时创建服务。取得服务与使用服务是两个独立的线程决定。
+
+| 访问器 | 首次使用 |
+| --- | --- |
+| `ui()`、`dataStore()`、`config(未声明类型)` | 必须在全局线程执行；创建 UI 后端、打开数据目录与锁，或绑定文件。已绑定的已声明配置模型会直接返回。 |
+| `messages()`、`items()`、`selection()`、`signals()`、`executors()` | 可以在调用线程初始化。面向实时受众渲染内容或修改服务器状态仍需要合适的线程。 |
+| `scheduler()`、`plugin()`、`logger()`、`isRunning()` | 启动后即可用，无需初始化。 |
+| `dataStore()`、首次 `data(Class)`、仓库操作 | 数据存储在全局线程打开。之后 JSON 仓库访问按约定保持全局线程；`zero-database` 后端会以 `ZERO-3107` 拒绝主线程。 |
+| `scope()`、`scope.child()`、`ZeroListener.register()` | 全局线程（`ZERO-5001`）。 |
+| `reload()`、`close()` | 全局线程（`ZERO-5001`）。 |
+
+- 状态信号或 `AsyncSignal` 允许工作线程读取快照；计算信号读取、写入、效果、刷新和作用域释放在全局线程
+  运行。请传递不可变值；可变值必须通过 `Signal.set` 替换才能被观察到变化。
+- `@Async` 会在参数绑定完成后将命令主体移到后台。类型为 `Player` 的参数仍表示实时状态。请在分派前复制
+  所需值，或在合适的服务器线程执行操作；失败会按 `ZERO-1106` 记录，错误回执会在服务器线程发送。
+- 接收 `Handle` 的签名会在全局线程解析目标，除非调用位于拥有目标的区域线程；`SnapshotSelection` 和
+  `SingleSelection` 在任意线程读取已捕获的数据，但其谓词仍会在每次终结调用时执行。
+
+## Folia 与关闭
+
+在 Folia 上，全局线程本身并不能取得玩家背包或区域拥有的区块的访问权。请使用
+`executors().entity(player)` 或 `executors().region(location)` 表达该拥有权；将 Paper 回调改为异步前，
+请查看 [Folia 与区域调度](../advanced/folia-and-regions.mdx)。
+
+关闭 `Zero` 实例会取消它的定时任务和执行上下文任务，并通过 `ZERO-5002` 拒绝新提交，包括关闭前捕获的服务
+引用。排队中、从未开始的执行会以取消完成，并通过 `onError` 报告 `CancellationException`；取消时已经
+运行的工作线程仍可能继续执行。在自身信号效果内关闭作用域，或在效果内关闭 `Zero`，会把信号释放推迟到本轮
+派发结束，并仍完成其余关闭步骤。请让长任务可以应对关闭，并避免在阻塞全局线程的代码中等待全局线程完成
+工作。
+
+Folia 在 `Server` 启用线程调用插件启用、在 `RegionShutdownThread` 调用插件禁用，二者都不是全局 tick
+线程。`ZeroPlugin` 与 `Zero.close()` 接受这两种上下文并在其中完成全部清理；关服上下文通过服务端的
+`isStopping()` 探测判断，不依赖线程名匹配。正常运行时从其他非全局线程显式关闭仍会以 `ZERO-5001` 失败。
+
+`@PlayerCache` 的清理在退出事件线程就是全局线程时直接执行。Folia 的退出事件可能到达区域线程，此时运行时
+会通过 `scheduler.sync(...)` 把整个清理（含 `AutoCloseable.close()`）交回全局线程，只有关服时调度器已
+关闭才回退到事件线程。手写的退出监听器必须自行通过 `zero.executors().global()` 交接。资源作用域同样
+归全局线程所有：区域回调应通过 `zero.executors().global().execute(scope::close)` 交回关闭，并在中间
+停止使用该作用域。详见[资源作用域](../guides/scopes.mdx#6-线程与-folia)。

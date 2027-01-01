@@ -1,0 +1,69 @@
+---
+title: 下一步
+description: /hello Alex 成功之后：功能指南、完整示例、运行时契约与贡献者文档的阅读路径。
+---
+
+当 `/hello Alex` 从[第一个插件](./first-plugin.md)发送问候语后，可以一次只改一处并验证结果。如果命令没有注册或
+问候语不正确，请先查看[故障排查](./troubleshooting.mdx)。
+
+## 扩展 HelloZero
+
+| 改动 | 验证结果 | 指南 |
+| --- | --- | --- |
+| 为 `name` 参数添加 `suggest = "players"`（`@Arg(value = "name", suggest = "players")`） | Tab 补全会列出在线玩家；字符串参数仍然接受离线玩家名。 | [命令](../guides/commands.mdx) |
+| 添加第二种语言目录（例如 `messages/zh.yml`）并使用相同的 `hello.greeting` 键 | 不同客户端语言的玩家会收到同一键对应的不同语言文本。 | [消息](../guides/messages.mdx) |
+| 在经过验证的模型中保存设置 | 输入无效时会报告字段路径，并保留此前的值。 | [配置](../guides/configuration.mdx) |
+| 玩家加入时延迟发送问候 | 调度操作运行时，应再次确认玩家仍在线。 | [调度](../guides/scheduling.mdx) |
+| 玩家加入时问候，或响应方块点击 | 处理器在事件线程运行，并在插件禁用时注销。 | [监听器](../guides/listeners.mdx) |
+| 保存偏好设置并在之后读取 | 停止并重启服务端，然后读取已存储的数据行。 | [数据](../guides/data.mdx) |
+| 根据状态值派生标签并自动更新 | 写入之后副作用会重新运行，记录或更新视图。 | [信号](../guides/signals.mdx) |
+| 结束一场对局并释放它的监听器与任务 | 关闭作用域只会移除该会话的注册。 | [资源作用域](../guides/scopes.mdx) |
+| 保留每玩家状态并在玩家退出时释放 | 退出后条目消失；`AutoCloseable` 值只关闭一次。 | [资源作用域](../guides/scopes.mdx#player-caches) |
+
+## 试用完整示例
+
+<Cards>
+  <Card title="Zero Demo" href="../cookbook/sample-plugin.mdx" description="构建演示插件，试用家园存储、分页商店、物品持久化和控制台冒烟检查。" />
+  <Card title="普通 JavaPlugin" href="../cookbook/plain-plugin-sample.mdx" description="保留普通 JavaPlugin，显式声明一条命令和一个配置模型，并在关闭时关闭 Zero。" />
+  <Card title="Paper libraries 示例" href="../cookbook/libraries-sample.mdx" description="验证 Paper 能在加载插件前从仓库解析 Zero。" />
+  <Card title="示例与配方" href="../cookbook/index.mdx" description="所有可运行示例，以及组合命令、数据、界面与运行时功能的配方。" />
+</Cards>
+
+## 深入了解
+
+<Cards>
+  <Card title="核心概念" href="../core-concepts/index.mdx" description="生命周期与回滚、组件与注入、运行时与线程、平台接入模式和错误处理。" />
+  <Card title="Folia 与区域调度" href="../advanced/folia-and-regions.mdx" description="声明 Folia 支持前，先区分全局工作与必须归属实体或区域的操作。" />
+  <Card title="兼容性策略" href="../advanced/compatibility.mdx" description="支持的服务端基线、类加载、重载语义与持久化承诺。" />
+  <Card title="性能与容量" href="../advanced/performance-and-capacity.mdx" description="启动、JAR 体积与主线程预算，以及 JSON 存储的容量限制。" />
+  <Card title="错误处理" href="../guides/errors.mdx" description="理解 ZERO-* 错误码、聚合激活错误，以及重载失败后的恢复方式。" />
+  <Card title="API 参考" href="../api-reference/index.mdx" description="按切片列出每个公开类型的签名、线程契约和源码入口。" />
+</Cards>
+
+查询具体 `ZERO-*` 错误码请使用[错误码目录](../development/error-codes.md)。要替换后端或接入自定义平台，可从
+[SPI 适配器](../advanced/spi-and-adapters.mdx)和[自定义平台](../advanced/custom-platform.mdx)开始。JSON 存储不够用时，
+可查看 [Zero Database](../../zero-database/index.mdx) 的 SQLite、MySQL、PostgreSQL 与 MongoDB 后端、显式迁移和
+事务限制。
+
+## 准备发布
+
+- 检查[类加载方式](../core-concepts/platform-and-access-modes.mdx)和[线程要求](../core-concepts/runtime-and-threading.mdx)，
+  确认最终分发的加载方式。
+- 在只有计划分发文件的干净服务器上测试冷启动：Shade 构建只部署插件 JAR；`libraries` 或插件加载器方式则部署插件
+  JAR 并提供可解析的坐标。切勿把 `original-` JAR 与 Shade 构建一起部署。
+- 检查一次正常关闭，然后使用原有数据文件重启，确认预期状态得以保留。面向 Folia 时，还要在声明
+  `folia-supported: true` 后于 Folia 上测试，并审计区域线程归属。
+- 修改持久化结构前备份插件数据目录；切换 Zero 版本前阅读[兼容性策略](../advanced/compatibility.mdx)。
+
+现有项目可继续阅读[渐进式接入](./progressive-adoption.mdx)或
+[从 UltiTools 迁移](../guides/migration-from-ultitools.mdx)。升级时请对照[发布记录](../development/releases/index.mdx)、
+[更新日志](../development/changelog.md)与[弃用与升级记录](../development/deprecation.md)。
+
+## 参与 Zero 开发
+
+<Cards>
+  <Card title="参与贡献" href="../development/contributing.md" description="分支、提交、Pull Request、评审路由和完成标准。" />
+  <Card title="构建与门禁" href="../development/build-and-gates.md" description="仓库规则、工具链、构建命令与验证任务。" />
+  <Card title="发布记录" href="../development/releases/index.mdx" description="每个版本的变化，包括升级步骤。" />
+  <Card title="文档站" href="../development/docs-site.mdx" description="站点如何生成、组织、版本化与部署。" />
+</Cards>

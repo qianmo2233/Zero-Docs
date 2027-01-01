@@ -1,0 +1,223 @@
+---
+title: "UI"
+description: "Menus, paginated menus, buttons, forms, notices, confirmations and the UI service."
+---
+
+The UI slice covers chest menus, paginated lists, Paper dialogs and typed forms. `UiService` is the
+facade; `Menu`, `PagedMenu`, `Notice`, `Confirm` and `Form` are values you build; `UiBackend` is the
+platform seam.
+
+## `UiService`
+
+`dev.akinova.zero.api.ui.UiService` — final facade (`@since 0.1.0`). Use the global thread for every
+call.
+
+| Method | Meaning |
+| --- | --- |
+| `open(Player, Menu)` | Opens a menu. Replacing an open menu of this backend ends the old session and runs its `onClose` once before opening the new one. |
+| `update(Player, Menu)` | Re-renders the open menu in place when the row count is unchanged. A different row count or no open session falls back to `open`, including its close semantics. The title cannot change in place. |
+| `close(Player)` | Closes the session, invokes its `onClose` once and closes any open dialog for the player (the dialog's own callbacks do not run). Safe when no session exists. |
+| `isOpen(Player)` | Whether this service has a session for the player. |
+| `current(Player)` | `Optional<Menu>` for the latest menu held by this backend. |
+| `notice(Player, Notice)` | Shows a dialog notice. |
+| `confirm(Player, Confirm)` | Shows a confirmation dialog. |
+| `form(Player, Form)` | Shows a typed form dialog. |
+
+`UiService` is `GLOBAL`: open, update, close, notice, confirm and form run on the server thread.
+Obtain the instance through `zero.ui()` (first use creates the backend on the global thread) or
+inject it. After `Zero.close()` the mutating methods (`open`, `update`, `notice`, `confirm`, `form`)
+fail with `ZERO-5002`; `close`, `isOpen` and `current` stay safe. The public `UiService(UiBackend)`
+constructor exists for custom platforms and tests.
+
+## `Menu`
+
+```java
+Menu menu = Menu.builder(Text.parsed("<dark_gray>Shop"), 3)
+        .button(13, Button.of(Items.builder(Material.EMERALD)
+                        .name(Text.parsed("<green>Buy")).build(),
+                p -> shops.buy(p, Material.DIAMOND, 1)))
+        .fill(Items.builder(Material.GRAY_STAINED_GLASS_PANE).build())
+        .build();
+
+zero.ui().open(player, menu);
+```
+
+| Member | Meaning |
+| --- | --- |
+| `builder(Text title, int rows)` | Rows 1–6; the size is `rows * 9`. |
+| `title()` / `rows()` / `size()` | Menu metadata. |
+| `button(slot)` / `buttons()` | `Optional<Button>` for one slot; all buttons in registration order. |
+| `onClose()` | `Optional<Consumer<Player>>` close action. |
+| `Builder.button(slot, Button)` | Slot 0…rows*9-1; a later button at the same slot replaces the earlier one. |
+| `Builder.button(row, column, Button)` | Zero-based row (0…rows-1) and column (0…8). |
+| `Builder.button(row, column, ItemSpec, Consumer<Player>)` | Zero-based shortcut for an icon and action; the menu closes before the action, like `Button.of`. |
+| `Builder.fill(ItemSpec)` / `fillBorder(ItemSpec)` | Fill unused slots at `build()` with inert `Button.refresh` buttons; an explicit button always wins, and when both are set the border wins on the perimeter. |
+| `Builder.onClose(Consumer<Player>)` | Runs once when the session ends. It does not run for a same-size in-place `update`. |
+| `Builder.build()` | Freezes the menu. |
+
+The built-in backend runs `onClose` exactly once when a session ends: player close, quit,
+`UiService.close`, `open` replacing the session, and a size-changing `update`. A same-size `update`
+keeps the session and suppresses it. `Zero.close()` closes open menu inventories, runs each
+session's `onClose` and then removes the listener. The menu title and button icons are rendered per
+viewer through `Messages` and the `ItemRenderer`.
+
+The backend cancels clicks and drags inside its menu views (including drags into the player's own
+inventory while a menu is open), and a vetoed `InventoryOpenEvent` records no session. Exceptions
+thrown by a button action, `onClose`, confirmation callback or form callback are logged and
+contained; they do not propagate to the server or prevent other callbacks.
+
+## `Button`
+
+| Factory | Behavior |
+| --- | --- |
+| `Button.of(ItemSpec, Consumer<Player>)` | Cancels the click, closes the menu (running `onClose`), then runs the action. |
+| `Button.of(ItemSpec, BiConsumer<Player, ClickKind>)` | Same, with the click kind. |
+| `Button.refresh(ItemSpec, Consumer<Player>)` | Keeps the menu open while the action runs; use it when the action calls `UiService.update`. |
+| `Button.refresh(ItemSpec, BiConsumer<Player, ClickKind>)` | Same, with the click kind. |
+
+| Member | Meaning |
+| --- | --- |
+| `icon()` | The rendered item spec. |
+| `keepsOpen()` | Whether the action runs while the menu stays open. Call `update` to refresh its contents. |
+| `click(Player, ClickKind)` | Runs the action; called by the backend after cancelling the inventory event. |
+
+`ClickKind`: `LEFT`, `RIGHT`, `SHIFT_LEFT`, `SHIFT_RIGHT`, `MIDDLE`, `DOUBLE_CLICK`, `OTHER` (any
+other click, such as a number key, drop, swap, creative action or unknown type). A `refresh` button
+updates the inventory after its action returns if the menu is still open.
+
+## `PagedMenu`
+
+```java
+PagedMenu<Kit> kits = PagedMenu.builder(Text.parsed("<dark_gray>Kits"), 6, kitList)
+        .icon(kit -> Items.builder(kit.icon()).name(Text.plain(kit.name())).build())
+        .onSelect((p, kit) -> give(p, kit))
+        .build();
+kits.open(zero.ui(), player, 0);
+```
+
+| Member | Meaning |
+| --- | --- |
+| `builder(Text, rows, List<T>)` | Rows 2–6; the first `rows - 1` rows hold entries; the last row holds navigation. |
+| `pages()` / `pageSize()` | Page count (at least 1) and entries per page (`(rows - 1) * 9`). |
+| `view(page, UiService)` | A menu view of one page; an out-of-range page is clamped. A single-page menu has no navigation buttons. |
+| `open(UiService, Player, page)` | Opens a page; the page is clamped. |
+| `Builder.icon(Function<T, ItemSpec>)` | Required entry renderer. |
+| `Builder.onSelect(BiConsumer<Player, T>)` | Entry click; the menu closes first, like `Button.of`. |
+| `Builder.previous(slot, ItemSpec)` / `next(slot, ItemSpec)` | Override navigation slots and icons. Both must be in the last row and distinct; defaults are the first and last slot of the last row with plain `Previous page`/`Next page` icons. |
+| `Builder.onClose(Consumer<Player>)` | Close hook, passed through to every page. |
+| `Builder.build()` | Validates the icon, slot positions and uniqueness. |
+
+An empty list still yields one empty page. Navigation buttons use `Button.refresh` and
+`UiService.update`, so paging re-renders in place. The paged menu is immutable and does not remember a
+page; `view(page, ui)` builds the menu for one page for one viewer.
+
+## `Notice` and `Confirm`
+
+```java
+zero.ui().notice(player, new Notice(Text.parsed("<green>Saved.")));
+```
+
+`Notice(Text text)` is a record with `plain(String)` as a convenience; a notice has an OK button and
+no callback.
+
+```java
+Confirm confirm = Confirm.builder(Text.plain("Teleport?"), Text.plain("This costs 10 coins."))
+        .labels(Text.plain("Teleport"), Text.plain("Cancel"))
+        .onConfirm(p -> teleport(p))
+        .onCancel(p -> {})
+        .build();
+zero.ui().confirm(player, confirm);
+```
+
+| Member | Meaning |
+| --- | --- |
+| `builder(Text title, Text body)` | Starts a confirmation; both parts are required. |
+| `title()` / `body()` | Dialog content. |
+| `confirmLabel()` / `cancelLabel()` | Button labels; default `Confirm` / `Cancel`. |
+| `onConfirm()` / `onCancel()` | Callbacks; both default to no-ops. Exactly one runs when the player presses a dialog button. |
+
+A notice can be dismissed with Escape and has no callback. `Confirm` and `Form` disable Escape
+dismissal (only notices allow it), so pressing Escape cannot silently bypass a cancel callback. The
+backend closes the dialog before running a callback, and opening a menu closes any open dialog for
+that player.
+
+A dialog callback runs only when the player presses one of the dialog's buttons: exactly one of
+`onConfirm`/`onCancel` (or `onSubmit`/`onCancel`) runs for a normal button press. A dialog closed from
+outside — the player quitting, `UiService.close`, opening or replacing another menu, another dialog
+replacing it, or `Zero.close()` — closes without invoking `onConfirm`, `onCancel` or `onSubmit`.
+Callbacks are also skipped when the backend has shut down. Paper's dialog buttons are single-use with
+a roughly ten-minute lifetime, so do not rely on a dialog staying open until answered.
+
+## `Form`
+
+```java
+Form.builder(Text.plain("Configure"))
+        .text("name", Text.plain("Name"), true)
+        .toggle("enabled", Text.plain("Enabled"), true)
+        .number("amount", Text.plain("Amount"), 1, 64, 1, 8)
+        .choice("mode", Text.plain("Mode"), List.of(new Form.Option("a", Text.plain("A"))), "a")
+        .onSubmit(answers -> { /* values arrive as strings */ })
+        .build();
+```
+
+| Member | Meaning |
+| --- | --- |
+| `builder(Text title)` | Starts a form; at least one field is required (`build()` throws `IllegalStateException` otherwise). |
+| `text(key, label, required[, initial])` | Free-text input; `required` rejects a blank answer; an initial value pre-fills it (`@since 0.4.0`). |
+| `toggle(key, label, initial)` | Boolean toggle. |
+| `number(key, label, min, max, step, initial)` | Numeric slider. |
+| `choice(key, label, options, initial)` | Single-choice input; the answer is the selected option id. |
+| `onSubmit(Consumer<Map<String, String>>)` / `onCancel(Consumer<Player>)` | Callbacks; both default to no-ops. `onCancel` runs when the cancel button is pressed; an external close runs neither (see above). |
+| `title()` / `fields()` / `onSubmit()` / `onCancel()` | Read-only accessors. |
+
+`Form.Field` is a sealed interface implemented by four field records; `Form.fields()` returns them
+in declaration order, and each exposes `key()` and `label()`.
+
+| Field record | Components |
+| --- | --- |
+| `Form.TextField` | `(String key, Text label, boolean required, String initial)`; the three-argument constructor uses an empty initial value. |
+| `Form.ToggleField` | `(String key, Text label, boolean initial)` |
+| `Form.NumberField` | `(String key, Text label, double min, double max, double step, double initial)` |
+| `Form.ChoiceField` | `(String key, Text label, List<Form.Option> options, String initial)` |
+| `Form.Option` | `(String id, Text label)` |
+
+Field keys and option ids must match `[a-z0-9_-]+`; duplicate field keys are rejected when the field
+is added. Number fields require
+`min < max`, a positive step and an initial value in range; `NaN`, infinities and values outside the
+Paper 32-bit float range are rejected. Choices require at least one option, unique ids and an initial
+id that names one of the options.
+
+Answers arrive as strings: a toggle is `"true"`/`"false"`, a number is its shortest decimal text, and
+a choice is the option id. A blank required field re-prompts instead of submitting. Number answers
+use the shortest decimal representation of the Paper float value (`0.1` stays `0.1`, integers have no
+trailing `.0`).
+
+<Callout type="warn" title="Dialog availability on test servers">
+Paper's dialog API needs a live dialog registry. On a server or test harness without one (for example
+MockBukkit) a notice, confirm or form call fails with `ZERO-5008` and an actionable message instead of
+leaking a `NoSuchElementException`. Use a real Paper server, or a custom `Platform` with a test
+presenter for dialog tests.
+</Callout>
+
+## `UiBackend`
+
+`dev.akinova.zero.api.ui.spi.UiBackend` is the platform port (`@since 0.1.0`).
+
+| Method | Meaning |
+| --- | --- |
+| `open(Player, Menu)` | Open or refresh. |
+| `update(Player, Menu)` | In-place refresh; the default closes and reopens. |
+| `close(Player)` | Close the session. |
+| `notice` / `confirm` / `form` | Dialog rendering. |
+| `isOpen(Player)` / `current(Player)` | Session inspection; defaults return `false` / `Optional.empty()`. |
+| `shutdown()` | Idempotently close open inventories, run each session's `onClose`, close dialogs and unregister the listener; default no-op. After the built-in backend shuts down, mutating calls fail with `ZERO-5002`. |
+
+Clicks and drags are cancelled by the backend, sessions are removed when a player quits, and form
+submission re-prompts for blank required fields. The Paper adapter renders dialogs through the Paper
+dialog API; a test platform can render them as fake sessions. `shutdown()` is called by the owning
+`Zero` during close; a backend must be idempotent, and `close`, `isOpen` and `current` remain safe
+after shutdown.
+
+[Build menus and dialogs](/docs/zero-core/guides/menus-and-dialogs) · [API reference](./index.mdx)
+
+<include cwd>content/generated-assets/api-catalog/en/ui.md</include>
