@@ -26,12 +26,12 @@ in the snippet. For a complete project with imports, resources and a build, star
 
 | Area | Recipes | Guides |
 | --- | --- | --- |
-| **1. Entry and commands** | [Adopt an existing JavaPlugin](#adopt-javaplugin) · [Typed arguments and suggestions](#typed-args) · [Reset a cooldown](#reset-cooldown) | [Commands](../website/content/docs/en/%28latest%29/zero-core/guides/commands.mdx) · [Progressive adoption](../website/content/docs/en/%28latest%29/zero-core/getting-started/progressive-adoption.mdx) |
-| **2. Configuration and timing** | [Reload hooks](#reload-hooks) · [Config-bound cooldown](#config-cooldown) · [Config-bound schedule](#config-schedule) · [Save runtime settings](#save-settings) | [Configuration](../website/content/docs/en/%28latest%29/zero-core/guides/configuration.mdx) · [Scheduling](../website/content/docs/en/%28latest%29/zero-core/guides/scheduling.mdx) |
-| **3. Menus and dialogs** | [Paginated menu](#paged-menu) · [Close cleanup](#menu-close) · [Form](#form) | [Menus and dialogs](../website/content/docs/en/%28latest%29/zero-core/guides/menus-and-dialogs.mdx) |
-| **4. Messages and items** | [Data components](#data-components) · [Persist a stack](#persist-stack) · [Typed PDC](#typed-pdc) | [Messages](../website/content/docs/en/%28latest%29/zero-core/guides/messages.mdx) · [Items](../website/content/docs/en/%28latest%29/zero-core/guides/items.mdx) |
-| **5. Repositories and queries** | [Internal wallet](#wallet) · [Offline mail](#mail) · [Multi-table transaction](#transaction) · [Query and QueryBuilder](#queries) · [Database backend](#database-backend) | [Data](../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx) · [Fluent queries](database.md) · [Zero Database](/docs/zero-database) |
-| **6. Player state and background work** | [Selection](#selection) · [Child scope](#child-scope) · [Async file load](#async-load) · [Return to the player](#return-to-player) · [ZeroScope session](#zeroscope-session) | [Selection](../website/content/docs/en/%28latest%29/zero-core/guides/selection.mdx) · [Signals](../website/content/docs/en/%28latest%29/zero-core/guides/signals.mdx) · [Resource scopes](../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx) · [Execution](../website/content/docs/en/%28latest%29/zero-core/api-reference/execution.mdx) |
+| **1. Entry and commands** | [Adopt an existing JavaPlugin](#11-adopt-zero-on-an-existing-javaplugin-adopt-javaplugin) · [Typed arguments and suggestions](#12-command-with-typed-arguments-and-suggestions-typed-args) · [Reset a cooldown](#13-reset-a-cooldown-from-a-command-reset-cooldown) | [Commands](../website/content/docs/en/%28latest%29/zero-core/guides/commands.mdx) · [Progressive adoption](../website/content/docs/en/%28latest%29/zero-core/getting-started/progressive-adoption.mdx) |
+| **2. Configuration and timing** | [Reload hooks](#21-react-after-a-configuration-reload-reload-hooks) · [Config-bound cooldown](#22-config-bound-cooldown-config-cooldown) · [Config-bound schedule](#23-tune-a-schedule-from-configuration-config-schedule) · [Save runtime settings](#24-save-runtime-settings-save-settings) | [Configuration](../website/content/docs/en/%28latest%29/zero-core/guides/configuration.mdx) · [Scheduling](../website/content/docs/en/%28latest%29/zero-core/guides/scheduling.mdx) |
+| **3. Menus and dialogs** | [Paginated menu](#31-paginated-menu-without-flicker-paged-menu) · [Close cleanup](#32-clean-up-when-a-menu-closes-menu-close) · [Form](#33-collect-typed-input-with-a-form-form) | [Menus and dialogs](../website/content/docs/en/%28latest%29/zero-core/guides/menus-and-dialogs.mdx) |
+| **4. Messages and items** | [Data components](#41-data-components-glint-and-tooltips-data-components) · [Persist a stack](#42-persist-an-item-stack-persist-stack) · [Typed PDC](#43-typed-persistent-data-with-pdc-typed-pdc) | [Messages](../website/content/docs/en/%28latest%29/zero-core/guides/messages.mdx) · [Items](../website/content/docs/en/%28latest%29/zero-core/guides/items.mdx) |
+| **5. Repositories and queries** | [Internal wallet](#51-economy-with-an-internal-wallet-wallet) · [Offline mail](#52-mail-and-offline-delivery-mail) · [Multi-table transaction](#53-multi-table-write-with-rollback-transaction) · [Query and QueryBuilder](#54-query-rows-with-query-and-querybuilder-queries) · [Database backend](#55-switch-to-a-sql-or-mongodb-backend-database-backend) | [Data](../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx) · [Fluent queries](database.md) · [Zero Database](../website/content/docs/en/%28latest%29/zero-database/index.mdx) |
+| **6. Player state and background work** | [Selection](#61-select-nearby-players-or-entities-selection) · [Child scope](#62-per-player-state-with-a-child-scope-child-scope) · [Async file load](#63-load-data-without-blocking-the-server-async-load) · [Return to the player](#64-load-once-then-return-to-the-players-context-return-to-player) · [ZeroScope session](#65-own-a-session-with-zeroscope-zeroscope-session) | [Selection](../website/content/docs/en/%28latest%29/zero-core/guides/selection.mdx) · [Signals](../website/content/docs/en/%28latest%29/zero-core/guides/signals.mdx) · [Resource scopes](../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx) · [Execution](../website/content/docs/en/%28latest%29/zero-core/api-reference/execution.mdx) |
 
 ## 1. Plugin entry and commands [#entry-commands]
 
@@ -430,7 +430,7 @@ your top-level keys. `Pdc` does not hop threads or check ownership, so use the h
 
 Repository contracts, indexes, transactions, capacity and schema changes are in
 [Data](../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx), the staged query builder in
-[Fluent queries](database.md), and SQL/MongoDB backends in [Zero Database](/docs/zero-database). With
+[Fluent queries](database.md), and SQL/MongoDB backends in [Zero Database](../website/content/docs/en/%28latest%29/zero-database/index.mdx). With
 the default JSON store, repository calls and transactions run on the global thread.
 
 ### 5.1 Economy with an internal wallet [#wallet]
@@ -603,9 +603,9 @@ them with `database.migrations().scan(package).run()` (idempotent), and roll bac
 maintenance window with `revertLast()`. Database calls are blocking and reject the server main
 thread with `ZERO-3107`, so run them through `zero.executors().async()`; transactions are real
 JDBC/MongoDB transactions and MongoDB needs a replica set. Gate repository access until migrations
-finish if players can join immediately. See [Zero Database](/docs/zero-database),
-[backends](/docs/zero-database/guides/backends) and
-[migrations](/docs/zero-database/guides/migrations).
+finish if players can join immediately. See [Zero Database](../website/content/docs/en/%28latest%29/zero-database/index.mdx),
+[backends](database.md#select-a-backend) and
+[migrations](database.md#explicit-migrations).
 
 ## 6. Player state and background work [#player-state]
 
@@ -671,7 +671,7 @@ session too. A child may watch its own signals and its ancestors' (for example a
 closing it disposes its nodes without touching the root; see
 [Signals](../website/content/docs/en/%28latest%29/zero-core/guides/signals.mdx) for computed values
 and the config-model pattern, and
-[Resource scopes](../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx#player-caches)
+[Resource scopes](../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx#8-per-player-caches-player-caches)
 for the supported `@PlayerCache` shapes, close failures and the Folia hand-off.
 
 ### 6.3 Load data without blocking the server [#async-load]

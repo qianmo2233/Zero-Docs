@@ -186,25 +186,31 @@ function sharedDocuments() {
       .replace(/^English summary:\s*/, '').replace(/\s+/g, ' ').trim();
     if (note) body = `> **Note.** ${note}\n\n${body}`;
     generate(`${entry.locale ?? 'en'}/${entry.path}`, { title, description }, body, source);
+    if (split) {
+      const h2 = markdown.parse(raw).children.find(n => n.type === 'heading' && n.depth === 2
+        && toString(n).replace(/^\d+\.\s*/, '') === split);
+      bySource.get(source).at(-1).section = new Slugger().slug(toString(h2));
+    }
   }
 }
 
-// Map a link into a split source to the section that owns its heading.
+// GitHub uses the complete heading slug. On the site an H2 can become a page,
+// and Fumadocs uses just the explicit [#id] suffix as the anchor.
 function resolveSharedPage(pages, hash) {
-  if (pages.length === 1 || !hash) return [pages[0], hash];
-  if (hash === '1-add-the-library' || hash === '2-create-the-plugin') {
-    return [pages.find(p => p.file.endsWith(hash.startsWith('1-') ? '/installation.md' : '/first-plugin.md')), ''];
-  }
+  if (!hash) return [pages[0], ''];
   for (const page of pages) {
+    if (hash === page.section) return [page, ''];
     const slugger = new Slugger();
     for (const n of markdown.parse(page.body).children) {
       if (n.type !== 'heading') continue;
       const text = toString(n);
-      const id = text.match(/\[#(.+)\]$/)?.[1] ?? slugger.slug(text);
-      if (id === hash) return [page, hash];
+      const slug = slugger.slug(text);
+      const anchor = text.match(/\[#(.+)\]$/)?.[1] ?? slug;
+      if (hash === anchor || hash === slug) return [page, anchor];
     }
   }
-  throw Error(`Unknown quick-start heading #${hash}`);
+  if (pages.length === 1) return [pages[0], hash];
+  throw Error(`Unknown split document heading #${hash}`);
 }
 
 function repositoryLink(source, url, image) {
@@ -220,7 +226,7 @@ function repositoryLink(source, url, image) {
   const pages = bySource.get(local) ?? bySource.get(local + '/README.md');
   if (pages) {
     const [page, anchor] = resolveSharedPage(pages, hash);
-    if (!pathname && pages.length === 1) return url;
+    if (!pathname && pages.length === 1) return '#' + anchor;
     const slug = getSlugs(page.file.split('/').slice(1).join('/')).join('/');
     return '/docs' + (slug ? '/' + slug : '') + query + (anchor ? '#' + anchor : '');
   }

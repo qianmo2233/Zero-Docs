@@ -3,15 +3,15 @@
 本教程创建一个 Paper 插件：输入 `/hello Alex` 后回复 **Hello, Alex!**。教程会把 Zero 加入 Maven
 工程，编写一个入口类、一条命令和一份消息目录，然后在测试服务端验证。默认路径会把 Zero 打进插件
 JAR，因此只需把该 JAR 放入 `plugins/`。如果已有插件继承了 `JavaPlugin`，可以保留原主类，只
-[显式注册一条命令](/docs/zero-core/getting-started/progressive-adoption)。
+[显式注册一条命令](../website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/progressive-adoption.mdx)。
 
 ## 1. 添加依赖
 
 本页会带你把一个空目录变成可构建的插件 JAR。你需要选择一种发行包和一种加载方式。主路径使用
 Paper、`zero-paper` 和 Maven Shade；如果希望由 Paper 解析 Zero 而不是让插件 JAR 自带 Zero，请用
-[Paper libraries](#paper-libraries) 或 [Paper 插件加载器](#paper-plugin-loader)替换 Shade 配置。
+[Paper libraries](#使用-paper-的-libraries-声明-paper-libraries) 或 [Paper 插件加载器](#使用-paper-插件加载器-paper-plugin-loader)替换 Shade 配置。
 
-请准备 JDK 25、Maven 和一台符合[环境要求](/docs/zero-core/getting-started/requirements)的测试服务器。
+请准备 JDK 25、Maven 和一台符合[环境要求](../website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/requirements.mdx)的测试服务器。
 Zero 本身没有插件描述文件，也不需要 `depend` 条目，因此 `plugins/` 中只需放入你的插件 JAR。
 
 ### 选择发行包 [#choose-one-distribution]
@@ -22,8 +22,8 @@ Zero 本身没有插件描述文件，也不需要 `depend` 条目，因此 `plu
 
 `zero-paper` 是核心已发布坐标，同时服务两类服务器。它会在插件启动时选择 Paper 或 Folia 运行时
 后端，因此面向 Folia 时构件和导入语句都保持不变。可选的 `zero-database` 坐标增加 SQL 与 MongoDB
-后端，说明见 [Zero Database](/docs/zero-database)。面向 Folia 的插件还须满足
-[Folia 的线程要求](/docs/zero-core/advanced/folia-and-regions)，之后才能在插件描述文件中声明
+后端，说明见 [Zero Database](../website/content/docs/zh-CN/%28latest%29/zero-database/index.mdx)。面向 Folia 的插件还须满足
+[Folia 的线程要求](../website/content/docs/zh-CN/%28latest%29/zero-core/advanced/folia-and-regions.mdx)，之后才能在插件描述文件中声明
 `folia-supported: true`。
 
 ### 选择一种加载方式 [#choose-one-loading-mode]
@@ -32,12 +32,12 @@ Zero 本身没有插件描述文件，也不需要 `depend` 条目，因此 `plu
 
 | 方式 | 适用情况 | 构建 | 描述文件 | 首次启动 |
 | --- | --- | --- | --- | --- |
-| [Maven Shade](#package-zero-with-maven-shade)（教程默认） | 需要自包含插件、离线服务端或本地构建的 Zero 版本 | 用 Shade 重定位 `dev.akinova.zero`；Zero 保持编译作用域 | `plugin.yml` | 不需要联网获取 Zero |
-| [Paper libraries](#paper-libraries) | 已配置的镜像可以向 Paper 的解析器提供精确的已发布版本 | 移除 Shade；将 Zero 设为 `provided` | 带 `libraries:` 的 `plugin.yml` | 冷缓存时由 Paper 下载 Zero |
-| [Paper 插件加载器](#paper-plugin-loader) | 插件已使用 `paper-plugin.yml` 和 `PluginLoader` | 移除 Shade；将 Zero 设为 `provided` 并在加载器中解析 | 带 `loader:` 的 `paper-plugin.yml` | 冷缓存时由 Paper 下载 Zero |
+| [Maven Shade](#使用-maven-shade-打包-zero-package-zero-with-maven-shade)（教程默认） | 需要自包含插件、离线服务端或本地构建的 Zero 版本 | 用 Shade 重定位 `dev.akinova.zero`；Zero 保持编译作用域 | `plugin.yml` | 不需要联网获取 Zero |
+| [Paper libraries](#使用-paper-的-libraries-声明-paper-libraries) | 已配置的镜像可以向 Paper 的解析器提供精确的已发布版本 | 移除 Shade；将 Zero 设为 `provided` | 带 `libraries:` 的 `plugin.yml` | 冷缓存时由 Paper 下载 Zero |
+| [Paper 插件加载器](#使用-paper-插件加载器-paper-plugin-loader) | 插件已使用 `paper-plugin.yml` 和 `PluginLoader` | 移除 Shade；将 Zero 设为 `provided` 并在加载器中解析 | 带 `loader:` 的 `paper-plugin.yml` | 冷缓存时由 Paper 下载 Zero |
 
 本节余下内容构建 Shade 方案。如果选择 Paper libraries 或插件加载器，请从同一份 POM 和插件描述
-文件出发，应用对应小节中的改动，再继续[创建插件](#2-create-the-plugin)。一个插件只保留一种加载
+文件出发，应用对应小节中的改动，再继续[创建插件](#2-创建插件)。一个插件只保留一种加载
 方式：既 Shade 又让 Paper 解析，可能让同一批类出现两份副本。
 
 ### 解析依赖 [#resolve-the-dependency]
@@ -58,7 +58,7 @@ JDK 25 **在 Zero 仓库根目录**运行以下命令，将发行包安装到本
 **可选快捷方式。** 如果已安装 Python 3，请在 [Zero 仓库](https://github.com/qianmo2233/Zero)根目录运行 `python3 scripts/quickstart.py`。
 [脚本](https://github.com/qianmo2233/Zero/blob/main/scripts/quickstart.py)会打包 `examples/hello-zero/` 下的五个示例文件，加入 MIT
 许可声明，并写入 `target/hello-zero.zip`。请将 ZIP 解压到**仓库以外的目录**，避免 Maven 在 `clean`
-阶段删除你的修改。打开解压后的 `hello-zero/pom.xml`，直接跳到[构建与验证](#build-and-verify)。生成
+阶段删除你的修改。打开解压后的 `hello-zero/pom.xml`，直接跳到[构建与验证](#构建与验证-build-and-verify)。生成
 器只会创建 Shade 工程；其他加载方式请按下文手动创建文件并应用相应改动。
 
 ### 使用 Maven Shade 打包 Zero [#package-zero-with-maven-shade]
@@ -157,9 +157,9 @@ api-version: '1.21'
 `ZeroPlugin` 来说也决定默认扫描包；`version` 标识本次构建；`api-version: '1.21'` 声明支持的 API 基线。不写
 `commands` 可以避免 `hello` 被重复注册，因为 Zero 会自行完成注册。
 
-**使用 Shade 打包？** 到这里依赖配置就完成了，可以直接进入[创建插件](#2-create-the-plugin)。如果
-改为由 Paper 解析 Zero，请先阅读下文的 [Paper libraries](#paper-libraries) 或
-[Paper 插件加载器](#paper-plugin-loader)，完成后再进入创建插件。
+**使用 Shade 打包？** 到这里依赖配置就完成了，可以直接进入[创建插件](#2-创建插件)。如果
+改为由 Paper 解析 Zero，请先阅读下文的 [Paper libraries](#使用-paper-的-libraries-声明-paper-libraries) 或
+[Paper 插件加载器](#使用-paper-插件加载器-paper-plugin-loader)，完成后再进入创建插件。
 
 ### 使用 Paper 的 libraries 声明 [#paper-libraries]
 
@@ -175,17 +175,17 @@ libraries:
   - dev.akinova:zero-paper:0.10.0
 ```
 
-3. 照常构建，并按[构建与验证](#build-and-verify)检查 JAR。JAR 中不应出现 `dev/akinova/zero/`
+3. 照常构建，并按[构建与验证](#构建与验证-build-and-verify)检查 JAR。JAR 中不应出现 `dev/akinova/zero/`
    条目。只部署插件 JAR。
 
 Paper 会在加载插件主类之前解析依赖。若此时解析失败，`onEnable()` 将不会执行。可使用
-[libraries 示例](/docs/zero-core/cookbook/libraries-sample)做一次最小化的类路径检查。
+[libraries 示例](../website/content/docs/zh-CN/%28latest%29/zero-core/cookbook/libraries-sample.mdx)做一次最小化的类路径检查。
 
 > **Paper 的依赖解析独立于 Maven。** 服务端使用自己的仓库和 `libraries/` 下的缓存；本机执行
 > `./mvnw install` 不会填充这些内容。冷启动需要联网，而缓存中的旧副本可能掩盖新的下载。构建版本与
 > 服务端解析版本必须一致，也不要把这种方式和 Shade 混用。
 
-类加载和重定位约定见[兼容性策略](/docs/zero-core/advanced/compatibility)。
+类加载和重定位约定见[兼容性策略](../website/content/docs/zh-CN/%28latest%29/zero-core/advanced/compatibility.mdx)。
 
 ### 使用 Paper 插件加载器 [#paper-plugin-loader]
 
@@ -233,14 +233,14 @@ Paper 加载这个类时 Zero 还不可用，因此这里只能使用服务端�
 插件时使用的版本完全一致。这种方式使用 Paper 的实验性加载器 API。分发插件前，请在全新的服务器上使用
 计划部署的镜像测试依赖解析；若解析失败，`onEnable()` 不会执行。
 
-类加载和重定位约定见[兼容性策略](/docs/zero-core/advanced/compatibility)。
+类加载和重定位约定见[兼容性策略](../website/content/docs/zh-CN/%28latest%29/zero-core/advanced/compatibility.mdx)。
 
 ## 2. 创建插件
 
-Shade 示例会在[添加依赖](#1-add-the-library)的 POM 与描述文件之外再添加三个文件：一份消息目录、
+Shade 示例会在[添加依赖](#1-添加依赖)的 POM 与描述文件之外再添加三个文件：一份消息目录、
 入口类和一个命令类。`ZeroPlugin` 基类会扫描描述文件指定的主类包，因此命令无需注册调用即可被发现。
 如果已用 `scripts/quickstart.py` 生成工程，这些文件已经在 `hello-zero/` 中；了解各文件作用后可直接
-跳到[构建与验证](#build-and-verify)。
+跳到[构建与验证](#构建与验证-build-and-verify)。
 
 ```text
 hello-zero/
@@ -302,8 +302,8 @@ public class HelloZero extends ZeroPlugin {
 平台默认从插件数据目录（`plugins/HelloZero/messages/`）读取消息；仅将资源打进 JAR 时，消息加载器
 无法找到它。如果插件无需初始化或额外声明，可省略 `configure`。如需扫描同一 JAR 内的另一个包，可在
 此调用 `builder.scan("com.example.shared")`，也可以
-[显式声明类](/docs/zero-core/getting-started/progressive-adoption)。`ZeroPlugin` 将 `onEnable` 与
-`onDisable` 声明为 final；需要生命周期回调时，请使用[扩展插件](#extend-the-plugin)中介绍的
+[显式声明类](../website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/progressive-adoption.mdx)。`ZeroPlugin` 将 `onEnable` 与
+`onDisable` 声明为 final；需要生命周期回调时，请使用[扩展插件](#扩展插件-extend-the-plugin)中介绍的
 `onZeroEnabled` 与 `onZeroDisabled`。
 
 ### 通过注解注册命令 [#register-a-command-by-annotation]
@@ -374,7 +374,7 @@ jar tf target/hello-zero-1.0.0.jar
 ### 排查首次运行中的问题 [#troubleshoot-the-first-run]
 
 先确定最后一个成功的步骤。Maven 解析 Zero、服务端加载插件、Zero 发现命令、发送者执行命令是四个
-不同的检查点；完整检查清单见[故障排查](/docs/zero-core/getting-started/troubleshooting)。
+不同的检查点；完整检查清单见[故障排查](../website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/troubleshooting.mdx)。
 
 | 现象 | 检查方法 |
 | --- | --- |
@@ -389,8 +389,8 @@ jar tf target/hello-zero-1.0.0.jar
 | 问候语未更新或消息缺失 | 修改 `plugins/HelloZero/messages/en.yml` 后重启；重新构建 JAR 不会覆盖服务器上已有的文件。 |
 
 遇到激活失败时，请先读完异常中包含的全部诊断信息再重启。后续检查步骤见
-[故障排查](/docs/zero-core/getting-started/troubleshooting)，各错误码的修复方法见
-[错误码目录](/docs/zero-core/development/error-codes)。
+[故障排查](../website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/troubleshooting.mdx)，各错误码的修复方法见
+[错误码目录](../reference/docs/error-codes/README.md)。
 
 ### 扩展插件 [#extend-the-plugin]
 
@@ -401,17 +401,17 @@ jar tf target/hello-zero-1.0.0.jar
 
 | 目标 | 继续阅读 |
 | --- | --- |
-| 添加权限、冷却时间或输入建议 | [命令](/docs/zero-core/guides/commands) |
-| 校验 YAML、保存修改并重载已绑定的模型 | [配置](/docs/zero-core/guides/configuration) |
-| 本地化问候语、标题和动作栏 | [消息](/docs/zero-core/guides/messages) |
-| 保存玩家记录或在事务中组合多次写入 | [数据](/docs/zero-core/guides/data) |
-| 创建物品、菜单或表单 | [物品](/docs/zero-core/guides/items)和[菜单与对话框](/docs/zero-core/guides/menus-and-dialogs) |
-| 执行延迟或重复任务 | [调度](/docs/zero-core/guides/scheduling) |
-| 响应事件或等待下一次点击 | [监听器](/docs/zero-core/guides/listeners) |
-| 把异步结果送回玩家上下文 | [调度](/docs/zero-core/guides/scheduling)和[执行上下文](/docs/zero-core/api-reference/execution) |
-| 观察状态或异步加载值 | [信号](/docs/zero-core/guides/signals) |
-| 查找玩家、实体或已加载的区块 | [选择器](/docs/zero-core/guides/selection) |
-| 保留每玩家状态并在退出时释放 | [资源作用域](/docs/zero-core/guides/scopes#player-caches) |
-| 保留现有 `JavaPlugin` 的生命周期 | [渐进式接入](/docs/zero-core/getting-started/progressive-adoption) |
-| 移植 UltiTools 模块 | [迁移指南](/docs/zero-core/guides/migration-from-ultitools) |
-| 组合多项功能 | [示例与配方](/docs/zero-core/cookbook) |
+| 添加权限、冷却时间或输入建议 | [命令](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/commands.mdx) |
+| 校验 YAML、保存修改并重载已绑定的模型 | [配置](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/configuration.mdx) |
+| 本地化问候语、标题和动作栏 | [消息](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/messages.mdx) |
+| 保存玩家记录或在事务中组合多次写入 | [数据](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/data.mdx) |
+| 创建物品、菜单或表单 | [物品](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/items.mdx)和[菜单与对话框](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/menus-and-dialogs.mdx) |
+| 执行延迟或重复任务 | [调度](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/scheduling.mdx) |
+| 响应事件或等待下一次点击 | [监听器](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/listeners.mdx) |
+| 把异步结果送回玩家上下文 | [调度](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/scheduling.mdx)和[执行上下文](../website/content/docs/zh-CN/%28latest%29/zero-core/api-reference/execution.mdx) |
+| 观察状态或异步加载值 | [信号](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/signals.mdx) |
+| 查找玩家、实体或已加载的区块 | [选择器](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/selection.mdx) |
+| 保留每玩家状态并在退出时释放 | [资源作用域](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/scopes.mdx#8-玩家缓存-player-caches) |
+| 保留现有 `JavaPlugin` 的生命周期 | [渐进式接入](../website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/progressive-adoption.mdx) |
+| 移植 UltiTools 模块 | [迁移指南](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/migration-from-ultitools.mdx) |
+| 组合多项功能 | [示例与配方](../website/content/docs/zh-CN/%28latest%29/zero-core/cookbook/index.mdx) |

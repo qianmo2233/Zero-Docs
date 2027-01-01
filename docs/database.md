@@ -6,8 +6,8 @@ Zero keeps its built-in JSON store. Plugins that need a database add the optiona
 `zero-database` artifact, choose a backend explicitly and supply the driver and connection
 source themselves. No database driver is shaded into `zero-paper` or `zero-database`.
 
-The built-in store is documented in the [data guide](/docs/zero-core/guides/data); the shared
-query DSL works with every backend and is documented in [Fluent queries](/docs/zero-core/guides/query-dsl).
+The built-in store is documented in the [data guide](../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx); the shared
+query DSL works with every backend and is documented in [Fluent queries](#fluent-queries).
 
 ## Select a backend
 
@@ -20,7 +20,7 @@ closes a caller-owned connection source.
 ### When to choose a database backend
 
 Use the default JSON store when one server owns the data, the table fits in memory and the
-[capacity guidance](/docs/zero-core/advanced/compatibility) is comfortable. Choose Zero Database
+[capacity guidance](../reference/COMPATIBILITY.md) is comfortable. Choose Zero Database
 when you need one of the following:
 
 - one data set shared by several servers, processes or tools;
@@ -30,7 +30,7 @@ when you need one of the following:
 
 Switching backends does not import existing JSON files or UltiTools data. Plan an export and
 import, or start fresh on the new backend. The two stores expose the same repository contract but
-differ in threads, transactions and schema ownership; read [Transactions and limits](/docs/zero-database/guides/limits)
+differ in threads, transactions and schema ownership; read [Transactions and limits](#semantics-and-limits)
 before moving production data.
 
 ### Add the dependencies
@@ -79,7 +79,7 @@ ZeroDatabase database =
   demand. Keep the file under the plugin data folder and include it in backups.
 - `WAL` and a busy timeout are strongly recommended when more than one connection or process can
   touch the file. The test suite uses WAL plus a 5,000 ms busy timeout for the concurrent migration
-  case. See [SQLite deployment notes](/docs/zero-database/guides/limits) for the multi-process rules.
+  case. See [SQLite deployment notes](#semantics-and-limits) for the multi-process rules.
 - `SQLITE` supports transactional DDL, so a failing migration rolls its schema changes back.
 - Do not place the database file on a network filesystem. SQLite locking is local to the host.
 
@@ -148,7 +148,7 @@ That call replaces the data store for the instance; without it Zero uses the JSO
 backend instance belongs to one `Zero` instance.
 
 The example below plugs MySQL into a `ZeroPlugin`. It assumes the `Home` entity and migrations from
-[Explicit migrations](/docs/zero-database/guides/migrations).
+[Explicit migrations](#explicit-migrations).
 
 ```java
 import com.zaxxer.hikari.HikariConfig;
@@ -237,7 +237,7 @@ A few contracts this example relies on:
   never inferred from the JDBC URL or driver class name.
 - Pass the plugin class loader as the fourth argument when you rely on package scans for
   migrations. The three-argument overloads use the thread context class loader, which may not see
-  plugin classes on Paper. See [Explicit migrations](/docs/zero-database/guides/migrations).
+  plugin classes on Paper. See [Explicit migrations](#explicit-migrations).
 - One backend instance belongs to one `Zero` instance. Do not reuse a `ZeroDatabase` or
   `MongoZeroDatabase` object across instances or reloads; create a new one for each `Zero`.
 - Reserved names: `zero_migrations` (SQL table or MongoDB collection) stores migration history;
@@ -245,7 +245,7 @@ A few contracts this example relies on:
   collections with these names, and do not drop them between runs.
 - Highest-level contract: `ZeroDatabase` and `MongoZeroDatabase` implement the core
   `dev.akinova.zero.kernel.data.spi.DataBackend` interface. A custom backend can implement the
-  same SPI; see the [core data API reference](/docs/zero-core/api-reference/data).
+  same SPI; see the [core data API reference](../website/content/docs/en/%28latest%29/zero-core/api-reference/data.mdx).
 
 ### Verify the connection
 
@@ -274,7 +274,7 @@ Both are AND-only over scalar columns and share ordering, window, `count`, `exis
 and `Query.Op.IS_NULL` / `Query.Op.IS_NOT_NULL` on `Query`.
 
 Examples on this page use the `Home` entity and `homes` table from
-[Explicit migrations](/docs/zero-database/guides/migrations): `id`, `player_id`, `name`, `level`,
+[Explicit migrations](#explicit-migrations): `id`, `player_id`, `name`, `level`,
 `world` and `note`. Substitute your own entity and columns.
 
 ### Build a fluent query
@@ -418,7 +418,7 @@ List<Home> ranked =
   SQL and MongoDB orders by `id`. Use an explicit `orderBy(...)` for portable output.
 - UUID columns cannot be ordered on SQL or MongoDB (the stored text form does not reproduce Java
   UUID order). Ordering a `String` identifier is lexicographic and works everywhere. See
-  [Query and type limits](/docs/zero-database/guides/limits).
+  [Query and type limits](#semantics-and-limits).
 
 ### Windows and paging
 
@@ -466,7 +466,7 @@ List<Home> window = homes.query()
   them by identifier; they are not a single `DELETE ... WHERE` statement. Wrap the operation in a
   transaction if it must be atomic, and avoid using it for very large sets.
 - `QueryBuilder.page`, `first` and `list` return copies of the entity list; the entities themselves
-  are the store's instances (for JSON, live objects). See the [data guide](/docs/zero-core/guides/data).
+  are the store's instances (for JSON, live objects). See the [data guide](../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx).
 
 ### The immutable `Query` value
 
@@ -537,7 +537,7 @@ SQL and MongoDB push filters, ordering and windows into the database with bound 
 JSON store evaluates them in memory and uses a lazy index for the first equality condition. `LIKE`
 case folding is ASCII-only on SQLite, follows the column collation on MySQL and PostgreSQL, and
 uses Java character folding on JSON. For null ordering, duplicate-delete behaviour and the full
-limit list, see [Transactions and limits](/docs/zero-database/guides/limits).
+limit list, see [Transactions and limits](#semantics-and-limits).
 
 ### Threading and I/O
 
@@ -548,7 +548,7 @@ limit list, see [Transactions and limits](/docs/zero-database/guides/limits).
     Run it through `zero.executors().async()` (or your own worker pool) and hand the result back
     with `Execution.thenOn(...)`.
 - Inside a database transaction, terminal operations must run on the thread that opened the
-  transaction. See [Transactions and limits](/docs/zero-database/guides/limits).
+  transaction. See [Transactions and limits](#semantics-and-limits).
 - The builder caches nothing. Calling `list()` twice runs the query twice, so re-fetch instead of
   assuming a snapshot.
 
@@ -703,7 +703,7 @@ public final class CreateHomesMongo implements MongoMigration {
 
 ### Schema must match the entity
 
-The examples in this guide and in [Backends and connections](/docs/zero-database/guides/backends) use
+The examples in this guide and in [Backends and connections](#select-a-backend) use
 one entity:
 
 ```java
@@ -1064,7 +1064,7 @@ MongoDB:
 
 ### Query and type limits
 
-The shared query contract is described in [Fluent queries](/docs/zero-core/guides/query-dsl). The
+The shared query contract is described in [Fluent queries](#fluent-queries). The
 following points are enforced differently by the backends.
 
 | Aspect | JSON | SQL and MongoDB |
@@ -1165,7 +1165,7 @@ Other query limits:
   - MongoDB: the client's write concern (default `acknowledged`) and majority journaling for
     transactions. Zero does not override the write concern.
 - If the process crashes between a migration's DDL commit and its `APPLIED` update, the row stays
-  `RUNNING` and must be repaired; see [Explicit migrations](/docs/zero-database/guides/migrations)
+  `RUNNING` and must be repaired; see [Explicit migrations](#explicit-migrations)
   for the dirty-state procedure.
 - A failed `commit()` leaves an unknown outcome for MongoDB and some SQL errors. Verify data before
   retrying an operation that may already have been applied.
@@ -1241,6 +1241,6 @@ Other query limits:
 
 `ZERO-3102` (corrupt data file), `ZERO-3103` (atomic write failed), `ZERO-3104` (write timed out)
 and `ZERO-3106` (data store already in use) belong to the built-in JSON store and are documented in
-the [data guide](/docs/zero-core/guides/data). `ZERO-5001` (off-thread lifecycle) and `ZERO-5002`
+the [data guide](../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx). `ZERO-5001` (off-thread lifecycle) and `ZERO-5002`
 (after close) can appear around database access as well. See the
-[error catalog](/docs/zero-core/development/error-codes) for the full list.
+[error catalog](../reference/docs/error-codes/README.md) for the full list.

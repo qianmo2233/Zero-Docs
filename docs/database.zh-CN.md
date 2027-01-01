@@ -5,8 +5,8 @@
 Zero 自带 JSON 存储。需要数据库的插件可以添加可选的 `zero-database` 产物，显式选择后端，
 并自行提供驱动和连接源。`zero-paper` 和 `zero-database` 都不会内嵌任何数据库驱动。
 
-内置存储见[数据指南](/docs/zero-core/guides/data)；共享查询 DSL 可用于所有后端，见
-[流式查询](/docs/zero-core/guides/query-dsl)。
+内置存储见[数据指南](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/data.mdx)；共享查询 DSL 可用于所有后端，见
+[流式查询](#流式查询)。
 
 ## 选择后端
 
@@ -17,7 +17,7 @@ PostgreSQL 或 MongoDB。系统不会从实体类推断表结构：表、列、�
 
 ### 何时选择数据库后端 [#when-to-choose-a-database-backend]
 
-当数据只属于一个服务端、表能整体放入内存，并且[容量建议](/docs/zero-core/advanced/compatibility)
+当数据只属于一个服务端、表能整体放入内存，并且[容量建议](../website/content/docs/zh-CN/%28latest%29/zero-core/advanced/compatibility.mdx)
 在可接受范围内时，使用默认 JSON 存储。出现以下需求时选择 Zero Database：
 
 - 多台服务端、多个进程或外部工具共享同一份数据；
@@ -27,7 +27,7 @@ PostgreSQL 或 MongoDB。系统不会从实体类推断表结构：表、列、�
 
 切换后端不会自动导入已有 JSON 文件或 UltiTools 数据。需要规划导出和导入，或在新后端上从空数据
 开始。两种存储暴露同一套仓储契约，但线程、事务和 schema 归属不同；迁移生产数据前请先阅读
-[事务与限制](/docs/zero-database/guides/limits)。
+[事务与限制](#语义与限制)。
 
 ### 添加依赖
 
@@ -70,7 +70,7 @@ ZeroDatabase database =
 - SQLite 是嵌入式的：无需安装服务端，驱动在需要时打开数据库文件。把文件放在插件数据目录下，并
   纳入备份。
 - 当多个连接或进程可能访问同一文件时，强烈建议启用 `WAL` 并设置 busy timeout。测试套件在并发迁移
-  场景使用 WAL 加 5,000 毫秒 busy timeout。多进程规则见[SQLite 部署说明](/docs/zero-database/guides/limits)。
+  场景使用 WAL 加 5,000 毫秒 busy timeout。多进程规则见[SQLite 部署说明](#语义与限制)。
 - `SQLITE` 支持事务性 DDL，失败的迁移会回滚 schema 变更。
 - 不要把数据库文件放在网络文件系统上；SQLite 的锁依赖本地文件系统语义。
 
@@ -132,7 +132,7 @@ MongoZeroDatabase database =
 在 `ZeroBuilder.enable()` 之前创建后端，并通过 `ZeroBuilder.dataBackend(...)` 传入。该调用替换当前
 实例的数据存储；不调用时 Zero 使用 JSON 存储。一个后端实例只能属于一个 `Zero` 实例。
 
-下面的示例把 MySQL 接入 `ZeroPlugin`。它假定你已按[显式迁移](/docs/zero-database/guides/migrations)
+下面的示例把 MySQL 接入 `ZeroPlugin`。它假定你已按[显式迁移](#显式迁移)
 声明 `Home` 实体和迁移。
 
 ```java
@@ -218,14 +218,14 @@ config.setInitializationFailTimeout(-1); // start the pool lazily; no connection
   `IllegalArgumentException`。`MongoZeroDatabase` 始终面向 MongoDB。类型必须显式指定，绝不从 JDBC
   URL 或驱动类名推断。
 - 如果依赖包扫描发现迁移类，请把插件类加载器作为第四个参数传入。三参数重载使用线程上下文类加载器，
-  在 Paper 上可能看不到插件类。详见[显式迁移](/docs/zero-database/guides/migrations)。
+  在 Paper 上可能看不到插件类。详见[显式迁移](#显式迁移)。
 - 一个后端实例属于一个 `Zero` 实例。不要在多个实例或重载之间复用 `ZeroDatabase` 或
   `MongoZeroDatabase` 对象；每次创建新的 `Zero` 时都创建新实例。
 - 保留名称：`zero_migrations`（SQL 表或 MongoDB 集合）保存迁移历史；`zero_counters`（MongoDB 集合）
   保存长整型 ID 序列。不要用这些名称创建实体表或集合，也不要在运行之间删除它们。
 - 最高层契约：`ZeroDatabase` 和 `MongoZeroDatabase` 实现核心
   `dev.akinova.zero.kernel.data.spi.DataBackend` 接口。自定义后端也可以实现同一 SPI；见
-  [核心数据 API 参考](/docs/zero-core/api-reference/data)。
+  [核心数据 API 参考](../website/content/docs/zh-CN/%28latest%29/zero-core/api-reference/data.mdx)。
 
 ### 验证连接
 
@@ -249,7 +249,7 @@ config.setInitializationFailTimeout(-1); // start the pool lazily; no connection
 语义。两种 API 都提供 `NULL` 检查：流式构建器使用 `isNull()` / `isNotNull()`，`Query` 使用
 `Query.Op.IS_NULL` / `Query.Op.IS_NOT_NULL`。
 
-本页示例使用[显式迁移](/docs/zero-database/guides/migrations)中的 `Home` 实体和 `homes` 表：
+本页示例使用[显式迁移](#显式迁移)中的 `Home` 实体和 `homes` 表：
 `id`、`player_id`、`name`、`level`、`world` 和 `note`。请替换为你自己的实体和列。
 
 ### 构建流式查询
@@ -382,7 +382,7 @@ List<Home> ranked =
   集合自然顺序。SQL 和 MongoDB 上的 `Repository.page(index, size)` 按 `id` 排序。需要可移植输出时
   请显式 `orderBy(...)`。
 - SQL 和 MongoDB 不能对 UUID 列排序（文本形式无法复现 Java UUID 顺序）。对 `String` 标识符排序是
-  字典序，在所有后端都可用。详见[查询与类型限制](/docs/zero-database/guides/limits)。
+  字典序，在所有后端都可用。详见[查询与类型限制](#语义与限制)。
 
 ### 窗口与分页
 
@@ -426,7 +426,7 @@ List<Home> window = homes.query()
 - 在 SQL 和 MongoDB 上，`delete()` 和 `deleteAll(Query)` 先读取匹配行，再按标识符逐行删除；它们不是
   单条 `DELETE ... WHERE` 语句。需要原子性时包在事务中，且不要对非常大的集合使用。
 - `QueryBuilder.page`、`first` 和 `list` 返回实体列表副本；实体本身是存储持有的实例（JSON 中是实时
-  对象）。详见[数据指南](/docs/zero-core/guides/data)。
+  对象）。详见[数据指南](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/data.mdx)。
 
 ### 不可变的 `Query` 值
 
@@ -492,7 +492,7 @@ Optional<Home> first = homes.findFirst(query);
 SQL 和 MongoDB 用绑定参数把过滤、排序和窗口下推到数据库；JSON 存储在内存中求值，并对第一个
 相等条件使用延迟索引。`LIKE` 的大小写折叠在 SQLite 上只处理 ASCII，在 MySQL 和 PostgreSQL 上
 依列排序规则，在 JSON 上使用 Java 字符折叠。null 排序、重复删除行为和完整限制列表见
-[事务与限制](/docs/zero-database/guides/limits)。
+[事务与限制](#语义与限制)。
 
 ### 线程与 I/O
 
@@ -502,7 +502,7 @@ SQL 和 MongoDB 用绑定参数把过滤、排序和窗口下推到数据库；J
   - Zero Database：阻塞式数据库 I/O；服务器主线程会收到 `ZERO-3107`。请通过
     `zero.executors().async()`（或自己的 worker 池）执行，并用 `Execution.thenOn(...)` 交回结果。
 - 在数据库事务中，终止操作必须在打开事务的线程执行。见
-  [事务与限制](/docs/zero-database/guides/limits)。
+  [事务与限制](#语义与限制)。
 - 构建器不做缓存。连续调用两次 `list()` 会执行两次查询；不要把查询当作快照。
 
 ```java
@@ -647,7 +647,7 @@ public final class CreateHomesMongo implements MongoMigration {
 
 ### Schema 必须与实体匹配
 
-本指南和[后端与连接](/docs/zero-database/guides/backends)中的示例共用同一个实体：
+本指南和[后端与连接](#选择后端)中的示例共用同一个实体：
 
 ```java
 import dev.akinova.zero.kernel.data.Column;
@@ -953,7 +953,7 @@ MongoDB：
 
 ### 查询与类型限制
 
-共享查询契约见[流式查询](/docs/zero-core/guides/query-dsl)。以下方面由各后端分别强制。
+共享查询契约见[流式查询](#流式查询)。以下方面由各后端分别强制。
 
 | 方面 | JSON | SQL 和 MongoDB |
 | --- | --- | --- |
@@ -1038,7 +1038,7 @@ MongoDB：
     `innodb_flush_log_at_trx_commit` 下每次提交持久化。
   - MongoDB：由客户端的 write concern 决定（默认 `acknowledged`），事务使用多数派 journaling。
     Zero 不覆盖 write concern。
-- 如果进程在迁移 DDL 提交后、`APPLIED` 更新前崩溃，该行保持 `RUNNING`，需要按[显式迁移](/docs/zero-database/guides/migrations)中的脏状态流程处理。
+- 如果进程在迁移 DDL 提交后、`APPLIED` 更新前崩溃，该行保持 `RUNNING`，需要按[显式迁移](#显式迁移)中的脏状态流程处理。
 - 失败的 `commit()` 对 MongoDB 和部分 SQL 错误而言结果未知。重试可能已应用的操作前请先核实数据。
 
 ### SQLite 部署说明
@@ -1098,6 +1098,6 @@ MongoDB：
 | `ZERO-3112` | 数据库部署不支持事务 | 在单机 MongoDB 部署上调用 `DataStore.transaction()`，或不支持的事务操作。 |
 
 `ZERO-3102`（数据文件损坏）、`ZERO-3103`（原子写入失败）、`ZERO-3104`（写入超时）和 `ZERO-3106`
-（数据存储已被占用）属于内置 JSON 存储，见[数据指南](/docs/zero-core/guides/data)。数据库访问周围
+（数据存储已被占用）属于内置 JSON 存储，见[数据指南](../website/content/docs/zh-CN/%28latest%29/zero-core/guides/data.mdx)。数据库访问周围
 也可能出现 `ZERO-5001`（非全局线程的生命周期操作）和 `ZERO-5002`（关闭后使用）。完整列表见
-[错误代码目录](/docs/zero-core/development/error-codes)。
+[错误代码目录](../reference/docs/error-codes/README.md)。

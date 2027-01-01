@@ -444,7 +444,7 @@ when a declaration or accessor first needs it.
 | Return asynchronous work to a player's context | [Scheduling](../website/content/docs/en/%28latest%29/zero-core/guides/scheduling.mdx) and [Execution contexts](../website/content/docs/en/%28latest%29/zero-core/api-reference/execution.mdx) |
 | Watch state or load values asynchronously | [Signals](../website/content/docs/en/%28latest%29/zero-core/guides/signals.mdx) |
 | Find players, entities or loaded chunks | [Selection](../website/content/docs/en/%28latest%29/zero-core/guides/selection.mdx) |
-| Keep per-player state and release it on quit | [Resource scopes](../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx#player-caches) |
+| Keep per-player state and release it on quit | [Resource scopes](../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx#8-per-player-caches-player-caches) |
 | Keep an existing `JavaPlugin` lifecycle | [Incremental adoption](../website/content/docs/en/(latest)/zero-core/getting-started/progressive-adoption.mdx) |
 | Port an UltiTools module | [Migration guide](migration/ultitools.md) |
 | Combine several features | [Cookbook](cookbook.md) |

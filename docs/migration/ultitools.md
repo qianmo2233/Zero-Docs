@@ -2,14 +2,14 @@
 
 Port an UltiTools module one feature at a time. This guide targets Zero `0.10.0` and supersedes
 appendix B of the original design. If your plugin already uses Zero, follow the
-[upgrade ledger](/docs/zero-core/development/deprecation).
+[upgrade ledger](../../reference/docs/deprecation.md).
 
 ## Plan the migration
 
 1. Inventory the module's commands, listeners, config paths, locale files, stored IDs, services and
    integrations with the host. Keep a working copy of the original plugin, config and data.
-2. Start with a [standalone Paper plugin](/docs/zero-core/getting-started/installation) or an
-   [existing JavaPlugin](/docs/zero-core/getting-started/progressive-adoption). Keep the build
+2. Start with a [standalone Paper plugin](../quickstart.md#1-add-the-library) or an
+   [existing JavaPlugin](../../website/content/docs/en/%28latest%29/zero-core/getting-started/progressive-adoption.mdx). Keep the build
    dependency and runtime distribution aligned. Remove the host dependency only after porting every
    call that needs it.
 3. Move one command, its configuration and a service. Choose one owner for the command root and its
@@ -47,7 +47,7 @@ covered in the notes after the table.
 | `Query.orderByDesc(column)` / `Query.limit(n)` / `Query.offset(n)` | The same methods on `Query`, or `.orderByDesc(...)` / `.limit(...)` / `.offset(...)` on the fluent builder. Filtering and ordering happen before the window; `count`/`exists` ignore the window, `page` pages inside it. |
 | `DataOperator#transaction(Callable<R>)` | `zero.dataStore().transactionReturning(tx -> ...)`; `transaction(Consumer)` remains a separate method because an expression lambda is ambiguous between the two. |
 | `TransactionManager` / `@Transactional` | `zero.dataStore().transaction(tx -> ...)` with explicit boundaries. AOP proxies are not in the core. With Zero Database the transaction also runs off the main thread, is bound to the opening thread and cannot nest. |
-| SQLite/MySQL storage | Add `dev.akinova:zero-database`, supply a `DataSource` (or `MongoClient`) and select it with `ZeroBuilder.dataBackend(...)`. SQLite, MySQL, PostgreSQL and MongoDB are supported; drivers and pools stay with the plugin. Schema changes are explicit `@Migration` classes, never entity-driven DDL. All database I/O is off-main (`ZERO-3107`). See [Zero Database](/docs/zero-database/guides/backends). |
+| SQLite/MySQL storage | Add `dev.akinova:zero-database`, supply a `DataSource` (or `MongoClient`) and select it with `ZeroBuilder.dataBackend(...)`. SQLite, MySQL, PostgreSQL and MongoDB are supported; drivers and pools stay with the plugin. Schema changes are explicit `@Migration` classes, never entity-driven DDL. All database I/O is off-main (`ZERO-3107`). See [Zero Database](../database.md#select-a-backend). |
 | `ItemStackUtils.serialize/deserialize` | `Items.encode`, `encodeAll`, `decode` and `decodeAll`. |
 | `Menu` click-type callbacks | `Button.of(icon, (player, kind) -> ...)`. |
 | `SlotUtils.toSlotIndex(row, col)` / declarative grid placement | `Menu.Builder.button(row, column, ...)` and `fillBorder(...)`. The declarative grid layer is not mirrored. |
@@ -80,7 +80,7 @@ covered in the notes after the table.
 | `@EventListener` | `@Component` plus `Listener` for listeners that live as long as the plugin. |
 | `TempListener.common(Event.class)` / `SimpleTempListener` | `zero.listener(Event.class)` / `ZeroListener.Builder`; there is no static registry, the owning `Zero` instance tracks the listener and removes it at close. |
 | Folia `Bukkit.getScheduler()` / manual `RegionScheduler` / `EntityScheduler` branching | `zero.executors().global()` / `async()` / `region(location)` / `entity(entity)`; `Execution.thenOn(...)` returns to the owning context. `Scheduler` keeps its global/async surface, and `Handle#execute` covers a resolved player or entity handle. |
-| `EconomyUtils` / `TeleportService` / `EmailService` | Keep domain logic in your plugin. See the [cookbook](/docs/zero-core/cookbook). |
+| `EconomyUtils` / `TeleportService` / `EmailService` | Keep domain logic in your plugin. See the [cookbook](../cookbook.md). |
 
 Two notes on rows that are easy to miss:
 
@@ -92,13 +92,13 @@ Two notes on rows that are easy to miss:
 - **Database schema.** Modules that relied on automatic SQL table creation or synchronization must
   write explicit `@Migration` classes and run `database.migrations().scan(...).run()` from an
   asynchronous startup task. Zero never derives tables from entity classes and never auto-runs
-  migrations. See [Explicit migrations](/docs/zero-database/guides/migrations) and
-  [Transactions and limits](/docs/zero-database/guides/limits).
+  migrations. See [Explicit migrations](../database.md#explicit-migrations) and
+  [Transactions and limits](../database.md#semantics-and-limits).
 
 Inject `SelectionService` or call `zero.selection()`. Evaluate live selections on the global
 thread to avoid `ZERO-5005`. A snapshot freezes membership. Copy the UUIDs or other immutable
 values you need before handing work to another thread. A snapshot containing a Bukkit object does
-not transfer ownership of that object. See [Selection](/docs/zero-core/guides/selection).
+not transfer ownership of that object. See [Selection](../../website/content/docs/en/%28latest%29/zero-core/guides/selection.mdx).
 
 ## Port a temporary listener
 
@@ -166,11 +166,11 @@ The scope closes listeners, tasks, commands, owned values, descendant scopes and
 Commands are existing annotated command instances, not a new closure syntax. Scope registration and
 close require the global thread; on Folia submit the close through `zero.executors().global()`.
 `closeWithFailures()` returns the failures instead of only logging them. See
-[the resource-scope guide](/docs/zero-core/guides/scopes) for the full contract.
+[the resource-scope guide](../../website/content/docs/en/%28latest%29/zero-core/guides/scopes.mdx) for the full contract.
 
 ## Port a greeting command
 
-Start with the [HelloZero project](/docs/zero-core/getting-started/first-plugin). Keep the
+Start with the [HelloZero project](../quickstart.md#2-create-the-plugin). Keep the
 descriptor, entry class and message catalog. Replace `HelloCommand.java` with the class below and
 add `GreetingConfig.java`, `GreetingService.java` and `Greeting.java` in the same directory. Each
 code block is one file. The default scan discovers the command, configuration and service. The
@@ -286,7 +286,7 @@ names only. The example appends a new row on every call with history enabled.
 This example uses the default JSON store and runs `save` on the command thread, which is the global
 thread. If the plugin selects Zero Database, `save` blocks and must run through
 `zero.executors().async()`; copy the player id and name first, and do not touch live Bukkit objects
-in the worker. See [Backends and connections](/docs/zero-database/guides/backends).
+in the worker. See [Backends and connections](../database.md#select-a-backend).
 
 ## Move existing data
 
@@ -313,9 +313,9 @@ changes if the callback throws before commit; a disk failure during commit can l
 files at different revisions. Stop further writes, preserve the affected files and restore from a
 verified backup before retrying. For database backends the commit is the durability point and a
 failed commit can leave an unknown outcome; verify data before retrying. See the
-[data guide](/docs/zero-core/guides/data), [Zero Database](/docs/zero-database),
-[migrations](/docs/zero-database/guides/migrations) and
-[storage limits](/docs/zero-core/advanced/compatibility).
+[data guide](../../website/content/docs/en/%28latest%29/zero-core/guides/data.mdx), [Zero Database](../../website/content/docs/en/%28latest%29/zero-database/index.mdx),
+[migrations](../database.md#explicit-migrations) and
+[storage limits](../../reference/COMPATIBILITY.md).
 
 ## Deliberate differences
 
@@ -324,7 +324,7 @@ failed commit can leave an unknown outcome; verify data before retrying. See the
   `@RunAsync`, `@ExceptionCatch`, class-level `@CmdTarget`, conditional beans/`BeanProvider` and AOP
   proxies are not in the `0.10.0` core. Method-level sender policy is expressed by the sender
   parameter type. `@UsageLimit`, config-bound `@Cooldown(key = ...)` and config-bound
-  `@Scheduled(periodKey = ...)` are supported. See the [non-goals](/docs/zero-core/advanced/compatibility).
+  `@Scheduled(periodKey = ...)` are supported. See the [non-goals](../../reference/COMPATIBILITY.md).
 - JSON data writes are durable only after `flush()` or `close()`; `save()` mutates memory first.
   `zero.dataStore().transaction(tx -> ...)` commits (and flushes) when the callback returns; a table
   first opened with `zero.data(...)` inside the callback joins that transaction. With Zero Database,
@@ -338,6 +338,6 @@ failed commit can leave an unknown outcome; verify data before retrying. See the
   in memory. With Zero Database, constraints and indexes come from the migrations, and a violation
   surfaces as `ZERO-3111`.
 - A custom `CommandInstaller` must implement `register(Object)` in `0.10.0`; activation
-  `install(List)` remains one-shot. See the [upgrade ledger](/docs/zero-core/development/deprecation).
-- Public API changes are listed in the [0.10.0 release notes](/docs/zero-core/development/releases/0.10.0)
-  and the [changelog](/docs/zero-core/development/changelog).
+  `install(List)` remains one-shot. See the [upgrade ledger](../../reference/docs/deprecation.md).
+- Public API changes are listed in the [0.10.0 release notes](../../reference/docs/releases/0.10.0.md)
+  and the [changelog](../../reference/CHANGELOG.md).
