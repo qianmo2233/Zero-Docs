@@ -5,6 +5,7 @@
 @import './landscape.css';
 @import './home.css';
 @import './reading.css';
+@import './frames.css';
 
 /* Generated articles are ignored by Tailwind's automatic discovery. */
 @source '../content/generated';

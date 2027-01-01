@@ -85,13 +85,9 @@
 .text-link:hover svg { translate: 3px 0; }
 .routes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .route {
-  position: relative;
   display: block;
-  border-radius: 13px;
-  border: 1px solid var(--color-fd-border);
-  background: radial-gradient(ellipse at 13% 0%, color-mix(in srgb, var(--tint) 9%, transparent), transparent 72%), var(--color-fd-card);
-  padding: 22px 24px 24px;
-  transition: border-color .18s, translate .18s;
+  padding: 24px 24px 28px;
+  transition: translate .18s;
 }
 .route-grass { --tint: #77e08b; }
 .route-book { --tint: #ac84ff; }
@@ -105,13 +101,12 @@
 .route p { font-size: 14px; line-height: 1.65; margin-top: 9px; text-wrap: balance; }
 .route:hover {
   translate: 0 -3px;
-  border-color: color-mix(in srgb, var(--tint) 55%, var(--color-fd-border));
 }
 .route:hover .route-art > :last-child { translate: 2px -2px; color: var(--color-fd-foreground); }
 .workbench { display: grid; grid-template-columns: 2fr 3fr; gap: 64px; align-items: center; }
 .sample-intro p { line-height: 1.8; margin: 20px 0; max-width: 42ch; }
 .sample-intro .text-link { display: flex; width: fit-content; padding-block: 7px; }
-.samples { min-width: 0; margin: 0; background: var(--color-fd-card); }
+.samples { min-width: 0; margin: 0; }
 .samples [role="tablist"] { padding-inline: 20px; gap: 24px; }
 .samples [role="tab"] { padding-block: 13px; }
 .samples [role="tabpanel"] { min-width: 0; padding: 0; }
@@ -131,7 +126,7 @@
 .home-footer .brand { width: 60px; }
 @media (max-width: 1120px) {
   .nav-inner, .home-content { width: calc(100% - 64px); }
-  .route { padding: 20px; }
+  .route { padding: 20px 20px 25px; }
   .routes { gap: 14px; }
   .workbench { gap: 36px; grid-template-columns: 1fr 1.5fr; }
 }
@@ -177,7 +172,7 @@
   .release-tag { font-size: 11px; margin-left: 9px; }
   .repo-button { display: none; }
   .brand { width: 62px; }
-  .route { padding: 16px; border-radius: 10px; }
+  .route { padding: 16px 16px 21px; }
   .route .sprite { width: 42px; height: 42px; margin-bottom: 12px; }
   .route-art svg:last-child { width: 14px; }
   .route h3 { font-size: 17px; }
@@ -190,7 +185,7 @@
 @media (max-width: 380px) {
   .release-tag { display: none; }
   .section-heading { flex-wrap: wrap; }
-  .route { padding: 14px; }
+  .route { padding: 14px 14px 19px; }
   .route h3 { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {

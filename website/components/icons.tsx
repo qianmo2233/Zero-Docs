@@ -1,6 +1,9 @@
 const marks = {
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
-  outbound: <path d="M5 19 19 5M6 5h13v13" />,
+  outbound: (
+    <path fill="currentColor" stroke="none" shapeRendering="crispEdges"
+      d="M6 3h15v15h-3V9h-3v3h-3v3H9v3H6v3H3v-3h3v-3h3v-3h3V9h3V6H6z" />
+  ),
   search: (
     <>
       <circle cx="10.5" cy="10.5" r="7" />
