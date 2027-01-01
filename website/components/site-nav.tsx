@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
 import { useTheme } from 'fumadocs-ui/provider/base';
 import { githubUrl, localize, type Locale } from '@/lib/shared';
@@ -31,6 +32,15 @@ export function SiteNav({ locale, version, release }: SiteNavProps) {
   const changelog = docs + '/development/changelog';
   const releaseLink = release === version ? docs + '/development/releases/' + version : changelog;
   const language = zh ? 'English' : '简体中文';
+
+  function toggleTheme() {
+    const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+    if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.startViewTransition(() => flushSync(() => setTheme(next)));
+    } else {
+      setTheme(next);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -98,7 +108,7 @@ export function SiteNav({ locale, version, release }: SiteNavProps) {
           <button
             className="nav-icon theme-button"
             aria-label={zh ? '切换主题' : 'Toggle theme'}
-            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            onClick={toggleTheme}
           >
             <Icon name="sun" />
             <Icon name="moon" />

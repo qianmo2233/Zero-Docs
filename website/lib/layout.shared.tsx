@@ -1,5 +1,5 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
-import { Brand, NightSky } from '@/components/brand';
+import { Brand, Landscape } from '@/components/brand';
 import { githubUrl, localize, type Locale } from './shared';
 
 export function baseOptions(locale: Locale): BaseLayoutProps {
@@ -7,7 +7,7 @@ export function baseOptions(locale: Locale): BaseLayoutProps {
     nav: {
       title: (
         <>
-          <NightSky />
+          <Landscape />
           <Brand />
         </>
       ),

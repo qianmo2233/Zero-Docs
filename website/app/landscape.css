@@ -8,9 +8,8 @@
   padding: 48px 18px 132px;
   text-align: center;
   color: #fff;
-  background: var(--art-floor);
 }
-.night-sky {
+.landscape {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -131,13 +130,14 @@
 @media (max-width: 680px) {
   .hero { padding: 65px 14px 118px; min-height: 438px; }
   .hero .brand { width: clamp(165px, 45vw, 223px); filter: drop-shadow(0 4px #aba9ef) drop-shadow(0 5px #231e52); }
+  .hero-copy p span { display: block; }
   .hero-copy p { font-size: 18px; max-width: 310px; margin: 15px 0 22px; }
   .moon { top: 12%; left: 10%; width: 35px; }
   .meteor { top: 7%; left: 77%; width: 17%; }
   .valley { height: 47%; width: 137%; left: -25%; }
   .game-button { min-height: 47px; padding-inline: 18px; font-size: 15px; gap: 7px; }
   .hero-actions { gap: 10px; }
-  .night-sky { background: linear-gradient(#111536, #282b68 36%, #514190 63%, #b368ac 77%, #ffc097 91%); }
+  .landscape { background: linear-gradient(#111536, #282b68 36%, #514190 63%, #b368ac 77%, #ffc097 91%); }
   .stars { width: 185%; max-width: none; height: 80%; }
   .twinkles :nth-child(2) { left: 18%; top: 33%; }
   .twinkles :nth-child(3) { left: 6%; top: 53%; }
@@ -158,17 +158,108 @@
 }
 .missing-page .valley { height: min(61%, 34vw); }
 
-/* A little more daylight for the light reading theme. */
-.light .hero .night-sky {
-  background:
-    radial-gradient(ellipse 48% 35% at 50% 91%, #ffdf9e, transparent 78%),
-    linear-gradient(#303879, #454595 34%, #7b56ac 60%, #e892a5 75%, #ffc397 86%);
-}
-.light .hero .valley { filter: saturate(.9) brightness(1.15); }
-@media (max-width: 680px) {
-  .light .hero .night-sky { background: linear-gradient(#303879, #484696 40%, #6954a3 61%, #eb95a9 77%, #ffc397 90%); }
-  .hero-copy p span { display: block; }
-}
 @media (max-width: 680px) and (max-height: 650px) {
   .hero { min-height: 366px; }
+}
+
+/* The lake meets the page through the last rows of shore and mist.
+   Both landscapes share the same horizon at every breakpoint. */
+.hero .landscape {
+  mask-image: linear-gradient(to bottom, #000 91%, transparent 100%);
+}
+.day-sky {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 32% 52% at 78% 25%, #fff7ba69, transparent 76%),
+    linear-gradient(#76c3f5, #a9e4ff 37%, #dbf6ff 60%, #fff6d9 82%);
+}
+.light .day-sky { opacity: 1; }
+.sun, .clouds, .birds {
+  position: absolute;
+  shape-rendering: crispEdges;
+}
+.sun {
+  width: clamp(77px, 7.35vw, 145px);
+  right: 18%;
+  top: 14%;
+  filter: drop-shadow(0 0 12px #fff8b0df) drop-shadow(0 0 28px #fff8cbb5);
+}
+.clouds {
+  left: 0;
+  top: 0;
+  height: 79%;
+  width: 100%;
+  max-width: none;
+}
+.birds {
+  color: #425b92;
+  width: clamp(110px, 11vw, 206px);
+  left: 21%;
+  top: 20%;
+}
+.light .hero { color: #263261; }
+.light .hero .brand, .light .missing-page h1 svg {
+  filter: drop-shadow(0 6px #778ed5) drop-shadow(0 6px #f1fcff);
+}
+.light .hero-copy p { text-shadow: 0 1px 0 #fff9; }
+.light .game-button.primary { --button: #ffc766; --edge: #ce7544; }
+.light .game-button.secondary { --button: #313968; --edge: #19224a; }
+.light .game-button { filter: drop-shadow(0 3px #43659448); }
+.light .game-button:hover { filter: brightness(1.07) drop-shadow(0 5px #43659448); }
+.light .game-button:active { filter: none; }
+
+@media (max-width: 1000px) {
+  .sun { right: 12%; }
+  .birds { left: 19%; width: 11%; }
+  .clouds { height: 72%; }
+}
+@media (max-width: 680px) {
+  .day-sky { background: linear-gradient(#88cdfb, #baeaff 46%, #e7f9ff 72%, #fff4cf 90%); }
+  .sun { width: 58px; right: 7%; top: 9%; }
+  .birds { left: 9%; top: 10%; width: 16%; }
+  .clouds { width: 100%; height: 61%; top: 8%; }
+  .light .hero .brand { filter: drop-shadow(0 4px #778ed5) drop-shadow(0 4px #f1fcff); }
+  .hero .landscape { mask-image: linear-gradient(to bottom, #000 96%, transparent 100%); }
+}
+
+/* Day and night occupy the same footprint, so each transition can reverse
+   in place. Only the celestial objects travel behind the treeline. */
+.dark .sun { transform: translate(48%, 230%) scale(.82); opacity: 0; }
+.light .moon { transform: translate(-68%, 330%) scale(.82); opacity: 0; }
+.dark .birds { transform: translate(-36%, 16%); opacity: 0; }
+.dark .clouds { transform: translateX(-5%); }
+.light .twinkles, .light .meteor { opacity: 0; }
+.light .twinkles .spark { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(.hero) {
+    --theme-duration: .58s;
+    --theme-ease: cubic-bezier(.42, 0, .24, 1);
+  }
+  .landscape { --cycle: var(--theme-duration, .3s) var(--theme-ease, ease); }
+  .day-sky { transition: opacity var(--cycle); }
+  .clouds { transition: transform var(--cycle); }
+  .sun, .moon {
+    transition: transform .39s cubic-bezier(.4, 0, .25, 1), opacity .24s ease;
+  }
+  .light .sun, .dark .moon {
+    transition-duration: .5s, .25s;
+    transition-delay: .135s;
+  }
+  .birds { transition: opacity .3s ease, transform .66s cubic-bezier(.22, 1, .36, 1); }
+  .light .birds { transition-delay: .19s; }
+  .twinkles, .meteor { transition: opacity .28s ease; }
+  .hero-copy p, .hero .brand {
+    transition: color .055s ease .19s, filter .26s ease .09s, text-shadow .18s ease .1s;
+  }
+
+  /* Show the live scene throughout a native page crossfade. The outgoing
+     snapshot would otherwise leave a stationary copy of the sun or moon. */
+  .hero { view-transition-name: valley; }
+  .site-nav { view-transition-name: navigation; }
+  ::view-transition-group(navigation) { z-index: 1; }
+  ::view-transition-old(valley) { display: none; }
+  ::view-transition-new(valley), ::view-transition-group(valley) { animation: none; }
 }

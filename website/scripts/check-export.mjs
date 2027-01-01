@@ -105,7 +105,9 @@ const html = route => readFileSync('out/' + route + '/index.html', 'utf8');
 // /valley.svg works locally but would escape the GitHub Pages project path.
 for (const route of ['index.html', 'zh-CN/index.html', 'docs/zero-core/index.html', '404.html']) {
   const body = readFileSync('out/' + route, 'utf8');
-  assert(body.includes(`src="${prefix}/valley.svg"`), `${route}: missing landscape or base path`);
+  for (const asset of ['valley.svg', 'valley-day.svg', 'clouds.svg']) {
+    assert(body.includes(`src="${prefix}/${asset}"`), `${route}: missing ${asset} or base path`);
+  }
 }
 assert.match(html('docs/zero-core/getting-started/zh'), /zh-CN\/docs\/zero-core\/getting-started/);
 assert.match(html('zh-CN/docs/zero-core/development/contributing'), /本页保留英文原文/);

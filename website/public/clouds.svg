@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 108" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <style>
+    @media (max-width: 680px) {
+      .high { display: none; }
+      .west { transform: translate(-70px, 4px); }
+      .east { transform: translate(72px, 6px); }
+    }
+  </style>
+  <defs>
+    <g id="cumulus">
+      <path fill="#faffff" d="M0 24h5v-4h5v-3h9v-4h5v-3h6v2h4V8h5V4h6V1h14v3h6v4h4v8h4v-3h9v3h7v4h6v3h10v3H0z"/>
+      <path fill="#d9edff" d="M3 25v-2h12v-3h12v-2h4v-3h9v2h5v3h9v-3h5v-2h6v4h6v2h11v-3h5v3h6v3h6v2H3z"/>
+      <path fill="white" d="M23 26h43v1H23zM74 26h37v1H74zM11 29h12v1H11zM30 30h23v1H30zM93 29h12v1H93z"/>
+    </g>
+    <path id="wisp" d="M0 4h10V2h7V0h13v2h3v1h7v1h6v1H0zM16 7h12v1H16z"/>
+  </defs>
+  <use xlink:href="#cumulus" transform="translate(-28 17) scale(1 .92)"/>
+  <use xlink:href="#cumulus" transform="translate(515 29) scale(-1.04 .94)"/>
+  <g class="west">
+    <use xlink:href="#cumulus" transform="translate(69 62) scale(.64 .49)" opacity=".84"/>
+  </g>
+  <g class="east">
+    <use xlink:href="#cumulus" transform="translate(387 63) scale(-.66 .56)" opacity=".83"/>
+  </g>
+  <g class="high" fill="#fff" opacity=".9">
+    <use xlink:href="#wisp" transform="translate(119 15) scale(.68 .61)"/>
+    <use xlink:href="#wisp" transform="translate(319 34) scale(.55 .5)"/>
+    <use xlink:href="#wisp" transform="translate(436 7) scale(.64 .47)"/>
+    <use xlink:href="#wisp" transform="translate(133 54) scale(.55 .5)"/>
+    <use xlink:href="#wisp" transform="translate(40 51) scale(1.3 .84)"/>
+    <path d="M8 15h15v1H8zM261 8h17v1h-17zM284 9h4v1h-4zM99 25h9v1h-9zM376 52h23v1h-23zM354 54h14v1h-14z"/>
+  </g>
+</svg>

@@ -11,13 +11,20 @@
   color: #fff;
 }
 #nd-sidebar .brand { margin-top: 6px; filter: drop-shadow(0 3px #8880c8) drop-shadow(0 3px #171a4b); }
-#nd-sidebar .night-sky { background: linear-gradient(#131735, #3f397f 53%, #ffb399 89%); }
+#nd-sidebar .landscape { background: linear-gradient(#131735, #3f397f 53%, #ffb399 89%); }
 #nd-sidebar .valley { width: 120%; left: -16%; height: 68%; }
 #nd-sidebar .stars { width: 160%; max-width: none; height: 82%; }
 #nd-sidebar .moon { width: 18px; top: 19%; left: 63%; }
-#nd-sidebar .meteor, #nd-sidebar .twinkles, #nd-subnav .night-sky { display: none; }
-#nd-sidebar :has(> a .night-sky) > button { color: #eeeaff; }
-#nd-sidebar :has(> a .night-sky) > button:hover { background: #ffffff1f; }
+#nd-sidebar .sun { width: 27px; top: 13%; right: 27%; }
+#nd-sidebar .birds { display: none; }
+#nd-sidebar .clouds { height: 62%; }
+.light #nd-sidebar > div:first-child > div:first-child,
+.light #nd-sidebar :has(> a .landscape) > button { color: #293663; }
+.light #nd-sidebar .brand { filter: drop-shadow(0 2px #bac9f7) drop-shadow(0 2px #fff); }
+.light #nd-sidebar .day-sky { background: linear-gradient(#a2ddfb, #e0f9ff 56%, #fff5cf); }
+#nd-sidebar .meteor, #nd-sidebar .twinkles, #nd-subnav .landscape { display: none; }
+#nd-sidebar :has(> a .landscape) > button { color: #eeeaff; }
+#nd-sidebar :has(> a .landscape) > button:hover { background: #ffffff1f; }
 #nd-sidebar [data-search-full] { background: var(--color-fd-background); min-height: 38px; }
 #nd-sidebar [data-search-full]:hover { border-color: var(--color-fd-ring); }
 #nd-sidebar [data-active="true"] { font-weight: 600; }

@@ -4,7 +4,7 @@ import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import { projectInfo } from '@/lib/project';
 import { githubUrl, localize, type Locale } from '@/lib/shared';
 import { source } from '@/lib/source';
-import { Brand, NightSky, Spark } from './brand';
+import { Brand, Landscape, Spark } from './brand';
 import { Icon } from './icons';
 import { SiteNav } from './site-nav';
 import { Sprite } from './sprites';
@@ -119,7 +119,7 @@ export function Home({ locale }: { locale: Locale }) {
       <SiteNav locale={locale} version={version} release={latestRelease} />
       <main id="home" className="home">
         <section className="hero">
-          <NightSky />
+          <Landscape />
           <div className="hero-copy">
             <h1>
               <Brand />

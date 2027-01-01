@@ -68,3 +68,22 @@ button:not(:disabled), summary { cursor: pointer; }
 .wordmark { width: 100%; height: auto; shape-rendering: crispEdges; }
 .brand { width: 72px; }
 .spark { width: 18px; flex: none; shape-rendering: crispEdges; }
+
+/* Fumadocs also uses root view transitions for its sidebar switch and shortcut. */
+::view-transition { pointer-events: none; }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: var(--theme-duration, .3s);
+  animation-timing-function: var(--theme-ease, cubic-bezier(.4, 0, .2, 1));
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) {
+    animation: none;
+  }
+}
+@supports not (view-transition-name: none) {
+  @media (prefers-reduced-motion: no-preference) {
+    body, .site-nav, #nd-sidebar {
+      transition: background-color .42s ease, color .3s ease;
+    }
+  }
+}

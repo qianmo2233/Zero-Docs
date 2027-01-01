@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import type { Locale } from '@/lib/shared';
-import { NightSky } from './brand';
+import { Landscape } from './brand';
 import { Icon } from './icons';
 
 export function MissingPage({ locale }: { locale?: Locale }) {
   return (
     <main className="hero missing-page">
-      <NightSky />
+      <Landscape />
       <div className="hero-copy">
         <h1>
           <span className="sr-only">404</span>
