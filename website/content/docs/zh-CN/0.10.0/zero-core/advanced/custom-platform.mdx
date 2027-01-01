@@ -1,0 +1,182 @@
+---
+title: "自定义平台"
+description: "为测试、埋点或新服务端家族实现或包装 Platform，并了解各工厂方法的调用时机。"
+---
+
+插件可以提供自己的 `Platform`，用于记录适配器创建、委派给其他存储或替换为测试替身。如果要实现的定制
+适用于现有的[构建器扩展](./spi-and-adapters.mdx)，请使用该扩展并保留已发布的平台。
+
+## 选择提供平台的位置
+
+宿主仍然是 Bukkit `JavaPlugin`。`Platform` 方法创建的是 Bukkit/Paper 类型的适配器（`Listener`、
+`ItemStack`、`Player`），因此自定义平台可以包装、替换或埋点已发布的实现，但仅靠它无法把插件移植到
+非 Bukkit 的服务端 API。每个插件实例应创建独立平台，并由 Zero 负责关闭。
+
+<Tabs items={['ZeroPlugin 钩子', 'JavaPlugin 生命周期', 'Paper 自定义运行时']}>
+  <Tab value="ZeroPlugin 钩子">
+    **受管理的生命周期。** 重写 `ZeroPlugin.platform()` 返回自定义平台。默认 `platform()` 返回
+    `PaperPlatform.create(this)`，在 Folia 上选择 Folia 后端。Zero 会在 `onDisable()` 或激活失败后
+    关闭平台一次。
+  </Tab>
+  <Tab value="JavaPlugin 生命周期">
+    **手动生命周期。** 继续继承 `JavaPlugin`，把平台传给 `Zero.builder(this, platform)`；或在插件上
+    实现 `PlatformFactory`，激活后使用 `Zero.builder(this)`。保留 `enable()` 返回的 `Zero` 实例，并在
+    `onDisable()` 中调用 `close()`；Zero 会关闭平台一次。未关闭的 `Zero` 不会被自动关闭。
+  </Tab>
+  <Tab value="Paper 自定义运行时">
+    **Paper 配合自定义运行时。** `PaperPlatform.create(plugin, runtimeBackend)` 保留 Paper 适配器，
+    并把调度、监听器注册和全局线程检查绑定到你的 `RuntimeBackend`。这是在 Paper 上只改调度或日志行为的
+    最小做法。
+  </Tab>
+</Tabs>
+
+## 包装已发布的平台
+
+仓库包含一个[完整的转发实现](https://github.com/qianmo2233/Zero/blob/main/zero-paper-platform/src/test/java/dev/akinova/zero/testfixtures/progressive/CountingPlatform.java)。
+它会委派给真实平台，同时统计调用次数，适用于验证可选功能是否保持未启用状态。将该包装器复制到插件中后，
+可按以下方式在 Paper 插件里安装。
+
+```java
+public class MyPlugin extends ZeroPlugin {
+    private CountingPlatform platform;
+
+    @Override
+    protected Platform platform() {
+        platform = new CountingPlatform(PaperPlatform.create(this));
+        return platform;
+    }
+
+    @Override
+    protected void onZeroEnabled(Zero zero) {
+        zero.logger().info("Store opens during activation: " + platform.dataStore.get());
+    }
+}
+```
+
+`CountingPlatform` 是测试夹具；请将此模式复制到自己的插件或测试中。从 `dev.akinova.zero.api.entry` 导入
+[`Platform` 接口](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/entry/Platform.java)，
+从 `dev.akinova.zero.platform.paper` 导入 `PaperPlatform` 与 `ZeroPlugin`。务必将 `close()` 转发给委托
+对象，确保已发布的调度器可以取消任务。
+
+<Callout type="info" title="使用 MockBukkit 时插件类不要声明为 final">
+MockBukkit 的 `loadWith(...)` 会为插件类生成子类。`final` 的 `ZeroPlugin` 子类会在 ByteBuddy 阶段、`onEnable`
+运行前失败。通过 MockBukkit 加载时，请让主类（或专用测试插件类）保持非 final；普通 `JavaPlugin` 配合
+`Zero.builder(plugin, platform)` 则完全不受此限制。
+</Callout>
+
+## 生命周期与工厂调用时机
+
+<Steps>
+  <Step>
+    **构造。** Zero 在构建运行时期间只读取一次 `runtime()` 与 `scheduler()`，发生在 `enable()` 之前。
+    已发布的 `PaperPlatform.create(plugin)` 在检测到 Folia 的 `RegionizedServer` 类时选择
+    `FoliaPlatform`，否则使用 Paper 后端。
+  </Step>
+  <Step>
+    **激活。** `enable()` 绑定已声明配置、创建组件、安装激活期命令、注册玩家缓存监听器与组件监听器，
+    并启动定时任务。其余端口在声明、注入或访问器首次需要它们时创建。
+  </Step>
+  <Step>
+    **首次使用。** 空构建器激活时不会创建 UI、数据存储、物品渲染器、命令或选择服务；各服务在首次被声明
+    或访问器需要时启动。
+  </Step>
+  <Step>
+    **关闭。** `Zero.close()` 先关闭顶层作用域，再按登记逆序关闭登记台账（临时监听器、定时任务、监听器、
+    玩家缓存监听器、命令安装器，最后是 `UiBackend.shutdown()`），然后运行容器 `@PreDestroy` 回调、释放
+    根信号作用域、关闭执行服务与数据存储，最后才调用 `Platform.close()`。激活失败也执行同样的清理。
+  </Step>
+</Steps>
+
+| 方法 | 首次调用时机 | 重要事项 |
+| --- | --- | --- |
+| `runtime()`、`scheduler()` | 构造 `Zero` 时，只调用一次 | `runtime()` 决定全局线程检查与全部调度；`scheduler()` 必须绑定到它。 |
+| `execution()` | 注入或首次访问 `zero.executors()` 时 | 可能在调用线程初始化。平台拥有返回的服务，并须在 `Platform.close()` 中、关闭调度器之前关闭它；运行时会对实现了 `AutoCloseable` 的服务做兜底关闭。 |
+| `config(converters)` | 激活时为已声明模型调用，之后每次按需绑定时调用 | 可能被多次调用。请转发完整的转换器映射。 |
+| `commands(messages, argumentTypes, suggestions, cooldownProviders)` | 安装激活期命令或首次调用 `ZeroScope#command(...)` 时 | 需要消息门面；转发所有提供器映射。安装器还必须实现 `register(Object)` 与 `uninstallAll()`；激活期 `install(List)` 只能成功一次。 |
+| `playerCacheCleanup(purge)` | 激活时，且仅当至少存在一个有效 `@PlayerCache` 字段 | 返回供 Zero 注册的服务端监听器；运行时负责注册与注销。 |
+| `listenerRegistrar()` | 首次调用 `zero.listener(...)` 时 | 可能在调用线程运行；返回的端口对 `register` 强制执行全局线程检查。临时监听器由 Zero 拥有，并在 `Platform.close()` 前移除。 |
+| `text()` | 注入或首次加载消息时 | 可能在调用线程初始化。`load` 在调用线程读取目录文件。 |
+| `items(messages, marker)` | 注入、首次渲染物品或创建 UI 时 | 可能在调用线程初始化。通过 `builder.itemRenderer(...)` 配置的渲染器会绕过此工厂。 |
+| `selection()` | 注入或首次调用 `zero.selection()` 时 | 可能在调用线程初始化。返回的服务必须执行选择查询的线程契约。 |
+| `ui(messages, itemRenderer)` | 注入或首次调用 `zero.ui()` 时 | 在全局线程运行。返回的后端拥有界面监听器与会话，后续调用遵循宿主的界面归属规则。 |
+| `dataStore(directory, logger, flushTimeout)` | 注入或首次访问存储时 | 在全局线程运行。请转发目录与超时配置。通过 `builder.dataBackend(...)` 配置的后端会绕过此工厂。 |
+
+根信号作用域与临时监听器注册表由 Zero 使用运行时的线程检查自行创建，并在调用 `Platform.close()` 之前
+关闭执行服务与数据存储。`close()` 应可重复调用，并能处理只创建了部分端口的情况。已发布的平台按顺序关闭
+selection 服务、执行服务与调度器；它不需要关闭数据存储或根服务，这些已由 Zero 关闭。
+
+## 测试适配器 [#test-the-adapter]
+
+激活测试可使用 MockBukkit 等插件宿主。仓库的[渐进式接入测试](https://github.com/qianmo2233/Zero/blob/main/zero-paper-platform/src/test/java/dev/akinova/zero/bootstrap/ProgressiveAdoptionTest.java)
+覆盖了以下检查。
+
+<Steps>
+  <Step>
+    **启用空构建器。** 断言可选工厂从未被调用：使用 `CountingPlatform` 计数器时，`text`、`dataStore`、
+    `config`、`commands`、`items`、`ui`、`execution`、`selection`、`listenerRegistrar` 与
+    `playerCacheCleanup` 都保持为零。构造期间只会调用 `runtime()` 与 `scheduler()`。
+  </Step>
+  <Step>
+    **连续访问同一服务两次。** 例如连续调用 `zero.executors()` 或 `zero.messages()`，确认返回同一实例，
+    且计数器只增加一次。
+  </Step>
+  <Step>
+    **在工作线程触发仅限全局线程的首次访问。** 当工作线程尝试首次 `zero.ui()`、首次 `zero.dataStore()`
+    或绑定未发现的 `zero.config(Type)` 时，应得到 `ZERO-5001`；运行时会拒绝创建该服务。
+  </Step>
+  <Step>
+    **在数据存储打开后使激活失败。** 先声明一个注入 `DataStore` 的组件，再声明一个构造失败的组件。确认
+    存储的 `.lock` 已释放、`Platform.close()` 只运行一次，从而该目录可再次打开。
+  </Step>
+  <Step>
+    **连续关闭两次。** 调用两次 `zero.close()`，确认 `Platform.close()` 只运行一次且排队执行已取消。
+    关闭完成后的再次 `close()` 是 no-op；关闭进行中从其他线程调用仍会报告 `ZERO-5001`。
+  </Step>
+</Steps>
+
+### 测试对话框与自定义适配器
+
+已发布的 `PaperPlatform` 没有注入对话框 presenter 的入口。对话框依赖 Paper 的运行时对话框注册表，因此在
+MockBukkit 等测试宿主中调用 `Confirm`、`Form` 或 `Notice` 会以 `ZERO-5008` 失败，而不是泄漏
+`NoSuchElementException`。菜单、物品、命令与数据在 MockBukkit 中仍可正常工作。
+
+若要在没有服务端客户端的情况下测试对话框逻辑，可像 `CountingPlatform` 那样包装
+`PaperPlatform.create(plugin)`，只重写 `ui(...)`：
+
+对话框类型位于 `dev.akinova.zero.api.ui`；`UiBackend` 位于 `dev.akinova.zero.api.ui.spi`。
+
+```java
+public final class RecordingUiBackend implements UiBackend {
+    public Confirm lastConfirm;
+    public Form lastForm;
+
+    @Override
+    public void open(Player player, Menu menu) {}
+
+    @Override
+    public void close(Player player) {}
+
+    @Override
+    public void notice(Player player, Notice notice) {}
+
+    @Override
+    public void confirm(Player player, Confirm confirm) {
+        lastConfirm = confirm;
+    }
+
+    @Override
+    public void form(Player player, Form form) {
+        lastForm = form;
+    }
+}
+```
+
+让平台的 `ui(messages, itemRenderer)` 返回该对象，其余方法继续委派。假后端绕过了 Paper 的渲染与点击处理，
+因此只能证明插件传入了哪些标签与回调，不能证明客户端如何显示；对话框路径仍应补充人工清单或在真实 Paper
+客户端上验证。自定义 `UiBackend` 也可以作为菜单与会话的测试缝隙。
+
+如果只定制存储，请优先使用 `ZeroBuilder.dataBackend(...)` 或单独的 `DataStore` 实现，不需要自定义平台。
+
+背景信息请参阅 [ADR-0014](../development/adrs/0014-platform-spi-and-explicit-injection.md)、
+[ADR-0015](../development/adrs/0015-platform-entry-interfaces.md) 与
+[ADR-0019](../development/adrs/0019-progressive-adoption.md)。

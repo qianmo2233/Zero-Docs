@@ -1,0 +1,91 @@
+---
+title: "API reference"
+description: "Public database entry points, migrations and transaction contracts."
+---
+
+Zero Database adds the optional storage implementations behind the core repository and query
+contracts. Every type on these pages lives in `dev.akinova.zero.data.database`, ships in
+`dev.akinova:zero-database` and is experimental since `0.10.0`.
+
+The module exposes ten top-level public types: `ZeroDatabase` and `MongoZeroDatabase` as entry
+points, `DatabaseKind`, five migration contracts and the two migration managers. There are no
+public migration report or history types; history is stored in the reserved `zero_migrations`
+table or collection and is managed through `MigrationManager` / `MongoMigrationManager`. Core data
+types — `Entity`, `@Table`, `@Column`, `Repository`, `Page`, `Query`, `QueryBuilder`,
+`QueryColumn`, `DataStore`, `DataBackend` and `DataBackendContext` — remain in the
+[Zero Core data API](../../zero-core/api-reference/data.mdx).
+
+## Public types
+
+<TypeTable
+  type={{
+    ZeroDatabase: {
+      type: 'final class', required: true,
+      description: 'JDBC entry point for SQLite, MySQL and PostgreSQL. Implements DataBackend and owns a MigrationManager.',
+    },
+    MongoZeroDatabase: {
+      type: 'final class', required: true,
+      description: 'MongoDB entry point. Implements DataBackend and owns a MongoMigrationManager.',
+    },
+    DatabaseKind: {
+      type: 'enum', required: true,
+      description: 'MYSQL, POSTGRESQL, SQLITE or MONGODB. isSql() reports whether the kind uses JDBC.',
+    },
+    Migration: {
+      type: '@interface', required: true,
+      description: 'Marks a migration class with a stable identifier and target DatabaseKind.',
+    },
+    SqlMigration: {
+      type: 'interface', required: true,
+      description: 'up and down methods for one SQL migration, receiving a SqlMigrationContext.',
+    },
+    SqlMigrationContext: {
+      type: 'interface', required: true,
+      description: 'The JDBC session for a migration: execute(...) and connection().',
+    },
+    MongoMigration: {
+      type: 'interface', required: true,
+      description: 'up and down methods for one MongoDB migration, receiving a MongoMigrationContext.',
+    },
+    MongoMigrationContext: {
+      type: 'interface', required: true,
+      description: 'The MongoDatabase handle for a migration.',
+    },
+    MigrationManager: {
+      type: 'final class', required: true,
+      description: 'Scans and applies SQL migrations; run() and revertLast() are blocking and explicit.',
+    },
+    MongoMigrationManager: {
+      type: 'final class', required: true,
+      description: 'Scans and applies MongoDB migrations with the same run/revertLast surface.',
+    },
+  }}
+/>
+
+## Scope and contracts
+
+| Area | Public types | Guide |
+| --- | --- | --- |
+| Backend entry points | `ZeroDatabase`, `MongoZeroDatabase`, `DatabaseKind` | [Backends and connections](../guides/backends.md) |
+| SQL migrations | `Migration`, `SqlMigration`, `SqlMigrationContext`, `MigrationManager` | [Explicit migrations](../guides/migrations.md) |
+| MongoDB migrations | `Migration`, `MongoMigration`, `MongoMigrationContext`, `MongoMigrationManager` | [Explicit migrations](../guides/migrations.md) |
+| Transactions and runtime rules | Core `DataStore`, `DataStore.Transaction`, `DataBackend` | [Transactions and limits](../guides/limits.md) |
+
+<Callout type="info" title="History and reports are not public API">
+`run()` returns the number of migrations applied by that call and `revertLast()` returns a boolean.
+The per-migration states (`APPLIED`, `RUNNING`, `FAILED`, `REVERTING`, `REVERT_FAILED`) and the
+row layout of `zero_migrations` are documented so operators can inspect and repair history;
+reading or writing that table/collection from application code is unsupported.
+</Callout>
+
+The [database backends reference](./database.mdx) covers the entry points, kinds, migration
+contracts and managers in detail. For setup, start with [Backends and connections](../guides/backends.md);
+for schema changes, read [Explicit migrations](../guides/migrations.md) and
+[Transactions and limits](../guides/limits.md).
+
+## Reference map
+
+| Area | Public types |
+| --- | --- |
+| [Database backends](./database.mdx) | 10 |
+| **Total** | **10** |

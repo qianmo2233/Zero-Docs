@@ -1,0 +1,134 @@
+---
+title: 首次运行故障排查
+description: 在干净的 Paper 服务端上依次检查 Maven 依赖、插件 JAR、命令发现、消息显示与 Folia 线程问题。
+---
+
+先确定最后一个成功的步骤。Maven 解析 Zero、服务端加载插件、Zero 发现命令、玩家成功执行命令是四个不同的检查点。
+请使用干净的 Paper 测试目录验证 [HelloZero 教程](./installation.md)。重启前先读完第一个异常及其原因中的全部诊断
+信息；每个 `ZERO-*` 错误码都对应一类失败。
+
+## 缩小排查范围
+
+<Steps>
+  <Step>
+    **构建是否成功？** 在 `hello-zero/` 中运行 `mvn -B -ntp clean package`，应生成
+    `target/hello-zero-1.0.0.jar`。如果 Maven 无法解析依赖，转至[构建无法解析 Zero 或 Paper](#build-and-dependency)。
+  </Step>
+  <Step>
+    **JAR 内容是否符合预期？** `jar tf target/hello-zero-1.0.0.jar` 应列出描述文件、消息目录、插件类；使用 Shade 时
+    还应包含重定位后的 Zero 目录。若不符合，转至 [Paper 无法加载插件](#server-load)。
+  </Step>
+  <Step>
+    **日志中是否有 `[Zero] Scanned`？** 教程应显示 `1 commands (1 routes)`。若没有该行或命令数为零，转至
+    [Zero 已启动但找不到命令](#command-missing)。
+  </Step>
+  <Step>
+    **`/hello Alex` 是否显示问候语？** 如果路由已执行但输出不对，转至[聊天显示消息键或问候语未更新](#message-key-greeting)。
+  </Step>
+  <Step>
+    **是否运行在 Folia 上？** 线程与插件声明相关的问题见 [Folia 专属问题](#folia)。
+  </Step>
+</Steps>
+
+## 构建无法解析 Zero 或 Paper [#build-and-dependency]
+
+1. 在 Zero 仓库中运行 `./mvnw --version`，或在插件工程中运行 `mvn --version`。Java 版本应为 25。如果它与
+   `java -version` 不同，请检查 `JAVA_HOME` 和 IDE 的 Maven 运行器。
+2. 对照[仓库根 POM](https://github.com/qianmo2233/Zero/blob/main/pom.xml)检查插件 POM：`zero-paper` 应为
+   `0.10.0`，`paper-api` 应为 `26.3.build.258-stable`。检出版本的发布说明并不能证明某个仓库已经提供该构件。
+3. 使用本地检出的源码时，在 Zero 仓库根目录用 JDK 25 运行 `./mvnw -B -ntp install`，然后使用相同的 Maven 设置
+   与本地仓库重新构建插件。只运行 `package` 只会把 JAR 留在各模块的输出目录。
+4. 如果 Maven 无法解析 `paper-api`，请检查 PaperMC 仓库以及[示例 POM](./installation.md#package-zero-with-maven-shade)
+   中使用的具体 API 版本。
+
+Maven 解析依赖与 Paper 解析服务端库是两个独立检查。如果 `mvn package` 成功而服务端报告库解析失败，请查看
+[Paper 无法加载插件](#server-load)中的加载方式说明。
+
+## Paper 无法加载插件 [#server-load]
+
+检查**复制到服务端的 JAR 文件**。对于使用 Shade 打包的教程项目，请在解压后的 `hello-zero/` 目录运行：
+
+```bash
+jar tf target/hello-zero-1.0.0.jar
+```
+
+| 缺少的条目或现象 | 可能原因 | 下一步检查 |
+| --- | --- | --- |
+| `plugin.yml` | 复制了库 JAR 或 sources 压缩包 | 应部署插件 JAR。Zero 是库，自身没有插件描述文件。 |
+| `com/example/hellozero/HelloZero.class` | 描述文件中的主类或包名不同 | 核对 `main`、Java 包名和文件名，注意大小写。 |
+| `com/example/libs/hellozero/zero/Zero.class` | Shade 没有打入 Zero，或复制了 `original-` 前缀的 JAR | 保持 Zero 为编译作用域，运行 `package`，部署不带 `original-` 前缀的 JAR。 |
+| Zero 类触发 `NoClassDefFoundError` | 加载方式与 JAR 内容不一致，或缺少 Zero | 使用 Shade 时，从 Zero 依赖中移除 `provided` 并检查重定位目录。使用 libraries 或加载器时，查看服务端日志中更早的解析失败、镜像与精确坐标。 |
+| 出现 `NoSuchMethodError` 或意外的类转换异常 | 同时加载了不同版本的 Zero 类 | 检查依赖树、描述文件和打包内容。只保留一个发行包、一种加载方式和一个版本。 |
+| 出现 `UnsupportedClassVersionError` | 服务端使用的 Java 版本过旧 | 使用 Java 25 启动服务端。 |
+| Folia 拒绝加载插件 | 缺少插件声明，或服务端 API 不兼容 | 查看 [Folia 专属问题](#folia)并阅读 [Folia 与区域线程](../advanced/folia-and-regions.mdx)。教程面向 Paper。 |
+| 插件被禁用且没有 `[Zero] Scanned` 日志 | 描述文件中的 `main` 不匹配、缺少依赖，或激活过程抛出异常 | 阅读服务端日志中的第一个异常；若为 `ZeroException`，读取其中每条诊断。 |
+
+使用 [Paper libraries](./installation.md#paper-libraries) 或[插件加载器](./installation.md#paper-plugin-loader)时，
+插件 JAR 中不应包含 Zero 类。请查看服务端日志中更早的仓库解析错误：服务端使用自己的仓库设置和 `libraries/` 下的
+缓存，本机执行 `./mvnw install` 不会对它有帮助。`libraries/` 中缓存的副本也可能阻止重新下载。
+
+如果激活失败，异常会以 `2 declaration error(s):` 这样的计数开头，随后每个问题占一行。请逐条修正；声明会一起校验，
+修好一个问题后可能又暴露出另一个。
+
+## Zero 已启动但找不到命令 [#command-missing]
+
+在日志中找到包含 `[Zero] Scanned` 的行。对于使用 Shade 的教程，它应显示 `1 commands (1 routes)`。类数量只统计扫描
+结果：它是扫描前缀下的顶层类数量（HelloZero 为两个：`HelloZero` 与 `HelloCommand`）。即使日志显示
+`Scanned 0 classes`，显式声明也可以注册命令。
+
+- **没有摘要。** 查看第一个异常及其原因中的全部诊断。确认插件继承了 `ZeroPlugin`，或向构建器显式传入 `Platform`；
+  自定义平台可使用双参数构建器。确认 Paper 已启用该插件，并且描述文件中的 `main` 与入口类一致。
+- **命令数量为零。** 检查插件 JAR 中是否有 `HelloCommand.class`。使用 `ZeroPlugin` 时，顶层 `@Command` 类应位于
+  主类包内；使用 `JavaPlugin` 时，在 `enable()` 前调用 `.command(HelloCommand.class)` 或执行扫描。标记为
+  `@Command(runtimeOnly = true)` 的类会被扫描跳过，需要通过 `ZeroScope.command(...)` 注册，或移除该标记。如果
+  打包器会删除仅在运行时发现的类，请关闭最小化处理。
+- **摘要显示命令，但 `/hello` 未注册或只显示用法。** 分别尝试控制台的 `hello Alex` 与游戏内的 `/hello Alex`。
+  检查发送者类型、权限与根命令名冲突：`Player` 参数会限制路由只能由玩家执行，除非把它标注为目标参数；重复的根
+  命令或路由会让激活以 `ZERO-1101` 失败，非公开路由方法会以 `ZERO-1102` 失败。
+- **路由匹配但执行失败。** 检查 `ZERO-1103`（参数无法解析）、`ZERO-1104`（发送者或目标不匹配）和 `ZERO-1105`
+  （权限不足）。路由方法抛出异常时会记录 `ZERO-1106`，发送者会收到 `command.error` 回复。
+
+## 聊天显示消息键或问候语未更新 [#message-key-greeting]
+
+当前使用的消息目录是 `plugins/HelloZero/messages/en.yml`。数据目录名来自描述文件中的 `name: HelloZero`，消息目录
+默认为 `messages`，可通过 `ZeroBuilder.messages(...)` 修改。加载器读取这个目录中的文件，而不是 JAR。
+
+- **聊天中显示 `hellozero:hello.greeting` 之类的键。** 说明查找失败；缺失的路径会按带命名空间的键渲染，并记录
+  `ZERO-5004 missing message key ... for locale ...`（同一键与语言只记录一次）。确认文件存在于磁盘、嵌套键为
+  `hello.greeting`、值是字符串，且占位符为 `<name>`。
+- **日志报告目录缺失或没有加载任何目录。** `message catalog directory is missing` 或
+  `no message catalogs were loaded` 表示目录不存在、为空，或文件不是 `.yml`/`.yaml` 扩展名。检查
+  `plugins/HelloZero/messages/`。
+- **格式错误的目录会被跳过。** 重复键和无效 YAML 会通过 `ZERO-5004` 报告；重载时保留之前的目录。修正 YAML 后重启，
+  或在自有重载命令中调用 `zero.reload()`。
+- **第二种语言没有生效。** 文件名是语言标签，例如 `en.yml`、`en_us.yml` 和 `zh_cn.yml`。系统先尝试玩家客户端语言，
+  再回退到配置的默认语言（默认 `en`/`en-US`）；`zh.yml` 目录用于中文客户端。
+- **修改后问候语没有更新。** 修改服务端副本并重启，或调用 `zero.reload()`。教程只在文件不存在时复制内置资源，因此
+  重新构建 JAR 不会覆盖服务器上已有的文件；删除服务端文件后重启即可恢复内置默认值。`zero.reload()` 只刷新消息目录
+  和已绑定的配置，不重建命令或组件。
+
+即使重载报告成功，仍可能出现目录警告；请单独检查日志。参阅[消息](../guides/messages.mdx)和[重载诊断](../guides/errors.mdx)。
+
+## Folia 专属问题 [#folia]
+
+教程面向 Paper。在 Folia 上，`zero-paper` 会选择区域化后端，但线程归属与插件声明仍由你的插件负责。声明支持前，请先
+阅读 [Folia 与区域线程](../advanced/folia-and-regions.mdx)。
+
+| 现象或错误码 | 检查方法 |
+| --- | --- |
+| Folia 拒绝加载插件 | 在描述文件中声明 `folia-supported: true`。未声明的插件不会被 Folia 加载。 |
+| `enable()` 或关闭阶段出现 `ZERO-5001` | 在服务端激活线程上运行 `enable()`；`ZeroPlugin` 已替你完成，并接受 Folia 的激活与停机线程。正常运行时从区域或异步线程显式调用 `close()` 仍会失败。 |
+| 监听器、命令或回调中出现 `ZERO-5001` | 把作用域注册/关闭与 `ZeroListener.register()` 移到全局线程，例如 `zero.executors().global().execute(...)`。 |
+| `ZERO-4202` | 写入 signal、读取 computed 与运行副作用都需要全局线程。先发布状态值，再在其他线程读取其快照。 |
+| `ZERO-5005` | 实时选择与句柄属性需要全局线程。在全局线程上调用 `snapshot()`，再从其他线程读取快照。 |
+| `ZERO-5006` | 区域执行器指向了未加载的世界，或执行提供器/回调抛出异常。检查世界与目标生命周期，或查看日志中的原因。 |
+| Zero Database 出现 `ZERO-3107` | 数据库读取、写入、事务或迁移运行在全局线程上。请通过 `zero.executors().async()` 执行。 |
+
+全局回调并不拥有所有玩家、实体或区块。对于在区域线程中关闭的按会话资源，请把关闭操作交给全局上下文，例如
+`zero.executors().global().execute(scope::close)`。`ZeroPlugin` 接受 Folia 的停机线程，因此服务器停止时清理仍会执行。
+
+## 提交问题时应包含的信息
+
+记录准确的 Java 与服务端构建版本、Zero 版本或提交号、发行包（`zero-paper`，以及使用时的 `zero-database`）、加载方式、
+第一个相关异常及全部诊断信息、存在时的 `[Zero] Scanned` 摘要、诊断代码和最小复现。移除机密、玩家数据和私有路径。提交
+问题前，请搜索[错误码目录](../development/error-codes.md)和[已有问题](https://github.com/qianmo2233/Zero/issues)。

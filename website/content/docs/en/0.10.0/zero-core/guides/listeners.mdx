@@ -1,0 +1,182 @@
+---
+title: "Listeners"
+description: "Register event listeners as managed components and wait for one matching event with temporary listeners."
+---
+
+Features usually start with an event: a player joins, clicks a block, closes a menu or runs a
+command. This guide covers the two listener forms Zero manages: **component listeners** that live as
+long as the plugin, and **temporary listeners** that wait for the next matching event. It assumes
+you know how to write a Bukkit event handler and have a managed class; see
+[dependency injection](../core-concepts/dependency-injection.mdx) for how components are created and
+injected.
+
+Use a component listener for long-lived behaviour and a temporary listener for a single awaited
+event. When the listener should end with a match or a session, register it through a `ZeroScope`
+with `scope.listen(...)` instead; see [Resource scopes](./scopes.mdx).
+
+## 1. Listener components
+
+Any managed component that implements a Bukkit `Listener` interface is registered automatically:
+
+```java
+@Component
+public final class JoinListener implements Listener {
+    private final Messages messages;
+
+    public JoinListener(Messages messages) {
+        this.messages = messages;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        messages.send(event.getPlayer(), messages.key("shop.welcome"));
+    }
+}
+```
+
+- No `Bukkit.getPluginManager().registerEvents(...)` call; the container registers the instance and
+  unregisters it on close. Registering a managed listener manually would deliver each event twice.
+- Constructor injection works for listeners like any other component. Every managed instance that
+  implements `Listener`, including components, services and command classes, is registered.
+- Event priorities and `ignoreCancelled` behave as usual; the library does not change their order.
+- A listener that throws a `RuntimeException` is logged by the event system and stays registered;
+  keep handlers small and defensive.
+- Make cancellation decisions in the handler. Scheduling a later action cannot change an event that
+  has already been processed.
+- Event handlers run on the event delivery thread: the main thread on Paper, a region or entity
+  thread for region events on Folia, and an async thread for asynchronous events. See
+  [Event threads and Folia](#event-threads-and-folia).
+
+## 2. Temporary listeners [#temporary-listeners]
+
+A component listener lives as long as the plugin. When you need the **next** matching event, build a
+temporary listener instead of adding state to a component:
+
+```java
+ZeroListener listener = zero.listener(PlayerInteractEvent.class)
+        .ignoreCancelled(true)
+        .filter(event -> event.getPlayer().equals(target)
+                && event.getAction() == Action.RIGHT_CLICK_BLOCK)
+        .expiresAfter(Ticks.ofSeconds(30))
+        .eventHandler(event -> {
+            target.sendMessage(Component.text("Block selected."));
+            return true; // unregister after this event
+        })
+        .build();
+listener.register();
+```
+
+### Build and register
+
+- `zero.listener(...)` returns a builder; `build()` creates an unregistered handle and `register()`
+  installs it. `listen(handler)` sets the handler, builds and registers in one call, returning the
+  handle.
+- Building may run on any thread; `register()` requires the global thread (`ZERO-5001`). Using the
+  builder or registering after `zero.close()` reports `ZERO-5002`.
+- `eventHandler(...)` is required; `build()` without one throws `IllegalStateException`. Calling
+  `eventHandler(...)` again before building replaces the handler.
+- `priority(...)` sets the server event priority; the default is `EventPriority.NORMAL`.
+  `ignoreCancelled(...)` defaults to `false`.
+- The event class must be a Bukkit event type. A null event class throws `NullPointerException`; a
+  class that is not a Bukkit event throws `IllegalArgumentException`.
+
+### Match, stop and expire
+
+- The filter runs before the handler. A filter that returns `false` leaves the listener registered
+  and does not consume the expiry deadline.
+- An event skipped by `ignoreCancelled(true)` is not delivered to the filter or the handler and also
+  does not consume the expiry deadline.
+- Return `true` from the handler to remove the listener after that event; return `false` to keep
+  listening.
+- `expiresAfter(Ticks)` is time-based: it unregisters when the duration passes after `register()`
+  (or after re-registering the same handle), regardless of how many events were filtered out.
+  `Ticks.zero()` unregisters on the next tick. `unregister()` cancels a pending expiry.
+- Registration is idempotent; `unregister()` is idempotent and a handle can be registered again
+  afterwards. `unregister()` and `isRegistered()` are safe from any thread.
+
+### Failure and lifetime
+
+- A filter or handler that throws a `RuntimeException` is logged and ignored; the listener stays
+  registered and other listeners still run.
+- Filter and handler run on the event delivery thread, which is asynchronous for asynchronous events.
+- `zero.close()` removes every temporary listener that is still registered before components close.
+- A temporary listener is not a component: it is not injected and owns no fields. Keep long-lived
+  state in a component, or register through a scope when the listener shares a session lifetime.
+
+## 3. Event threads and Folia [#event-threads-and-folia]
+
+| Server | Event delivery |
+| --- | --- |
+| Paper | Main thread, except asynchronous events |
+| Folia | The thread owning the affected region or entity; asynchronous events use an async thread |
+
+- Keep state owned by a player, entity or chunk on its owning context. Use
+  `zero.executors().entity(player)` or `zero.executors().region(location)` for work that must touch
+  that state, and `zero.executors().global()` or `scheduler.sync(...)` for global state, signals and
+  the JSON repository.
+- Capture immutable data (UUID, coordinates, plain values) before handing work to another context; do
+  not keep the `Player` or the event object in an async task.
+- A cancellation decision still belongs to the original handler; a scheduled callback cannot veto an
+  event the server already processed.
+- Temporary listeners follow the same delivery rule: the filter and handler run on the event thread,
+  and async events arrive off the global thread.
+- Read [Folia and region scheduling](../advanced/folia-and-regions.mdx) for worked join-listener
+  hand-offs before declaring `folia-supported: true`.
+
+## 4. Common mistakes
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Listener never fires | The class is not a managed component, or it is created with `new` | Annotate it with `@Component` (or register it with `ZeroBuilder.component(...)`) and implement `Listener` |
+| Each event runs twice | A managed listener was also registered manually with `PluginManager.registerEvents` | Remove the manual registration |
+| Cancellation has no effect | The handler cancels from a scheduled action | Call `event.setCancelled(true)` in the handler |
+| `ZERO-5001` registering a temporary listener | `register()` ran off the global thread | Build on any thread, but call `register()`/`listen(...)` on the global thread |
+| A temporary listener never stops | The handler returns `false` for every event | Return `true` after the match, call `unregister()` or add `expiresAfter(...)` |
+| `ZERO-5002` using a listener | The `Zero` instance already closed | Register during startup; unregister or stop before close |
+| Filter or handler errors repeat forever | A `RuntimeException` is logged and the listener stays registered | Catch expected failures; unregister when the wait can no longer succeed |
+| Work runs on the wrong thread | An async or region event touched world or player state directly | Hand off with `executors().entity(...)` or `executors().global()` |
+| State is lost or not injected in a temporary listener | Temporary listeners are not components | Keep state in a component; use `scope.listen(...)` for session lifetimes |
+
+## 5. How to verify it
+
+<Steps>
+  <Step>
+    **Component registration.** Join with a component listener and confirm the handler runs. Call
+    `zero.close()` (or disable the plugin) and confirm the listener no longer fires; no manual
+    registration is needed.
+  </Step>
+  <Step>
+    **Priority and cancellation.** Register two listeners at different priorities and confirm the
+    order. Cancel an event in one handler and confirm an `ignoreCancelled(true)` listener skips it.
+  </Step>
+  <Step>
+    **One-shot match.** Build a temporary listener with a filter, fire non-matching events and
+    confirm it stays registered; fire a matching event and confirm the handler runs once and the
+    listener unregisters.
+  </Step>
+  <Step>
+    **Expiry and re-registration.** Use `expiresAfter(Ticks.zero())` and confirm the listener is gone
+    on the next tick. `unregister()`, register the same handle again and confirm it receives events
+    again.
+  </Step>
+  <Step>
+    **Failure isolation.** Throw from a filter or handler and confirm the exception is logged, the
+    listener stays registered and another listener still runs.
+  </Step>
+  <Step>
+    **Threads.** On Folia, record thread ownership in a join or interact handler and in a scheduled
+    hand-off; entity work must run on the entity's context and global work on the global thread.
+    Off-thread `register()` reports `ZERO-5001`.
+  </Step>
+</Steps>
+
+## 6. Next
+
+- [Scheduling](./scheduling.mdx) — delay work behind an event, run repeating tasks and return async
+  results to the right context.
+- [Resource scopes](./scopes.mdx) — own listeners, tasks and state with a match or session, and
+  release per-player caches on quit.
+- [Reactive state](./signals.mdx) — update menus and state when an event writes a signal.
+- [Folia and region scheduling](../advanced/folia-and-regions.mdx) — event hand-offs, region
+  ownership and Folia checks.
+- [Runtime API reference](../api-reference/runtime.mdx) — listener, scheduler and lifecycle contracts.

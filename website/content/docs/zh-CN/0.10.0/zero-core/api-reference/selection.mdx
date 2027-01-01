@@ -1,0 +1,117 @@
+---
+title: "选择"
+description: "查询玩家、实体和区块，创建实时或快照选择，并使用 UUID 句柄访问对象。"
+---
+
+`SelectionService` 是实时查询和 UUID 句柄的入口。该服务属于 `runtime` 切片，由平台实现（`@since 0.6.0`）。可通过 `zero.selection()` 获取，也可以注入。
+
+## `SelectionService`
+
+| 方法 | 返回值 | 排列顺序 |
+| --- | --- | --- |
+| `onlinePlayers()` | `LiveSelection<Player>` | 先按名称排序（不区分大小写），再按 UUID 排序 |
+| `playersNear(Location anchor, double radius)` | `LiveSelection<Player>` | 距离最近的优先，距离相同时按 UUID 排序；只考虑锚点所在世界的玩家 |
+| `playersWithPermission(String permission)` | `LiveSelection<Player>` | 先按名称，再按 UUID 排序 |
+| `entitiesNear(Location anchor, double radius)` | `LiveSelection<Entity>` | 距离最近的优先，距离相同时按 UUID 排序；包含玩家 |
+| `entitiesOfType(EntityType type)` | `LiveSelection<Entity>` | 按 UUID 排序，覆盖所有已加载世界 |
+| `entitiesInWorld(World world)` | `LiveSelection<Entity>` | 按 UUID 排序 |
+| `loadedChunksNear(Location anchor, int radius)` | `LiveSelection<Chunk>` | 先按区块距离平方，再依次按 X 和 Z 坐标排序 |
+| `player(UUID uuid)` | `PlayerHandle` | — |
+| `entity(UUID uuid)` | `EntityHandle` | — |
+
+服务处于打开状态时，所有工厂方法都可以在任意线程调用；`Zero.close()` 之后会以 `ZERO-5002` 失败。最后两个方法返回 UUID 句柄，其余方法返回实时选择。实时选择的终端操作必须在全局线程执行。查询不会包含离线玩家，也不会加载区块。
+
+参数约定：位置、世界、权限、类型或 UUID 为 null 时抛出 `NullPointerException`；`double` 半径为负数或非有限值时抛出 `IllegalArgumentException`；区块半径为负数时抛出 `IllegalArgumentException`；权限字符串为空白时抛出 `IllegalArgumentException`。空间查询在创建时捕获世界引用并复制锚点坐标（或锚点区块），之后修改参数不会影响查询。玩家和实体半径表示以方块为单位的球体；`playersNear`/`entitiesNear` 只考虑锚点所在世界。区块半径表示以锚点区块为中心的正方形（切比雪夫距离）。`entitiesNear` 包含玩家，因为玩家在 Bukkit 中也是实体。每个工厂都返回实时选择；上述顺序使 `limit(...)` 的结果确定。
+
+## `Selection`
+
+| 方法 | 返回值 | 说明 |
+| --- | --- | --- |
+| `filter(Predicate)` | `Selection<T>` | 追加过滤步骤，每次执行查询时重新求值。 |
+| `limit(int count)` | `Selection<T>` | 追加数量限制；允许 `0`，负数会抛出 `IllegalArgumentException`。 |
+| `first()` | `SingleSelection<T>` | 固定至多一个元素。 |
+| `snapshot()` | `Selection<T>` | 固定当前结果集。`LiveSelection` 将返回类型收窄为 `SnapshotSelection<T>`，`SnapshotSelection` 返回自身。 |
+| `forEach(Consumer)` | `void` | 按查询顺序执行处理流程。 |
+| `toList()` | `List<T>` | 按查询顺序返回不可修改的结果列表。 |
+| `count()` | `int` | 执行查询并计数。 |
+| `exists()` | `boolean` | 首次匹配时停止。 |
+| `static empty()` | `Selection<T>` | 返回共享的空选择，可在任意线程安全使用。 |
+
+`filter` 和 `limit` 严格按调用顺序应用，而不是按集合语义：`limit(5).filter(vip)` 先取前五个再筛选 VIP，而 `filter(vip).limit(5)` 取前五个 VIP。实时选择的每次终端操作都会重新查询服务器；`snapshot()` 和 `first()` 会在全局线程调用时固定结果。谓词和消费者抛出的异常原样传播，已经产生的副作用不会回滚。
+
+## `LiveSelection`
+
+| 方法 | 返回值 |
+| --- | --- |
+| `filter(Predicate)` | `LiveSelection<T>` |
+| `limit(int)` | `LiveSelection<T>` |
+| `first()` | `SingleSelection<T>` |
+| `snapshot()` | `SnapshotSelection<T>` |
+
+## `SnapshotSelection` 与 `SingleSelection`
+
+两者都是 `Selection` 的子类型，成员集合固定。`SnapshotSelection` 的处理步骤返回更具体的快照类型。`SingleSelection` 最多包含一个元素，并继承 `SnapshotSelection`。
+
+| 单值操作 | 选择为空时的行为 |
+| --- | --- |
+| `isPresent()` / `toOptional()` | `false` / `Optional.empty()` |
+| `get()` / `orElseThrow()` | 抛出 `NoSuchElementException` |
+| `orElse(fallback)` | 返回备用值 |
+| `ifPresent(action)` | 跳过操作 |
+
+可以在任意线程读取固定后的成员集合，但元素仍是服务器上的实时对象。对快照使用谓词和执行操作时，调用方仍需自行遵守这些对象的线程约定。
+
+## 句柄与属性
+
+| 类型 | 成员 | 说明 |
+| --- | --- | --- |
+| `Handle<T>` | `isPresent()`, `toOptional()`, `ifPresent(Consumer)` | 只读检查对象是否存在以及解析对象；对象缺失时不会抛出异常。 |
+| `Handle<T>` | `execute(Runnable)`（`@since 0.9.0`） | 解析目标并把动作排队到其所属上下文，返回 `TaskHandle`。要求全局线程（或 Folia 上目标所属的 region）；目标不存在抛出 `NoSuchElementException`；动作运行前目标被移除则跳过。动作绝不会内联执行。 |
+| `PlayerHandle` | `uuid()`, `name()`, `health()`, `location()`, `teleport(Location)` | 实时玩家引用；继承 `Handle` 的方法。 |
+| `EntityHandle` | `uuid()`, `type()`, `location()`, `isValid()`, `teleport(Location)`, `remove()` | 实时实体引用；继承 `Handle` 的方法。 |
+| `ReadOnlyProperty<T>` | `isPresent()`, `get()`, `toOptional()` | 每次访问时重新解析的属性视图；目标缺失时 `get()` 抛出 `NoSuchElementException`。 |
+| `NumericProperty` | `isPresent()`, `get()`, `set(double)`, `toOptional()` | 数值视图；`set` 在访问服务器之前检查 NaN 与无穷值，范围检查交给 Bukkit；`toOptional()` 返回 `OptionalDouble`。 |
+
+句柄每次调用都会按标识符解析对象，所以同一个 `PlayerHandle` 能找到重新连接的玩家。目标缺失时，调用属性的 `get()`、写入、`teleport`、`remove` 或 `execute` 都会抛出 `NoSuchElementException`。仅获取属性视图不会触发目标解析，也不会抛出异常。`PlayerHandle.name()` 返回 `ReadOnlyProperty<String>`；`health()` 返回 `NumericProperty`；`location()` 每次读取都返回新副本。目标不存在时，`EntityHandle.isValid()` 返回 false，而不是抛出 `NoSuchElementException`。
+
+`PlayerHandle.teleport` 和 `EntityHandle.teleport` 返回 Bukkit 报告的传送结果。`EntityHandle.remove()` 移除实体。从选择结果取得的 `SingleSelection` 是某一时刻的引用，而不是句柄：它之后不会重新解析元素。
+
+## 线程约定
+
+| 操作 | 执行线程 |
+| --- | --- |
+| 工厂方法 | 服务打开期间任意线程 |
+| `filter`, `limit` | 任意线程（不执行查询） |
+| 实时选择的终端操作 | 全局线程 |
+| 对实时选择调用 `snapshot()` / `first()` | 全局线程 |
+| 快照选择或单值选择的操作 | 任意线程 |
+| 读取句柄的 `uuid()` 或获取属性访问器 | 任意线程 |
+| 检查句柄对应的对象是否存在、解析对象、`execute` 以及读写属性 | 全局线程，或 Folia 上目标所属的 region 线程 |
+
+违反线程约定时会抛出错误码为 `ZERO-5005` 的 `ZeroException`。在 Folia 上，句柄可以在全局线程或目标所属的 region 线程访问，符合服务器所有权规则。`Handle#execute` 按同一规则解析目标，再把动作排队到所属上下文；region 事件处理中若已持有实时实体，应直接使用 `zero.executors().entity(entity)`。`Zero.close()` 之后，实时查询、句柄解析/动作以及工厂方法会以 `ZERO-5002` 失败；`uuid()` 和获取访问器仍会返回，但使用它们会失败。关闭前取得的快照或单选选择仍保留冻结的成员关系并保持可读，但捕获的服务器对象仍须遵守服务端线程规则。
+
+## 限制
+
+- 服务由 `Zero` 实例拥有，不提供静态查询工厂。
+- 不查询离线玩家，不加载区块，不隐式切换世界。
+- 谓词和消费者抛出的异常原样传播，已经产生的副作用不会回滚。
+- 这些接口未设计为供库外代码实现。
+
+[选择附近玩家并创建快照](/docs/zero-core/guides/selection) · [API 参考](./index.mdx)
+
+## 类型目录
+
+点击类型名称查看对应的 Java 源码。
+
+| 类型 | 种类 | 引入版本 | 状态 |
+| --- | --- | --- | --- |
+| [`EntityHandle`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/EntityHandle.java) | 接口 | 0.6.0 | 实验性 |
+| [`Handle`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/Handle.java) | 接口 | 0.6.0 | 实验性 |
+| [`LiveSelection`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/LiveSelection.java) | 接口 | 0.6.0 | 实验性 |
+| [`NumericProperty`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/NumericProperty.java) | 接口 | 0.6.0 | 实验性 |
+| [`PlayerHandle`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/PlayerHandle.java) | 接口 | 0.6.0 | 实验性 |
+| [`ReadOnlyProperty`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/ReadOnlyProperty.java) | 接口 | 0.6.0 | 实验性 |
+| [`Selection`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/Selection.java) | 接口 | 0.6.0 | 实验性 |
+| [`SelectionService`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/SelectionService.java) | 接口 | 0.6.0 | 实验性 |
+| [`SingleSelection`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/SingleSelection.java) | 接口 | 0.6.0 | 实验性 |
+| [`SnapshotSelection`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/selection/SnapshotSelection.java) | 接口 | 0.6.0 | 实验性 |

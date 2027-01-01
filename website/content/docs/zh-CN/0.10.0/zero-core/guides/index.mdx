@@ -1,0 +1,64 @@
+---
+title: "开发指南"
+description: "按任务查阅 Zero 的功能指南、代码示例和 API 参考。"
+---
+
+本组指南使用虚构插件 UltiShop 作为示例背景。每章将面向任务的示例与该功能对应的 [API 参考](../api-reference/index.mdx) 配对。代码片段是节选，只展示与该功能相关的类和导入。需要包含构建配置和插件资源的完整项目时，请从[示例插件](../cookbook/sample-plugin.mdx)开始。
+
+<Cards>
+  <Card title="新插件" href="../getting-started/first-plugin.md" description="从全新的 Paper 项目开始，启用插件并运行 /hello Alex。" />
+  <Card title="现有 JavaPlugin" href="../getting-started/progressive-adoption.mdx" description="保留现有生命周期，只接入一条命令、一个配置或一个消息目录。" />
+  <Card title="现有 UltiTools 模块" href="./migration-from-ultitools.mdx" description="对照注解与 API，并规划数据迁移。" />
+  <Card title="可运行示例" href="../cookbook/sample-plugin.mdx" description="构建包含家园、分页菜单和物品持久化的 Zero Demo。" />
+</Cards>
+
+如果问题出在环境而不是功能，请先看[安装 Zero](../getting-started/installation.md)、[环境要求](../getting-started/requirements.mdx)或[首次运行排查](../getting-started/troubleshooting.mdx)。
+
+## 功能开发
+
+| 任务 | 指南 | API |
+| --- | --- | --- |
+| 添加 `/shop` 路由、权限、补全、冷却和异步工作 | [命令](./commands.mdx) | [注解与解析器](../api-reference/commands.mdx) |
+| 校验 YAML、应用管理员修改并安全保存 | [配置](./configuration.mdx) | [ConfigModel](../api-reference/configuration.mdx) |
+| 翻译回执、标题和物品名称，并遵循语言回退 | [消息与语言](./messages.mdx) | [Messages 与 Text](../api-reference/messages.mdx) |
+| 渲染图标、添加组件并持久化物品 | [物品](./items.mdx) | [ItemSpec 与 Items](../api-reference/items.mdx) |
+| 展示菜单、翻页收集输入 | [菜单与对话框](./menus-and-dialogs.mdx) | [UiService](../api-reference/ui.mdx) |
+| 响应加入、退出、交互和自定义事件 | [监听器](./listeners.mdx) | [运行时](../api-reference/runtime.mdx) |
+| 用过滤器和过期时间等待玩家下一次点击 | [监听器](./listeners.mdx#临时监听器) | [临时监听器](../api-reference/runtime.mdx#临时监听器) |
+
+## 数据与存储
+
+| 任务 | 指南 | API |
+| --- | --- | --- |
+| 保存订单并同时扣除余额 | [数据](./data.mdx) | [Repository 与 Query](../api-reference/data.mdx) |
+| 使用不可变查询构建器筛选、排序和分页 | [流式查询](./query-dsl.md) | [QueryBuilder](../api-reference/data.mdx) |
+
+## 运行时与状态
+
+| 任务 | 指南 | API |
+| --- | --- | --- |
+| 执行补货计时任务并重载其周期 | [调度](./scheduling.mdx) | [运行时](../api-reference/runtime.mdx) |
+| 保留每玩家状态并在退出时释放 | [资源作用域](./scopes.mdx#player-caches) | [运行时](../api-reference/runtime.mdx) |
+| 库存变化时刷新已打开的菜单 | [响应式状态](./signals.mdx) | [SignalScope](../api-reference/signals.mdx) |
+| 在范围内广播或查找玩家 | [Selection 查询](./selection.mdx) | [SelectionService](../api-reference/selection.mdx) |
+| 比赛或会话结束时释放其中登记的全部资源 | [资源作用域](./scopes.mdx) | [ZeroScope](../api-reference/runtime.mdx#资源作用域) |
+
+## 测试与排错
+
+| 任务 | 指南 | API / 相关 |
+| --- | --- | --- |
+| 测试纯服务、生命周期、命令和事件 | [测试插件](./testing.mdx) | [运行时](../api-reference/runtime.mdx) |
+| 阅读 `ZERO-*` 代码，从激活或重载失败中恢复 | [错误处理](./errors.mdx) | [错误代码](../development/error-codes.md) |
+
+## 迁移
+
+| 任务 | 指南 | 相关 |
+| --- | --- | --- |
+| 将现有 UltiTools 模块迁移到 Zero | [从 UltiTools 迁移](./migration-from-ultitools.mdx) | [兼容性策略](../advanced/compatibility.mdx) |
+
+## 将示例接入插件
+
+- 使用 `ZeroPlugin` 时，把声明类放在 `plugin.yml` 主类所在包或子包中。需要额外包、转换器或 provider 时，在 `configure(ZeroBuilder)` 中添加。
+- 手动管理生命周期时，在 `enable()` 前用 `builder.command(...)`、`builder.component(...)` 或 `builder.config(...)` 注册示例类。普通 builder 默认不会扫描包。返回的实例应在 `onDisable()` 中关闭。
+- 通过构造器注入服务。可注入类型见[依赖注入](../core-concepts/dependency-injection.mdx)。命令注解 `kernel.command.annotation.Arg` 和消息占位符 `kernel.text.Arg` 同名，同一类中同时使用时需写出完整包名。
+- 涉及玩家、背包和世界的示例以 Paper 为前提。在区域化服务端使用前，请阅读 [Folia 与区域调度](../advanced/folia-and-regions.mdx)；MockBukkit 能覆盖和不能覆盖的内容见[测试插件](./testing.mdx)。

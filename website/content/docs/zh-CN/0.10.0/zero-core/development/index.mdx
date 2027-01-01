@@ -1,0 +1,63 @@
+---
+title: "贡献与项目"
+description: "为 Zero 本身提交改动：配置工具链、运行门禁、更新文档并发布新版本。"
+---
+
+本节面向修改 Zero 本身（库代码、门禁、发布产物与文档）的贡献者。请从贡献流程开始；当某项检查失败或准备发布时，再查阅对应的参考页面。刚接触这个库？[Zero Core](../index.mdx) 从插件作者视角介绍 Zero；[仓库结构](./repository-tree.md)与[架构规则](./architecture-rules.md)则对应实现。
+
+## 从这里开始
+
+<Cards>
+  <Card title="参与贡献" href="./contributing.md" description="前置条件、构建与测试通道、公共 API 流程、拉取请求与评审分流。" />
+  <Card title="构建与门禁" href="./build-and-gates.md" description="不可协商的约束、工具链、构建命令、产物与门禁地图。" />
+  <Card title="架构规则" href="./architecture-rules.md" description="27 条规则、对应检查器、负责人与当前状态。" />
+  <Card title="仓库结构" href="./repository-tree.md" description="模块拓扑、包结构图、端口清单与设计与实现的差异。" />
+  <Card title="文档站点" href="./docs-site.mdx" description="编写、同步、版本化并部署这个 Fumadocs 站点。" />
+</Cards>
+
+## 第一次修改
+
+<Steps>
+  <Step>
+    **准备工具链。** 安装 JDK 25 并将 `JAVA_HOME` 指向它；Maven Wrapper 固定使用 Maven 3.9.11。文档工作还需要 Node.js 24 以及 `website/package.json` 中固定的 pnpm 版本。详见[前置条件](./contributing.md#2-prerequisites)。
+  </Step>
+  <Step>
+    **先读清约束。** 阅读[构建与门禁](./build-and-gates.md)中的不可协商项，以及[架构规则](./architecture-rules.md)中与本次改动相关的规则。查阅[决策记录](./adrs/index.md)；结构性改动必须在拉取请求中注明 ADR。
+  </Step>
+  <Step>
+    **在归属模块中实现并测试。** 添加单元测试；涉及激活、监听器、数据或平台行为的改动还要添加集成测试。MockBukkit 激活测试位于 `zero-paper-platform`。
+  </Step>
+  <Step>
+    **运行门禁。** 先运行受影响模块的测试，再在干净的工作树上执行 `./mvnw -B -ntp clean verify`。打包或类加载相关改动还需加 `-P relocation`。
+  </Step>
+  <Step>
+    **更新记录并提交拉取请求。** 行为变化时刷新 API 索引、更新[错误代码](./error-codes.md)、文档、变更日志与发布说明，填写拉取请求模板，并报告实际执行的命令与结果计数。参见[拉取请求要求](./contributing.md#5-pull-request-requirements)。
+  </Step>
+</Steps>
+
+## 规划改动
+
+| 改动类型 | 先读什么 | 评审前检查什么 |
+| --- | --- | --- |
+| 组件或平台行为 | [仓库结构](./repository-tree.md) · [架构规则](./architecture-rules.md) | 单元测试、`zero-paper-platform` 中的 MockBukkit 集成测试、[兼容性策略](../advanced/compatibility.mdx) |
+| 公共方法签名 | [API 索引](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) · [公共 API 变更](./contributing.md#public-api-changes) · [升级记录](./deprecation.md) | Javadoc、示例、迁移说明、[API 参考](../api-reference/index.mdx) |
+| 故障或诊断 | [错误代码](./error-codes.md) | 触发测试与恢复说明 |
+| 规则、模块或入口 | [架构规则](./architecture-rules.md) · [决策记录](./adrs/index.md) | ADR、检查器以及防空转夹具 |
+| 性能敏感代码 | [基准测试](./benchmarks.md) | 在可比硬件上的改动前后数据 |
+| 文档 | [站点工作流](./docs-site.mdx) · [文档地图](https://github.com/qianmo2233/Zero/blob/main/docs/README.md) | 源文件链接、生成目录与 `pnpm build` |
+| 发布 | [发布记录](./releases/index.mdx) · [变更日志](./changelog.md) | 两个发布产物、升级路径与实际发布状态 |
+
+## 参考资料与历史
+
+| 页面 | 回答什么问题 |
+| --- | --- |
+| [错误代码](./error-codes.md) | 每个 `ZERO-*` 代码的分段、触发条件、修复方式与对应测试。 |
+| [升级与弃用记录](./deprecation.md) | 跨版本升级与破坏性变更记录。 |
+| [基准测试](./benchmarks.md) | JMH 冒烟基线与激活扫描预算。 |
+| [架构决策](./adrs/index.md) | 模块、切片、端口与公共 API 为何是现在的形态。 |
+| [发布记录](./releases/index.mdx) | 各版本的升级说明与维护者发布清单。 |
+| [变更日志](./changelog.md) | 每个版本的全部变化。 |
+
+<Callout type="info" title="仅仓库保留的记录">
+种子设计记录、切片负责人、技术债台账与 UltiTools 差距审计仍保留在仓库中，不作为站点页面发布。请在 GitHub 上查阅：[种子设计记录](https://github.com/qianmo2233/Zero/blob/main/docs/zero-design.md)、[切片负责人与评审分流](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/owners.md)、[结构性技术债台账](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/debt.md)与 [UltiTools 差距审计](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/ultitools-gap-audit.md)。
+</Callout>

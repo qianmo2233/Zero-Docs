@@ -1,0 +1,114 @@
+---
+title: "Platform model and access modes"
+description: "Core and optional database coordinates, one Platform SPI, one plugin base class and exactly one way onto the classpath."
+---
+
+Use `zero-paper` for the library. Choose an entry point for the lifecycle, then choose exactly one
+way to put the artifact on the plugin classpath. Zero ships no plugin descriptor of its own and
+needs no `depend` entry, so only your plugin JAR goes in `plugins/`.
+
+Two coordinates are published: `dev.akinova:zero-paper` (the core runtime for Paper and Folia) and
+the optional `dev.akinova:zero-database` (SQL and MongoDB backends with migrations). `zero-database`
+is not shaded into core; if you use it, deploy it through the same mode as core and add the driver
+and pool yourself.
+
+## Choose an entry
+
+| Target | Maven artifact under `dev.akinova` | Main class |
+| --- | --- | --- |
+| Paper and Folia, one plugin JAR | `zero-paper` | `dev.akinova.zero.platform.paper.ZeroPlugin` |
+
+`zero-paper` probes `io.papermc.paper.threadedregions.RegionizedServer` to select the Paper or Folia
+runtime backend. The artifact and import stay the same for both server families. A Folia target
+still needs the `folia-supported: true` descriptor entry and the region-ownership work described in
+[Folia and region scheduling](../advanced/folia-and-regions.mdx).
+
+`ZeroPlugin` declares the platform itself: `platform()` defaults to `PaperPlatform.create(this)`.
+The main class adopts the full lifecycle with a single declaration.
+
+```java
+public class MyPlugin extends ZeroPlugin {}
+```
+
+A plain `JavaPlugin` calls `Zero.builder(this, PaperPlatform.create(this))` and owns its
+[activation and cleanup](./lifecycle.mdx), or implements `PlatformFactory` and keeps the one-argument
+`Zero.builder(this)`. Both paths resolve a `Platform` for one plugin instance. Create the platform
+during `onEnable`: on Folia the backend treats the thread that constructed it as the activation
+thread. A custom implementation can pass any `Platform` to `Zero.builder(this, platform)` or
+override `ZeroPlugin.platform()`; the [custom platform guide](../advanced/custom-platform.mdx)
+explains the factory calls and cleanup contract.
+
+## Choose one deployment mode
+
+| Situation | Build | Runtime | First start | Relocatable |
+| --- | --- | --- | --- | --- |
+| Offline or self-contained deployment | Compile against Zero, shade and relocate it | Load the private copy from your plugin JAR | No network | Yes |
+| Paper resolves libraries for a Bukkit descriptor | Compile with `provided` | Add the same coordinate and version to `plugin.yml` under `libraries` | Network on a cold cache | No |
+| A Paper plugin already uses a loader | Compile with `provided` | Register a `PluginLoader` in `paper-plugin.yml` to resolve the artifact | Network on a cold cache | No |
+
+<Tabs items={['Shade', 'plugin.yml libraries', 'paper-plugin.yml loader']}>
+  <Tab value="Shade">
+    **Best for offline or self-contained deployments.** Compile against `zero-paper` with `compile`
+    scope and add `maven-shade-plugin` with the relocation shown below. Nothing is resolved on first
+    start, and you can relocate the library into your own namespace.
+
+    See the [shaded example](../getting-started/installation.md#package-zero-with-maven-shade) for
+    the complete POM.
+  </Tab>
+  <Tab value="plugin.yml libraries">
+    Compile with `provided` and let Paper resolve the artifact before loading your plugin. Add the
+    coordinate to the Bukkit descriptor:
+
+    ```yaml
+    libraries:
+      - dev.akinova:zero-paper:0.10.0
+    ```
+
+    The server needs access to Maven Central (or a populated cache) on first start. Do not relocate
+    a resolved artifact. See the [libraries example](../getting-started/installation.md#paper-libraries).
+  </Tab>
+  <Tab value="paper-plugin.yml loader">
+    Compile with `provided` and register a `PluginLoader` in `paper-plugin.yml` that adds
+    `dev.akinova:zero-paper:0.10.0` to the plugin classpath. The loader runs before Zero is
+    available, so it may use only Paper's loader APIs. This mode is not relocatable and uses Paper's
+    experimental loader API. See the [plugin loader example](../getting-started/installation.md#paper-plugin-loader).
+  </Tab>
+</Tabs>
+
+<Callout type="warn" title="Runtime resolution needs the published artifact">
+A runtime resolver needs access to the exact published artifact on a cold cache. A local Maven
+install on your development machine does not populate the server's cache. A failed resolution can
+prevent `onEnable` from running at all. For offline deployments, shade the artifact. Choose one
+mode: shading and server-side loading together can put the same class on two classpaths.
+</Callout>
+
+## Keep Zero private to the plugin
+
+Relocate only the library's package into a unique namespace if you shade. Keep Paper, Adventure,
+Gson, SnakeYAML and other server types on the server classpath so type identity survives.
+
+```xml
+<relocation>
+  <pattern>dev.akinova.zero</pattern>
+  <shadedPattern>com.example.myplugin.libs.zero</shadedPattern>
+</relocation>
+```
+
+Use `jar tf path/to/plugin.jar` to verify deployment. In the shaded example, look for
+`com/example/myplugin/libs/zero/Zero.class` and check that `dev/akinova/zero` is absent. In
+`libraries` and loader modes, do not bundle Zero in your plugin JAR.
+
+- Relocating classes does not install catalogs. Message and configuration files are read from the
+  plugin data folder; copy any bundled defaults there before first use.
+- `PaperPlatform` probes the server class `io.papermc.paper.threadedregions.RegionizedServer` by
+  its original name, so relocation does not break the Paper/Folia selection.
+- Keep cross-plugin APIs free of Zero objects. Distinct class loaders may load incompatible copies
+  of the same class name, and a shared classpath can expose classes from another plugin and defeat
+  isolation.
+- A plugin using `zero-database` must keep both Zero artifacts on the same version and apply the
+  same relocation policy to both. Never relocate the driver or pool classes. Packaging splits (for
+  example core in `libraries` with `zero-database` and the driver shaded) are listed in the
+  [database backend guide](../../zero-database/guides/backends.md).
+
+The [compatibility policy](../advanced/compatibility.md) defines the full support boundary and
+[SPI and adapters](../advanced/spi-and-adapters.mdx) covers platform ports and custom implementations.

@@ -1,0 +1,144 @@
+---
+title: "文档站点"
+description: "本站如何生成、组织、版本化与部署。"
+---
+
+[文档站点](https://qianmo2233.github.io/Zero-Docs/) 使用 Next.js 16 与 Fumadocs 16 将当前分支发布为静态导出。本地命令与站点说明另见 [website README](https://github.com/qianmo2233/Zero-Docs/blob/main/website/README.md)。
+
+## 站点结构与导航
+
+站点记录两个模块：**Zero Core**（默认模块）与 **Zero Database**。在最新版本中，每篇页面位于 `/docs/<module>/…` 下，因此贡献者章节位于 `/docs/zero-core/development/`。
+
+**贡献与项目**（Contributing and project）即开发章节。它由手写的 `meta.json` 定义落地页（`index`）与三个分组：
+
+| 分组 | 页面 |
+| --- | --- |
+| 参与贡献 | [参与贡献](./contributing.md)、[构建与门禁](./build-and-gates.md)、[架构规则](./architecture-rules.md)、[仓库结构](./repository-tree.md)、[文档站点](./docs-site.mdx) |
+| 参考资料 | [错误代码](./error-codes.md)、[升级与弃用记录](./deprecation.md)、[基准测试](./benchmarks.md) |
+| 项目历史 | [架构决策](./adrs/index.md)、[发布记录](./releases/index.mdx)、[变更日志](./changelog.md) |
+
+<Callout type="warn" title="内部页面不对外发布">
+切片负责人、技术债台账、UltiTools 差距审计与种子设计记录保留在仓库中，站点通过 GitHub 链接它们（`docs/architecture/owners.md`、`docs/architecture/debt.md`、`docs/architecture/ultitools-gap-audit.md`、`docs/zero-design.md`）。不要把它们重新加入 `sharedPages` 或 `meta.json`，也不要在手写页面中用相对站点路径链接它们。
+</Callout>
+
+### 手写、生成与翻译内容
+
+| 内容 | 文件 | 语言 |
+| --- | --- | --- |
+| 手写的开发章节页面（落地页、站点指南、发布落地页） | `website/content/docs/<locale>/(latest)/zero-core/development/` | 英文与简体中文（`zh-CN/`） |
+| 手写的指南、概念、API 参考页面与首页 | `website/content/docs/<locale>/(latest)/<module>/` | 英文，多数页面在 `zh-CN/` 下有简体中文译文 |
+| 共享仓库文档（快速开始、数据库指南、兼容性策略、贡献/参考/历史页面） | `website/content/generated/<locale>/(latest)/<module>/` | 英文；`docs/quickstart.zh-CN.md` 与 `docs/database.zh-CN.md` 也会生成 `zh-CN/` 页面，没有中文来源的生成页面回退到英文并显示提示 |
+| 架构决策与发布说明 | `website/content/generated/…/development/adrs/` 与 `…/releases/` | 架构决策保留中文原文与英文摘要；发布说明为英文 |
+
+生成的 API 类型目录覆盖所有已索引的公共类型：`0.10.0` 为 139 个类型（110 个顶层 + 29 个嵌套），分布在两个模块的 12 个目录中。`pnpm sync` 会输出当前总数，导出检查会断言目录行数与 `apiIndex.typeCount` 一致，并确认每个已索引类型都出现。
+
+手写页面统一使用 `.mdx`，可以使用 Fumadocs 组件；由仓库文档生成的页面为 `.md`，按纯 Markdown 编译，不会渲染 JSX 组件，因此共享仓库文档只使用标准 Markdown。不要直接编辑 `website/content/generated/` 或 `website/content/generated-assets/`；同步脚本会替换这两个目录。
+
+## 找到要修改的源文件
+
+| 内容 | 修改位置 |
+| --- | --- |
+| 手写页面与译文 | `website/content/docs/<locale>/(latest)/<module>/`。在 `en/` 与 `zh-CN/` 下保持相同的文件名、扩展名与相对路径。手写页面使用 `.mdx`，生成的仓库页面保持 `.md`。 |
+| 开发章节落地页与分组顺序 | `website/content/docs/<locale>/(latest)/zero-core/development/meta.json`（手写，包含 `pagesIndex: "index"`）。发布与架构决策子集合的 `meta.json` 由脚本生成。 |
+| 模块与版本文档根 | `website/docs.config.mjs` 中的 `docsModules`。同步脚本会生成根 `meta.json`、模块根 `meta.json` 与版本落地页；不要手工添加这些文件。 |
+| 模块与版本文本 | `docsModules[].title` / `.description`，以及生成的版本标签（当前版本为 `X.Y.Z (latest)` / `X.Y.Z（最新）`，归档版本仅显示版本号）。 |
+| 共享源文件 | 在 Zero-Docs 修改使用指南。工程记录与示例 README 由 Zero 维护，修改后在此运行 `pnpm import:zero /path/to/Zero`。[源映射](https://github.com/qianmo2233/Zero-Docs/blob/main/website/docs.config.mjs) 指定其归属模块、目标路径与可选的分节标题。 |
+| Zero Database | `docs/database.md` 与 `docs/database.zh-CN.md` 提供后端、迁移与限制指南；数据库 API 页面引入生成的 `database` 类型目录。 |
+| 快速开始 | `docs/quickstart.md` 与 `docs/quickstart.zh-CN.md`。它们的两个 H2 章节分别生成[安装](/docs/zero-core/getting-started/installation)与[第一个插件](/docs/zero-core/getting-started/first-plugin)。中英文文件中的围栏代码块必须保持一致。 |
+| 决策与发布 | 新增 `docs/adr/NNNN-title.md` 或 `docs/releases/X.Y.Z.md`。同时更新决策索引或 `development/releases/` 中的发布表。 |
+| 公共类型 | 按[公共 API 流程](/docs/zero-core/development/contributing#public-api-changes)操作。在 `apiCatalogs` 中为类型指定所属模块的目录，使用 `./mvnw -B -ntp -pl zero-qa -am test -Dtest=ApiIndexTest -DfailIfNoTests=false -Dzero.api-index.write=true` 刷新 `compatibility/api-index.json`，然后在模块的 API 页面引入目录片段。 |
+| 已发布版本 | `website/content/docs/{en,zh-CN}/<version>/`。这些是由 `pnpm docs:archive` 生成的冻结快照；常规页面修改不要编辑它们。 |
+
+## 链接与改写
+
+- **共享仓库源文件：** 使用仓库相对链接。同步脚本会把指向另一篇共享文档的链接改写成其文档路由，把指向没有已发布页面的仓库文件（切片负责人、技术债台账、设计记录、源码文件）的链接改写成 GitHub URL。绝对路径 `/docs/...` 站点链接保持不变，渲染时会按当前版本与语言作用域处理。
+- **手写页面：** 相对链接在当前语言与版本内解析；版本内站点链接使用 `/docs/zero-core/...`，仅仓库记录使用完整 GitHub URL。相对链接要写目标文件的扩展名：手写页面用 `.mdx`，生成页面用 `.md`。
+- **路由规则：** 最新页面位于 `/docs/<module>/…`（英文）与 `/zh-CN/docs/<module>/…`（简体中文）；归档页面在 `/docs/` 后加入 `/<version>/`。每篇页面必须在另一种语言中存在同路径对应页面；生成页面通过英文回退满足该要求。导出检查会拒绝除旧版 getting-started 重定向与指向首页或同页译文的显式语言切换之外跨语言的链接、缺失文件、无效锚点，以及归档页面指向其他版本的链接。
+  模块化之前的章节路径（例如 `/docs/guides/commands/`）保留为重定向别名，指向最新的 Zero Core 对应页面；已移除的内部页面没有重定向。
+
+## 新增或移动页面
+
+1. 在英文树中正确的模块下新增文件；需要翻译时，在 `zh-CN/` 的相同路径下新增对应文件。手写页面使用 `.mdx`；由仓库文档生成的页面保持 `.md` 源文件。
+2. 在 frontmatter 中写简短的 `title` 与 `description`。布局会渲染 H1；正文从任务或决策开始，并使用 H2 组织章节；锚点 id 由标题文本生成。
+3. 在最近的**手写**分组 `meta.json` 中登记页面（不含扩展名）。不要编辑生成的元数据：模块根、版本根、`adrs/meta.json` 与 `releases/meta.json` 均由同步脚本生成。
+4. 优先使用相对链接，例如 `./commands.mdx` 或 `../api-reference/index.mdx`（生成页面使用 `.md`，例如 `../development/error-codes.md`）；无版本号的站点链接（例如 `/docs/zero-core/guides/commands`）同样有效，并会保留在当前页面所属的版本中。仓库文档使用仓库相对链接，由同步脚本改写。
+5. 在 `website/` 中依次运行 `pnpm sync`、`pnpm types:check`、`pnpm build`。构建会检查路由、锚点、语言配对、搜索与生成的 API 类型目录。
+
+新增模块时，在 `docsModules` 中加入其元数据与导航顺序，在两种语言下添加该模块文件夹及 `index` 页面，并为它的 API 页面分配带模块 id 的目录条目。旧版本的归档只显示其快照中包含的模块。在模块内新增分组时，创建对应文件夹、带 `pagesIndex` 的手写 `meta.json` 与至少一篇页面，然后把文件夹名加入 `docsModules` 中该模块的分组顺序（当前所有分组都已登记）。
+
+## 版本与模块
+
+普通文档页面位于一个版本根与一个模块根之内，因此会按顺序生成两个 Fumadocs 标签组：**版本**、**模块**。布局使用 `tabMode="auto"`。
+
+版本与模块选择器由三类输入生成：
+
+- 导入的 `reference/api-index.json` 中的当前发布版本；
+- `0.10.0` 及以上语义化版本的归档文件夹；
+- `docsModules` 中有序排列的模块。
+
+最新版本不带版本段：`/docs/zero-core/…` 与 `/docs/zero-database/…`。旧版本位于 `/docs/<version>/<module>/…`。`/docs` 打开最新的 Zero Core 指南。当前版本行显示 `X.Y.Z (latest)`（中文为 `X.Y.Z（最新）`），归档行只显示版本号。版本与模块选择器在另一侧存在对应结构路径时保留当前页面，否则回退到模块或版本落地页。
+
+第一个模块是 **Zero Core**，包含库的开发指南、核心概念、API 参考、示例、进阶主题以及贡献与项目章节。**Zero Database** 包含可选的 SQL/MongoDB 指南、自己的 API 参考，并回链到 Zero Core 中共享的数据与查询指南；全产品范围的发布说明、项目历史与贡献者页面都位于 Zero Core。每篇页面都随所属模块一起归档；归档中的页面、链接与 API 目录不得依赖当前文件树。
+
+搜索根据当前 URL 读取版本：最新页面搜索最新文档，归档页面只搜索自己的版本，结果不会混合两个版本。回退页面只在其原始语言中索引；手写译文在各自语言中索引。
+
+## 构建与验证
+
+在 `website/` 中运行：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm sync            # 重新生成共享页面、类型目录与导航到 content/generated*
+pnpm types:check     # 同步 + Next 类型生成 + TypeScript 检查
+pnpm build           # 同步 + 版本检查 + 静态导出 + 导出/链接/搜索检查
+pnpm preview         # 在根路径预览 out/
+```
+
+`pnpm dev` 只在启动时同步一次；修改共享仓库源文件后，在另一个终端运行 `pnpm sync`，让开发服务器读取新内容。`pnpm check:export` 在已有 `out/` 上以相同的 `NEXT_PUBLIC_BASE_PATH` 重复导出检查，`pnpm check:versioning` 运行版本机制单元检查。构建产物契约覆盖路由、锚点、重定向、语言配对以及两种语言的搜索结果。
+
+在 `Zero-Docs/website` 运行 `pnpm import:zero /path/to/Zero`，即可刷新 `reference/` 下的公开资料和源码链接。导入时会将教程标记的五个文件与 Zero 的 `examples/hello-zero/` 逐一对比。Zero 的 CI 通过[导出脚本](https://github.com/qianmo2233/Zero/blob/main/scripts/quickstart.py)打包并验证示例。
+
+## 归档已发布版本
+
+在工作树干净且 `reference/api-index.json` 仍指向待归档版本时，在 `website/` 中运行：
+
+```bash
+pnpm docs:archive <version>
+```
+
+命令会校验版本、同步当前站点，然后把冻结副本写入 `content/docs/{en,zh-CN}/<version>/`。归档会展开 API 目录的 include 并复制生成的仓库页面，因此归档永远不读取当前的生成文件。随后运行 `pnpm import:zero /path/to/Zero` 导入新版本。在提升版本前，若最新版本同时作为归档存在，构建校验会拒绝该站点。不要用该命令回填 `0.10.0` 之前的版本。
+
+新版本可以发布前，从 `0.10.0` 到（不含）当前 `reference/api-index.json` 版本的每个已发布版本都必须有归档。归档内容是冻结的：常规 `pnpm sync` 永远不会重写它。
+
+## 预览项目路径
+
+默认构建服务于 `/`。如需在 POSIX 机器上按项目 Pages 的 URL 形式检查，在 `website/` 中执行下列命令；临时目录会把导出挂载到 `/Zero-Docs/`。
+
+```bash
+NEXT_PUBLIC_BASE_PATH=/Zero-Docs NEXT_PUBLIC_SITE_URL=https://qianmo2233.github.io/Zero-Docs pnpm build
+preview_dir="$(mktemp -d)"
+ln -s "$PWD/out" "$preview_dir/Zero-Docs"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$preview_dir"
+```
+
+访问[项目根路径](http://127.0.0.1:8000/Zero-Docs/)。打开 Zero Core（`/Zero-Docs/docs/zero-core/`）与 Zero Database（`/Zero-Docs/docs/zero-database/`），切换版本与模块选择器，并打开 `/Zero-Docs/docs/` 确认其重定向到最新的 Zero Core 模块。跟踪一个模块化之前的旧地址（例如 `/Zero-Docs/docs/guides/commands/`），确认其重定向到 `/Zero-Docs/docs/zero-core/guides/commands/`。在嵌套指南中切换语言，并搜索 `ZeroBuilder` 与 `命令`；确认 `/Zero-Docs/api/search` 返回 JSON，且搜索结果不会显示其他版本的页面。在开发章节中确认三篇手写页面以简体中文打开，生成的英文页面保留英文回退提示，架构决策保留中文原文提示，仅仓库记录链接到 GitHub。用 Ctrl+C 停止预览。再次使用根路径 `pnpm preview` 前，请去掉环境变量重新构建。
+
+## 通过 GitHub Pages 部署
+
+[Docs 工作流](https://github.com/qianmo2233/Zero-Docs/blob/main/.github/workflows/docs.yml) 在匹配路径的拉取请求与 `main` 推送时构建；手动触发也会运行构建检查。拉取请求会获得 `docs-preview` 产物。只有推送到 `main` 才会上传 Pages 产物并运行部署任务。
+
+在仓库的 **Settings → Pages → Build and deployment** 中选择 **GitHub Actions**。工作流使用 `github-pages` 环境。自定义域名时，同时调整 `NEXT_PUBLIC_SITE_URL`、`NEXT_PUBLIC_BASE_PATH` 以及工作流中的资源路径检查。
+
+## 排查构建失败
+
+| 现象 | 处理方式 |
+| --- | --- |
+| 缺少分节标题 | 对照源映射中的 `split` 值检查 H2 文本。 |
+| 模块缺失或多余 | 检查文件夹、另一语言对应文件以及 `docsModules`。 |
+| 版本缺失 | 检查归档文件夹名与 `reference/api-index.json` 版本；归档从 `0.10.0` 开始。 |
+| 提升版本后缺少归档 | 恢复发布状态，运行 `pnpm docs:archive <旧版本>`，再提升版本。 |
+| 链接或锚点缺失 | 检查当前语言中目标路径与标题。仅仓库记录（负责人、技术债、差距审计、设计记录）必须使用 GitHub URL，不能用站点路径。旧的无模块章节链接会重定向到最新 Zero Core 页面；已移除页面没有重定向。 |
+| API 类型缺失或重复 | 检查 API 索引、所属模块的目录以及 `apiCatalogs` 中的包过滤条件。 |
+| 语言配对或提示错误 | 每条路由都需要另一语言的对应页面；手写译文放在 `zh-CN/` 下，生成的生成回退页面保留英文源路径并显示回退提示。 |
+| 资源返回 404 | 检查导出的 base path 以及服务器挂载 `out/` 的位置。 |
+| 搜索失败 | 确认静态文件 `out/api/search` 存在，且其请求路径包含部署前缀。 |
