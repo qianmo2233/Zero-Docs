@@ -48,10 +48,9 @@ Paper resolve it can put two copies of the same classes on the classpath.
 
 ### Resolve the dependency
 
-These examples target Zero `0.10.0`. Maven resolves `dev.akinova:zero-paper` from your configured
-repositories (Maven Central by default). If your repositories do not serve that version yet, or
-you are building against this checkout, run the following command **from the [Zero repository](https://github.com/qianmo2233/Zero) root**
-with JDK 25. It installs the artifact into your local Maven repository.
+[Zero 0.11.0](https://github.com/qianmo2233/Zero/releases/tag/0.11.0) is a GitHub-only release and is unavailable on Maven Central.
+Use the JAR and POM installation instructions on the release page, or check out the
+[0.11.0 source](https://github.com/qianmo2233/Zero/tree/0.11.0) and run this command from its root with JDK 25.
 
 ```bash
 ./mvnw -B -ntp install
@@ -102,7 +101,7 @@ provides the Paper API and Adventure at runtime.
     <dependency>
       <groupId>dev.akinova</groupId>
       <artifactId>zero-paper</artifactId>
-      <version>0.10.0</version>
+      <version>0.11.0</version>
     </dependency>
     <dependency>
       <groupId>io.papermc.paper</groupId>
@@ -188,7 +187,7 @@ changes:
 
 ```yaml
 libraries:
-  - dev.akinova:zero-paper:0.10.0
+  - dev.akinova:zero-paper:0.11.0
 ```
 
 3. Build as usual and inspect the JAR as described in [Build and verify](#build-and-verify). It
@@ -241,7 +240,7 @@ public final class ZeroLoader implements PluginLoader {
         resolver.addRepository(new RemoteRepository.Builder(
                 "central", "default", MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR).build());
         resolver.addDependency(new Dependency(
-                new DefaultArtifact("dev.akinova:zero-paper:0.10.0"), null));
+                new DefaultArtifact("dev.akinova:zero-paper:0.11.0"), null));
         builder.addLibrary(resolver);
     }
 }
@@ -410,7 +409,7 @@ has the complete checklists for the tutorial.
 
 | Symptom | First check |
 | --- | --- |
-| Maven cannot resolve `dev.akinova` | Install this checkout locally with the same Maven settings used to build the plugin, or confirm your repositories serve `0.10.0`. |
+| Maven cannot resolve `dev.akinova` | Install this checkout locally with the same Maven settings used to build the plugin, or confirm your repositories serve `0.11.0`. |
 | `NoClassDefFoundError` for a Zero class | With Shade, inspect the packaged JAR and make sure Zero is compile scope, not `provided`. With Paper resolution, check the server log, mirror, version and cache. |
 | `ZeroPlugin` cannot be resolved | Import `dev.akinova.zero.platform.paper.ZeroPlugin` and keep `zero-paper` on the compile classpath. |
 | No commands were found | Put `HelloCommand` in the scanned package as a top-level class. An ordinary `JavaPlugin` needs an explicit declaration or scan. |

@@ -1,6 +1,6 @@
 # Benchmarks
 
-Status: living record. Baseline: `0.10.0`. Owner: performance owner. Review: every release and
+Status: living record. Baseline: `0.11.0`. Owner: performance owner. Review: every release and
 whenever a start-up or per-call hot path changes.
 
 [StartupBenchmark.resolveAndClose](https://github.com/qianmo2233/Zero/blob/main/zero-benchmarks/src/main/java/dev/akinova/zero/benchmarks/StartupBenchmark.java)
@@ -29,7 +29,7 @@ harness (the same commands CI uses):
 ```bash
 ./mvnw -B -ntp -DskipTests -Djacoco.skip=true install
 ./mvnw -B -ntp -f zero-benchmarks/pom.xml package
-java -jar zero-benchmarks/target/zero-benchmarks-0.10.0.jar StartupBenchmark.resolveAndClose \
+java -jar zero-benchmarks/target/zero-benchmarks-0.11.0.jar StartupBenchmark.resolveAndClose \
     -f 1 -wi 1 -i 1 -w 1s -r 1s
 ```
 

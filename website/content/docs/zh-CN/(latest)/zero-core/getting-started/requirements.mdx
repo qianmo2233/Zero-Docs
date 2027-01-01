@@ -3,8 +3,10 @@ title: 环境要求
 description: 添加 Zero 之前需要确认的 JDK、服务端、API 版本与加载方式。
 ---
 
-编写插件前请先确认以下条件。示例以 Zero `0.10.0`、JDK 25 与 Paper `26.3.build.258-stable` 为基线；
+编写插件前请先确认以下条件。示例以 Zero `0.11.0`、JDK 25 与 Paper `26.3.build.258-stable` 为基线；
 完整支持范围以[兼容性策略](../advanced/compatibility.mdx)为准。
+
+[0.11.0 仅在 GitHub 发布](https://github.com/qianmo2233/Zero/releases/tag/0.11.0)，未上传 Maven Central。请先安装到本地 Maven 仓库，再通过 Maven Shade 打包。
 
 ## 工具链
 
@@ -54,6 +56,7 @@ mvn --version
 | 文本 | 由服务端提供的 Adventure `5.2.0` | Maven 中的 `paper-api` 保持 `provided` 作用域 |
 | 发行包 | Paper 与 Folia 都使用 `dev.akinova:zero-paper` | 运行时后端在插件启动时选择，没有单独的 Folia 构件 |
 | 可选发行包 | `dev.akinova:zero-database` | 与 `zero-paper` 使用相同版本；JDBC 驱动或 MongoDB 客户端由插件自行提供 |
+| 可选发行包 | `dev.akinova:zero-ultraft` | 与 Core 版本一致，仅[高级配方规则](../guides/recipes.md)需要 |
 | 加载方式 | Maven Shade、Paper `libraries` 或 Paper `PluginLoader` | 三选一，详见下文[选择加载方式](#choose-how-to-load-zero) |
 
 服务端承诺只覆盖这一 Paper API 基线。在描述文件中声明 `api-version: '1.21'` 并不代表支持更旧的服务端版本，
@@ -73,7 +76,7 @@ Paper 与 Folia 都使用 `zero-paper`，接下来选择如何把 Zero 放到插
   </Tab>
   <Tab value="Paper libraries">
     适合 Paper 配置的 Maven 镜像能够提供精确已发布坐标的情况。将 Zero 设为 `provided`，并在 `plugin.yml`
-    的 `libraries` 中列出 `dev.akinova:zero-paper:0.10.0`。除非服务器缓存已有该构件，否则首次启动时会下载。
+    的 `libraries` 中列出 `dev.akinova:zero-paper:0.11.0`。除非服务器缓存已有该构件，否则首次启动时会下载。
 
     [安装：使用 Paper 的 libraries 声明](./installation.md#paper-libraries)
   </Tab>

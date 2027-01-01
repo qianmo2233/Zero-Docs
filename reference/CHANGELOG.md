@@ -4,6 +4,28 @@ This log follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The [compatibility policy](COMPATIBILITY.md) describes the experimental 0.x API.
 See [release notes](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/development/releases/index.mdx) for upgrade steps.
 
+## [0.11.0] - 2027-01-01
+
+[Release notes and installation](docs/releases/0.11.0.md) · GitHub only, without Maven Central publication.
+Upgrading from the 0.9.0 GitHub release also includes the 0.10.0 development changes below.
+
+### Added
+
+- Core recipe factories for eleven native recipe types, `@RegisterRecipe` component methods,
+  plugin-owned registration handles, opt-in reloads and cleanup on close.
+- Optional `dev.akinova:zero-ultraft` for per-slot consumption, predicates, dynamic results
+  and explicit automation rules. See the [recipe guide](docs/recipes.md) and
+  [runnable example](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/README.md).
+
+### Changed
+
+- `ReloadReport.failures()` also reports errors rebuilding reloadable recipes. Existing recipes
+  survive a failed rebuild. Custom platforms inherit a default method that reports unsupported use.
+- [ADR-0029](docs/adr/0029-recipes-and-ultraft.md) adds the optional module and raises the
+  top-level API budget to 116. The index contains 116 top-level and 38 nested public types.
+- The bilingual site and tutorials now live in [Zero-Docs](https://github.com/qianmo2233/Zero-Docs).
+  The buildable HelloZero example, API index, ADRs and release notes remain here.
+
 ## [0.10.0] - 2026-12-16
 
 The audit-remediation release. It ships typed item data components and resource scopes, and closes

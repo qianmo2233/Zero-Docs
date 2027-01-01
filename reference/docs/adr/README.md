@@ -42,6 +42,7 @@ use the [repository map](../architecture/current-tree.md) and [rules](../archite
 | [0026](0026-audit-remediation-and-overdesign.md) | `0.10.0` dispositions the audit's over-design findings: keep the architecture, explicit Folia ownership, scopes, item components and 0.9.0 compatibility APIs; converge implementation duplication, split `ItemSpec`, unify the allowlist, index nested types, harden both JSON codecs and replace the YAML line writer with structured writing | accepted |
 | [0027](0027-zero-database.md) | `0.10.0` adds the optional `zero-database` artifact, a `kernel.data.spi.DataBackend` hook, the staged fluent `Repository.query()` DSL and explicitly scanned SQL/MongoDB migrations; the public extension package raises the indexed budget to 112 top-level types | accepted |
 | [0028](0028-typed-pdc.md) | `0.10.0` adds the plugin-scoped typed PDC API (`Pdc`, `Pdc.Key`, `Pdc.View`, `Pdc.Json`) in the item slice, covers item/entity/tile-state/chunk/world containers, adds two controlled platform types and a strict storage-level JSON codec | accepted |
+| [0029](0029-recipes-and-ultraft.md) | Native recipe registration in Core and optional Zero Ultraft station rules | accepted |
 
 ## Format
 

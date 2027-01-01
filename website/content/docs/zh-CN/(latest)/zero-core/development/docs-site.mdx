@@ -27,10 +27,10 @@ description: "本站如何生成、组织、版本化与部署。"
 | --- | --- | --- |
 | 手写的开发章节页面（落地页、站点指南、发布落地页） | `website/content/docs/<locale>/(latest)/zero-core/development/` | 英文与简体中文（`zh-CN/`） |
 | 手写的指南、概念、API 参考页面与首页 | `website/content/docs/<locale>/(latest)/<module>/` | 英文，多数页面在 `zh-CN/` 下有简体中文译文 |
-| 共享仓库文档（快速开始、数据库指南、兼容性策略、贡献/参考/历史页面） | `website/content/generated/<locale>/(latest)/<module>/` | 英文；`docs/quickstart.zh-CN.md` 与 `docs/database.zh-CN.md` 也会生成 `zh-CN/` 页面，没有中文来源的生成页面回退到英文并显示提示 |
+| 共享仓库文档（快速开始、数据库指南、兼容性策略、贡献/参考/历史页面） | `website/content/generated/<locale>/(latest)/<module>/` | 英文；`docs/quickstart.zh-CN.md`、`docs/database.zh-CN.md` 与 `reference/docs/recipes.zh-CN.md` 也会生成 `zh-CN/` 页面，没有中文来源的生成页面回退到英文并显示提示 |
 | 架构决策与发布说明 | `website/content/generated/…/development/adrs/` 与 `…/releases/` | 架构决策保留中文原文与英文摘要；发布说明为英文 |
 
-生成的 API 类型目录覆盖所有已索引的公共类型：`0.10.0` 为 139 个类型（110 个顶层 + 29 个嵌套），分布在两个模块的 12 个目录中。`pnpm sync` 会输出当前总数，导出检查会断言目录行数与 `apiIndex.typeCount` 一致，并确认每个已索引类型都出现。
+生成的 API 类型目录覆盖所有已索引的公共类型：`0.11.0` 为 154 个类型（116 个顶层 + 38 个嵌套），分布在两个模块的 12 个目录中。`pnpm sync` 会输出当前总数，导出检查会断言目录行数与 `apiIndex.typeCount` 一致，并确认每个已索引类型都出现。
 
 手写页面统一使用 `.mdx`，可以使用 Fumadocs 组件；由仓库文档生成的页面为 `.md`，按纯 Markdown 编译，不会渲染 JSX 组件，因此共享仓库文档只使用标准 Markdown。不要直接编辑 `website/content/generated/` 或 `website/content/generated-assets/`；同步脚本会替换这两个目录。
 

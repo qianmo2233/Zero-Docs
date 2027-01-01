@@ -16,6 +16,16 @@ ItemStack stack = zero.items().render(spec, player);
 Optional<ItemSpec> restored = Items.read(stack, ItemMarker.forPlugin(zero.plugin()));
 ```
 
+## Recipes
+
+`Recipes` 和 `@RegisterRecipe` 从 0.11.0 起随 `zero-paper` 提供。在托管组件中返回 `Recipes.Spec`，或在全局线程调用
+`zero.recipes().register(key, spec)`。通过返回的句柄替换或移除配方。标有 `reloadable = true` 的工厂在重载时重新执行，
+失败时保留旧配方，并将诊断写入 `ReloadReport.failures()`。
+
+如需每个槽位独立消耗、保留工具或动态产物，添加同版本的 `zero-ultraft`，启用前调用
+`builder.recipeExtension(Ultraft.extension())`。依赖玩家的规则必须显式声明自动化分支才能用于机器。
+详见[自定义配方与工作站示例](../guides/recipes.md)。
+
 ## `ItemSpec`
 
 `dev.akinova.zero.api.item.ItemSpec` 是富文本物品的不可变描述（`@since 0.1.0`）。带类型的数据组件字段可以写入快照，受控白名单覆盖其余可移植组件，原始组件则只保留在运行期。

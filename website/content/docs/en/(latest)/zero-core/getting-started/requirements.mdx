@@ -3,9 +3,11 @@ title: "Requirements"
 description: "The JDK, server, API version and loading-mode decisions to make before adding Zero."
 ---
 
-Check these before writing a plugin. The examples target Zero `0.10.0` on JDK 25 with Paper
+Check these before writing a plugin. The examples target Zero `0.11.0` on JDK 25 with Paper
 `26.3.build.258-stable`. The [compatibility policy](../advanced/compatibility.md) defines the full
 support boundary.
+
+[Zero 0.11.0 is available on GitHub only](https://github.com/qianmo2233/Zero/releases/tag/0.11.0). Install it locally and use Maven Shade. Maven Central does not host this version.
 
 ## Toolchain
 
@@ -57,6 +59,7 @@ mvn --version
 | Text | Adventure `5.2.0`, provided by the server | Keep `paper-api` on `provided` scope in Maven |
 | Artifact | `dev.akinova:zero-paper` for Paper and Folia | The backend is selected when your plugin starts; there is no separate Folia artifact |
 | Optional artifact | `dev.akinova:zero-database` | Use the same version as `zero-paper`; you supply the JDBC driver or MongoDB client |
+| Optional artifact | `dev.akinova:zero-ultraft` | Match the Core version for [custom crafting rules](../guides/recipes.md) |
 | Loading | Maven Shade, Paper `libraries`, or a Paper `PluginLoader` | Pick one; see [how to load Zero](#choose-how-to-load-zero) below |
 
 The server promise covers only this Paper API baseline. Declaring `api-version: '1.21'` does not
@@ -77,7 +80,7 @@ Use `zero-paper` for both server families, then choose how the plugin classpath 
   </Tab>
   <Tab value="Paper libraries">
     Best when Paper's configured Maven mirror can serve the exact published coordinate. Set Zero to
-    `provided` and list `dev.akinova:zero-paper:0.10.0` under `libraries` in `plugin.yml`. The first
+    `provided` and list `dev.akinova:zero-paper:0.11.0` under `libraries` in `plugin.yml`. The first
     start fetches it unless the server cache already holds it.
 
     [Installation: Paper libraries](./installation.md#paper-libraries)

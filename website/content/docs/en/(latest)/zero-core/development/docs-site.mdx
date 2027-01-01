@@ -36,11 +36,11 @@ from an authored page.
 | --- | --- | --- |
 | Authored development pages (`index`, `docs-site`, `releases/index`) | `website/content/docs/<locale>/(latest)/zero-core/development/` | English and Simplified Chinese (`zh-CN/`) |
 | Authored guides, concepts, API reference pages and the home page | `website/content/docs/<locale>/(latest)/<module>/` | English, with Simplified Chinese translations under `zh-CN/` for most pages |
-| Shared repository documents (quick start, database guides, compatibility policy, contributor/reference/history pages) | `website/content/generated/<locale>/(latest)/<module>/` | English; `docs/quickstart.zh-CN.md` and `docs/database.zh-CN.md` also generate `zh-CN/` pages, while generated pages without a Chinese source fall back to English with a notice |
+| Shared repository documents (quick start, database guides, compatibility policy, contributor/reference/history pages) | `website/content/generated/<locale>/(latest)/<module>/` | English; `docs/quickstart.zh-CN.md`, `docs/database.zh-CN.md` and `reference/docs/recipes.zh-CN.md` also generate `zh-CN/` pages, while generated pages without a Chinese source fall back to English with a notice |
 | Architecture decisions and release notes | `website/content/generated/…/development/adrs/` and `…/releases/` | ADRs keep their Chinese text with an English summary; release notes are English |
 
-The generated API catalog covers every indexed public type: at `0.10.0` that is 139 types
-(110 top-level + 29 nested) in 12 catalogs across the two modules. `pnpm sync` logs the current
+The generated API catalog covers every indexed public type: at `0.11.0` that is 154 types
+(116 top-level + 38 nested) in 12 catalogs across the two modules. `pnpm sync` logs the current
 total, and the export check asserts that the catalog row count matches `apiIndex.typeCount` and
 that every indexed type appears.
 

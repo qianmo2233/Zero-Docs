@@ -7,10 +7,11 @@ Use `zero-paper` for the library. Choose an entry point for the lifecycle, then 
 way to put the artifact on the plugin classpath. Zero ships no plugin descriptor of its own and
 needs no `depend` entry, so only your plugin JAR goes in `plugins/`.
 
-Two coordinates are published: `dev.akinova:zero-paper` (the core runtime for Paper and Folia) and
-the optional `dev.akinova:zero-database` (SQL and MongoDB backends with migrations). `zero-database`
-is not shaded into core; if you use it, deploy it through the same mode as core and add the driver
-and pool yourself.
+`dev.akinova:zero-paper` includes native recipes. Add `dev.akinova:zero-ultraft` for
+[custom crafting rules](../guides/recipes.md) or `dev.akinova:zero-database` for SQL and MongoDB
+backends and migrations. Match Core's version and loading mode. Supply database drivers and pools yourself.
+
+[Zero 0.11.0 is available on GitHub only](https://github.com/qianmo2233/Zero/releases/tag/0.11.0). Install it locally and use Maven Shade. Maven Central does not host this version.
 
 ## Choose an entry
 
@@ -61,15 +62,15 @@ explains the factory calls and cleanup contract.
 
     ```yaml
     libraries:
-      - dev.akinova:zero-paper:0.10.0
+      - dev.akinova:zero-paper:0.11.0
     ```
 
-    The server needs access to Maven Central (or a populated cache) on first start. Do not relocate
+    The server needs a repository that hosts this version (or a populated cache) on first start. Do not relocate
     a resolved artifact. See the [libraries example](../getting-started/installation.md#paper-libraries).
   </Tab>
   <Tab value="paper-plugin.yml loader">
     Compile with `provided` and register a `PluginLoader` in `paper-plugin.yml` that adds
-    `dev.akinova:zero-paper:0.10.0` to the plugin classpath. The loader runs before Zero is
+    `dev.akinova:zero-paper:0.11.0` to the plugin classpath. The loader runs before Zero is
     available, so it may use only Paper's loader APIs. This mode is not relocatable and uses Paper's
     experimental loader API. See the [plugin loader example](../getting-started/installation.md#paper-plugin-loader).
   </Tab>

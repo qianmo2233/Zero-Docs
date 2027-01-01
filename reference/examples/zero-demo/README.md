@@ -7,7 +7,7 @@ managed listener and key-bound task timing. Use it to try Zero on an isolated Pa
 server; players can teleport and receive items without an economy or permission plugin.
 
 This sample is built for local testing. The POM compiles against
-`dev.akinova:zero-paper:0.10.0` with `provided` scope and has no shade plugin, and `plugin.yml` has
+`dev.akinova:zero-paper:0.11.0` with `provided` scope and has no shade plugin, and `plugin.yml` has
 no `libraries` entry, so the plain Maven JAR is thin. The manual flow below merges the sample with
 the Zero library JAR into one local test bundle. For distribution, use
 [Maven Shade](https://github.com/qianmo2233/Zero-Docs/blob/main/docs/quickstart.md#package-zero-with-maven-shade); to let Paper resolve Zero
@@ -17,8 +17,8 @@ instead, see [Zero Demo with Paper libraries](../zero-demo-libraries/README.md).
 
 | File | What it is |
 | --- | --- |
-| `examples/zero-demo/target/zero-demo-0.10.0.jar` | Thin Maven JAR: demo classes, resources and `plugin.yml`. Paper cannot load it alone. |
-| `zero-distribution/zero-paper/target/zero-paper-0.10.0.jar` | The Zero library. It has no `plugin.yml`, so Paper cannot load it as a plugin. |
+| `examples/zero-demo/target/zero-demo-0.11.0.jar` | Thin Maven JAR: demo classes, resources and `plugin.yml`. Paper cannot load it alone. |
+| `zero-distribution/zero-paper/target/zero-paper-0.11.0.jar` | The Zero library. It has no `plugin.yml`, so Paper cannot load it as a plugin. |
 | `examples/zero-demo/target/zero-demo-local.jar` | Local test bundle: demo classes and resources plus Zero's `dev/akinova/zero` classes, unrelocated. Deploy only this file. |
 
 ## Prerequisites
@@ -37,9 +37,9 @@ instead, see [Zero Demo with Paper libraries](../zero-demo-libraries/README.md).
 ./mvnw -B -ntp -f examples/zero-demo/pom.xml clean package
 ```
 
-The first command installs the checkout as `dev.akinova:zero-paper:0.10.0` in your local Maven
+The first command installs the checkout as `dev.akinova:zero-paper:0.11.0` in your local Maven
 repository so the sample's `provided` dependency resolves; skip it when that artifact is already
-installed. The second produces `examples/zero-demo/target/zero-demo-0.10.0.jar`.
+installed. The second produces `examples/zero-demo/target/zero-demo-0.11.0.jar`.
 
 ## 2. Assemble the local test JAR
 
@@ -47,7 +47,7 @@ Run from the repository root with JDK 25's `jar`:
 
 ```bash
 out=examples/zero-demo/target
-jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.10.0.jar \
+jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.11.0.jar \
     --dir "$out/zero" dev/akinova/zero
 jar --create --file "$out/zero-demo-local.jar" \
     -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
@@ -179,7 +179,7 @@ and add the thread hand-offs your plugin needs before enabling it on a Folia ser
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Server log says the plugin failed to load or `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-demo-0.10.0.jar` or the library JAR was deployed instead of the bundle. | Deploy only `zero-demo-local.jar`; re-run step 2. |
+| Server log says the plugin failed to load or `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-demo-0.11.0.jar` or the library JAR was deployed instead of the bundle. | Deploy only `zero-demo-local.jar`; re-run step 2. |
 | `ZERO-5004 message catalog directory is missing` or keys such as `zerodemo:spawn.success` appear in chat | `plugins/ZeroDemo/messages/` is missing or empty. | Run step 3 and restart. |
 | `ZERO-5004 missing message key` in the log | The key is absent from the server's catalog copy or from the requested locale. | Compare with [messages/en.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/en.yml) and restore the key. |
 | `/home`, `/shop`, `/kit` or `zero-smoke` are unknown | The plugin did not enable, or another plugin owns the command root. | Check earlier log lines for the activation summary and the failure cause. |

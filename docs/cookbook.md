@@ -1,6 +1,6 @@
 # Cookbook
 
-Focused recipes for common plugin tasks on Zero 0.10.0. Each recipe is a fragment that assumes the
+Focused recipes for common plugin tasks on Zero 0.11.0. Each recipe is a fragment that assumes the
 declarations shown earlier in the same section, plus the services, players and domain objects named
 in the snippet. For a complete project with imports, resources and a build, start from the
 [sample plugin](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/README.md) or the [quick start](quickstart.md).

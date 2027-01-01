@@ -48,6 +48,19 @@ export const docsModules = [
 
 export const sharedPages = [
   {
+    path: "(latest)/zero-core/guides/recipes.md",
+    title: "Custom recipes",
+    description: "Register native recipes and use Zero Ultraft for input costs, dynamic results and automation.",
+    source: "reference/docs/recipes.md"
+  },
+  {
+    path: "(latest)/zero-core/guides/recipes.md",
+    locale: "zh-CN",
+    title: "自定义配方",
+    description: "注册原版配方，用 Zero Ultraft 设置原料消耗、动态产物和自动化规则。",
+    source: "reference/docs/recipes.zh-CN.md"
+  },
+  {
     path: "(latest)/zero-core/getting-started/installation.md",
     locale: "zh-CN",
     title: "安装 Zero",

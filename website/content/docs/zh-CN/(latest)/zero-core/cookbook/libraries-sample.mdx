@@ -9,8 +9,8 @@ description: "验证 Paper 能在插件加载前解析 Zero。"
 
 | 位置 | 声明 | 作用 |
 | --- | --- | --- |
-| [pom.xml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/pom.xml) | `provided` 作用域的 `dev.akinova:zero-paper:0.10.0` | 提供编译期 API；Maven 不会把这些类打进插件 JAR。 |
-| [plugin.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.10.0` | 让 Paper 在加载插件主类前拉取并加载同一坐标。 |
+| [pom.xml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/pom.xml) | `provided` 作用域的 `dev.akinova:zero-paper:0.11.0` | 提供编译期 API；Maven 不会把这些类打进插件 JAR。 |
+| [plugin.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.11.0` | 让 Paper 在加载插件主类前拉取并加载同一坐标。 |
 
 本机执行 `./mvnw install` 只满足第一行。Paper 的解析器使用自己的仓库配置和 `libraries/` 缓存，不会读取构建机的 `~/.m2` 仓库。首次启动时，该确切版本必须能通过 Paper 配置的仓库（或镜像）获取。如果产物没有发布到那里，或服务器无法联网，请改用 [Maven Shade](../getting-started/installation.md#package-zero-with-maven-shade)；同一个插件不要混用两种模式。
 
@@ -29,15 +29,15 @@ description: "验证 Paper 能在插件加载前解析 Zero。"
     ```bash
     ./mvnw -B -ntp install
     ./mvnw -B -ntp -f examples/zero-demo-libraries/pom.xml clean package
-    jar tf examples/zero-demo-libraries/target/zero-demo-libraries-0.10.0.jar
+    jar tf examples/zero-demo-libraries/target/zero-demo-libraries-0.11.0.jar
     ```
 
-    第一条命令把当前检出安装到本地仓库以便编译；若 `dev.akinova:zero-paper:0.10.0` 已能被 Maven 解析，可跳过。确认 JAR 包含 `plugin.yml` 与 `com/example/zerolibraries/LibrariesDemoPlugin.class`，并且**没有** `dev/akinova/zero/` 条目。如果插件 JAR 中包含 Zero，说明它以 Shade 模式构建；每个插件只能选择一种加载方式。
+    第一条命令把当前检出安装到本地仓库以便编译；若 `dev.akinova:zero-paper:0.11.0` 已能被 Maven 解析，可跳过。确认 JAR 包含 `plugin.yml` 与 `com/example/zerolibraries/LibrariesDemoPlugin.class`，并且**没有** `dev/akinova/zero/` 条目。如果插件 JAR 中包含 Zero，说明它以 Shade 模式构建；每个插件只能选择一种加载方式。
 
   </Step>
   <Step title="部署插件并启动服务器">
 
-    停止 Paper 测试服务器，只把 `zero-demo-libraries-0.10.0.jar` 放入 `plugins/`。不要把独立的 `zero-paper-0.10.0.jar` 放进 `plugins/`；它没有 `plugin.yml`，不是服务端插件。启动服务器并确保能访问所配置的仓库，等待 `Done (`。Paper 会在插件主类加载前解析 `dev.akinova:zero-paper:0.10.0`。
+    停止 Paper 测试服务器，只把 `zero-demo-libraries-0.11.0.jar` 放入 `plugins/`。不要把独立的 `zero-paper-0.11.0.jar` 放进 `plugins/`；它没有 `plugin.yml`，不是服务端插件。启动服务器并确保能访问所配置的仓库，等待 `Done (`。Paper 会在插件主类加载前解析 `dev.akinova:zero-paper:0.11.0`。
 
   </Step>
   <Step title="检查日志与插件列表">
@@ -63,17 +63,17 @@ description: "验证 Paper 能在插件加载前解析 Zero。"
 ## 排错
 
 <Accordions>
-  <Accordion title="启动卡在解析 dev.akinova:zero-paper:0.10.0">
+  <Accordion title="启动卡在解析 dev.akinova:zero-paper:0.11.0">
     该版本未发布、服务器无法访问，或镜像缺少 POM/JAR。请把两个产物发布到可访问的仓库、修复服务器镜像配置，或改用 [Maven Shade](../getting-started/installation.md#package-zero-with-maven-shade)。
   </Accordion>
   <Accordion title="插件缺失，或因依赖错误被禁用">
-    部署的 `plugin.yml` 缺少 `libraries:`，或坐标与构建不一致。复制本示例的描述文件，并让两处版本都保持 `0.10.0`。
+    部署的 `plugin.yml` 缺少 `libraries:`，或坐标与构建不一致。复制本示例的描述文件，并让两处版本都保持 `0.11.0`。
   </Accordion>
   <Accordion title="插件加载后出现 NoClassDefFoundError: dev/akinova/zero/...">
     Zero 没有进入插件类路径。检查 Paper 日志中更早的解析错误，并在干净的服务器目录重新执行本示例。
   </Accordion>
   <Accordion title="Zero 出现两份，或发生类冲突">
-    插件同时又 Shade 了 Zero，或 `plugins/` 中放了 `zero-paper-0.10.0.jar`。请只保留一种加载方式，并移除 `plugins/` 中的库 JAR。
+    插件同时又 Shade 了 Zero，或 `plugins/` 中放了 `zero-paper-0.11.0.jar`。请只保留一种加载方式，并移除 `plugins/` 中的库 JAR。
   </Accordion>
   <Accordion title="没有任何命令响应">
     这是预期行为：本示例不注册任何内容。可交互检查请使用[普通 JavaPlugin 示例](./plain-plugin-sample.mdx)或[演示插件](./sample-plugin.mdx)。

@@ -3,13 +3,13 @@ title: "兼容性策略"
 description: "核对平台版本与接入方式，了解 API 契约、重载行为、数据容量和升级要求。"
 ---
 
-本策略适用于 1.0 之前的版本，以 `0.10.0`（资源作用域、物品数据组件与审计整改）为基线，由发布负责人在每次发布时复核。
+本策略适用于 1.0 之前的版本，以 `0.11.0`（原版配方与 Zero Ultraft）为基线，由发布负责人在每次发布时复核。
 
 选择服务端和发行包、规划升级，或判断哪些操作可以在运行中的服务端执行时，请查阅本页。安装步骤见[快速开始](/docs/zero-core/getting-started/installation)，故障恢复步骤见[错误代码目录](/docs/zero-core/development/error-codes)。
 
 - **平台：** Paper `26.3.build.258-stable` 与提供相同 Paper API 的 Folia 构建；Java 25；Adventure `5.2.0` 由服务端提供。
-- **发行包：** `zero-paper` 是唯一必需的发行包，在运行时选择 Paper 或 Folia 后端；`zero-database` 是可选的 SQL 与 MongoDB 存储伴随产物。
-- **API 状态：** `0.10.0` 的公共面在 `0.x` 阶段仍为实验性，包含 110 个顶层与 29 个嵌套公共类型，处于 112/40 预算之内。
+- **发行包：** `zero-paper` 是唯一必需的发行包，在运行时选择 Paper 或 Folia 后端；`zero-database` 提供可选的 SQL 与 MongoDB 存储，`zero-ultraft` 提供可选的高级配方规则。
+- **API 状态：** `0.11.0` 的公共面在 `0.x` 阶段仍为实验性，包含 116 个顶层与 38 个嵌套公共类型，处于 116/40 预算之内。
 - **运行时规则：** 默认在全局线程工作。Folia 的区域与实体状态需要使用显式的 `zero.executors()` 上下文；阻塞式数据库 I/O 在工作线程执行。
 
 [平台](#1-platform-baseline) · [API 行为](#2-status-of-the-public-api) · [临时监听器](#28-temporary-listeners) · [执行上下文](#29-execution-contexts) · [物品数据组件与 typed PDC](#210-item-data-components) · [资源作用域](#211-resource-scopes) · [部署](#3-access-modes) · [重载](#5-reload-semantics) · [持久化](#6-persistence-and-capacity-json-default-optional-database-backends) · [升级](#7-versioning-and-deprecation) · [消息键](#8-framework-message-keys)
@@ -23,6 +23,7 @@ description: "核对平台版本与接入方式，了解 API 契约、重载行�
 | 文本 | Adventure `5.2.0`，由 Paper 或 Folia 提供 | 依赖策略 |
 | Minecraft API 版本 | `1.21`，由接入 Zero 的插件声明 | 示例 `plugin.yml` |
 | 发行包 | `zero-paper`（Paper 和 Folia，运行时选择后端） | `PublishArtifactIT`、`RelocationIT` |
+| 可选发行包 | `zero-ultraft`（[自定义配方规则](../guides/recipes.md)） | `PublishArtifactIT`、工作站行为测试 |
 | 可选发行包 | `zero-database`（JDBC 与 MongoDB 存储，显式迁移；需显式选择） | `PublishArtifactIT`、SQLite 实跑测试与数据库适配器测试 |
 
 服务端兼容性承诺仅覆盖上述 Paper API 基线。插件描述文件中的 `api-version` 字段本身无法证明与更早版本的服务端兼容。扩展支持范围需要单独决策，并提供相应的测试矩阵。
@@ -33,7 +34,7 @@ Folia 使用相同的 API 和不同的运行时后端。`Scheduler.sync` 将任�
 
 ## 2. 公共 API 的状态 [#2-status-of-the-public-api]
 
-[API 索引](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json)记录了各公共类型的状态，包括构建器、登记句柄、失败记录和值变体等公开嵌套类型。`0.10.0` 的公共 API 仍处于**实验阶段**。`Zero` 和 `ZeroBuilder` 的渐进式接入方法复用现有类型。构建强制约束两个预算：**112 个顶层类型**（[ADR-0010](/docs/zero-core/development/adrs/0010-api-budget-and-v02-surface)，ADR-0027 为可选 `data.database` 扩展包提高了预算，ADR-0028 在该预算内加入一个顶层与三个嵌套 PDC 类型）与 **40 个公开嵌套类型**（[ADR-0025](/docs/zero-core/development/adrs/0025-nested-api-budget)）。`0.10.0` 索引当前为 **110 个顶层 + 29 个嵌套 = 139 个公共类型**。嵌套类型与顶层类型一样需要 `@since`、Javadoc 和状态。以 `.internal` 结尾的包没有兼容性保证。
+[API 索引](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json)记录了各公共类型的状态，包括构建器、登记句柄、失败记录和值变体等公开嵌套类型。`0.11.0` 的公共 API 仍处于**实验阶段**。`Zero` 和 `ZeroBuilder` 的渐进式接入方法复用现有类型。构建强制约束两个预算：**116 个顶层类型**（[ADR-0010](/docs/zero-core/development/adrs/0010-api-budget-and-v02-surface)，ADR-0027 为可选 `data.database` 扩展包提高了预算，ADR-0028 在该预算内加入一个顶层与三个嵌套 PDC 类型，ADR-0029 为配方与 Ultraft 扩展提高了顶层预算）与 **40 个公开嵌套类型**（[ADR-0025](/docs/zero-core/development/adrs/0025-nested-api-budget)）。`0.11.0` 索引当前为 **116 个顶层 + 38 个嵌套 = 154 个公共类型**。嵌套类型与顶层类型一样需要 `@since`、Javadoc 和状态。以 `.internal` 结尾的包没有兼容性保证。
 
 各版本的具体变化见[更新日志](/docs/zero-core/development/changelog)和[迁移记录](/docs/zero-core/development/deprecation)。当前方法签名见 [API 参考](/docs/zero-core/api-reference)。
 

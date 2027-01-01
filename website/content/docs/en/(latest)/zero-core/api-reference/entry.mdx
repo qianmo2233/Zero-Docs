@@ -21,6 +21,7 @@ that implements `PlatformFactory`.
 | `executors()` | `ExecutionService` | Global, async, region and entity contexts (`@since 0.9.0`). |
 | `selection()` | `SelectionService` | Live selections and handles (`@since 0.6.0`). |
 | `signals()` | `SignalScope` | Root reactive scope (`@since 0.7.0`). |
+| `recipes()` | `Recipes.Registry` | Plugin-owned [recipe registry](../guides/recipes.md). Use on the global thread. |
 | `scope()` / `scope(String name)` | `ZeroScope` | New top-level resource scope; the name is a diagnostic label, not a lookup key (`@since 0.10.0`; global thread). |
 | `listener(Class<E>)` | `ZeroListener.Builder<E>` | Builder for one temporary listener; building is caller-safe, `register()` requires the global thread (`@since 0.9.0`). |
 | `config(Class<T>)` | `T extends ConfigModel` | The bound `@ConfigFile` model; an undiscovered model is bound on demand on the global thread (`@since 0.2.0`; on-demand binding since `0.8.0`). |
@@ -57,6 +58,7 @@ plugin implements `PlatformFactory`.
 | `itemRenderer(ItemRenderer)` | Replaces the default renderer. The renderer is injected into components and used by the UI backend. |
 | `localeFallback(Locale)` / `localeResolver(LocaleResolver)` | Fallback locale (default `Locale.US`) and per-recipient locale strategy (`localeResolver` `@since 0.2.0`). |
 | `dataFlushTimeout(Duration)` | Positive time limit for `flush()` and transaction commit. Defaults to five seconds; shutdown writes synchronously without the timeout. |
+| `recipeExtension(Recipes.Extension)` | Install a recipe provider such as `Ultraft.extension()` before activation. |
 | `dataBackend(DataBackend)` | Selects an explicit data-store factory instead of the platform JSON store (`@since 0.10.0`). The factory receives its context before activation, is opened on the first data access, and its store is closed with this instance; a backend that performs blocking I/O enforces the off-thread contract itself. |
 | `argument(Class<T>, ArgumentType<T>)` | Registers a command argument type. |
 | `suggestion(String, SuggestionProvider)` | Registers a tab-completion key. |

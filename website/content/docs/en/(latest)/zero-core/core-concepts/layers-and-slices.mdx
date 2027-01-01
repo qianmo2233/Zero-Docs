@@ -32,7 +32,7 @@ without a compile-time dependency on their implementations.
 | --- | --- | --- | --- |
 | `kernel` | `zero-kernel` | Java and Adventure value types | `org.bukkit`, `io.papermc`, `com.mojang`, `net.minecraft` |
 | `api` | `zero-api` | `kernel` | Any implementation module or `bootstrap` |
-| `platform` | `zero-data`, `zero-database`, `zero-bukkit`, `zero-paper-platform` | `api`, `kernel`, lower platform modules; `bootstrap` from the entry module | Be depended on by any other layer |
+| `platform` | `zero-data`, `zero-database`, `zero-ultraft`, `zero-bukkit`, `zero-paper-platform` | `api`, `kernel`, lower platform modules; `bootstrap` from the entry module | Be depended on by any other layer |
 | `bootstrap` | `zero-bootstrap` | `api` and `kernel` | Implementation modules in its compile classpath (`ARCH-Z22`) |
 
 Bootstrap is the composition root: it wires lower-layer internals under the exception in ADR-0006,
@@ -55,10 +55,9 @@ implementations under ADR-0014. Ordinary code crosses slice boundaries through c
 
 A slice imports another slice's contract packages — its root package, `.spi` ports and declared
 subpackages such as `.annotation` — and never another slice's `.internal` packages (`ARCH-Z03`). The
-selection and signal APIs both belong to `runtime` (ADR-0017, ADR-0018). The optional database
-extension is the only public API package in a platform module besides the two platform entry
-packages: `dev.akinova.zero.data.database` belongs to the `data` slice and is compiled in
-`zero-database` (ADR-0027). Core adapters under `zero-data` and `zero-bukkit` are implementation
+selection and signal APIs both belong to `runtime` (ADR-0017, ADR-0018). Two platform extensions expose
+public contracts. `dev.akinova.zero.data.database` belongs to the `data` slice (ADR-0027) and
+`dev.akinova.zero.ultraft` to the `item` slice (ADR-0029). Core adapters under `zero-data` and `zero-bukkit` are implementation
 details.
 
 ## Modules and published artifacts
@@ -68,6 +67,7 @@ details.
 | `zero-kernel` | `zero-kernel` | kernel | no |
 | `zero-api` | `zero-api` | api | no |
 | `zero-data` | `zero-data` | platform | no |
+| `zero-ultraft` | `zero-ultraft` | platform | **yes** — `dev.akinova:zero-ultraft`, optional |
 | `zero-database` | `zero-database` | platform | **yes** — `dev.akinova:zero-database`, optional |
 | `zero-bukkit` | `zero-bukkit` | platform | no |
 | `zero-bootstrap` | `zero-bootstrap` | bootstrap | no |
@@ -75,21 +75,14 @@ details.
 | `zero-distribution/zero-paper` | `zero-paper` | distribution | **yes** — `dev.akinova:zero-paper`; `zero-distribution` is an internal aggregator that never deploys |
 | `zero-qa` | `zero-qa` | gate | no |
 
-The reactor has nine modules: the seven modules that make up the library (including the optional
-`zero-database`), the `zero-distribution` aggregator that builds `zero-paper`, and the `zero-qa`
-gate. Two coordinates are published: `zero-paper` is the core runtime for Paper and Folia, and
-`zero-database` is the optional SQL and MongoDB backend artifact. The dependency direction is
-`zero-paper-platform → zero-bootstrap → zero-api → zero-kernel` and
-`zero-paper-platform → zero-bukkit → zero-data → zero-api → zero-kernel`; the optional
-`zero-database → zero-kernel` is not shaded into core and is selected through
-`ZeroBuilder.dataBackend(...)` (ADR-0027). `zero-qa` depends on all seven library modules, ships no
-production classes and never publishes.
+The reactor has ten top-level modules. Eight library modules provide the contracts and
+implementations. The `zero-distribution` aggregator builds `zero-paper`. The `zero-qa` module
+checks all eight libraries and ships no production classes.
 
-<Callout type="info" title="Two published coordinates, one core runtime">
-`zero-paper` is the only artifact you need for the library and its JSON store. `zero-database` is
-published separately, declares no dependencies, and is never shaded into `zero-paper`; it adds the
-`data.database` public package and the JDBC/MongoDB adapters. A new artifact or module changes this
-table and needs an ADR.
+<Callout type="info" title="Core and two optional extensions">
+`zero-paper` includes JSON storage and native recipes. For SQL or MongoDB, add `zero-database`
+and call `ZeroBuilder.dataBackend(...)`. For [custom crafting rules](../guides/recipes.md),
+add `zero-ultraft` and call `ZeroBuilder.recipeExtension(...)`. Both extensions ship separately.
 </Callout>
 
 `zero-paper` shades `zero-bootstrap`, `zero-paper-platform` and `zero-data` together with their
