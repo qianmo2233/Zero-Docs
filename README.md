@@ -1,58 +1,35 @@
 # ![Zero](docs/assets/zero.svg)
 
-<div align="center">
+Bilingual documentation for the [Zero](https://github.com/qianmo2233/Zero) Java toolkit for Paper and Folia. Use the task guides to build a plugin and the module reference to look up a contract.
 
-**Documentation for the [Zero](https://github.com/qianmo2233/Zero) Java toolkit for Paper and Folia**
+[English documentation](https://qianmo2233.github.io/Zero-Docs/) · [简体中文文档](https://qianmo2233.github.io/Zero-Docs/zh-CN/)
 
-[![Docs](https://github.com/qianmo2233/Zero-Docs/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/qianmo2233/Zero-Docs/actions/workflows/docs.yml)
+| English | 简体中文 |
+| --- | --- |
+| [Getting started](https://qianmo2233.github.io/Zero-Docs/docs/getting-started/) | [快速入门](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/getting-started/) |
+| [Development guides](https://qianmo2233.github.io/Zero-Docs/docs/guides/) | [开发指南](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/guides/) |
+| [Core concepts](https://qianmo2233.github.io/Zero-Docs/docs/concepts/) | [核心概念](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/concepts/) |
+| [Example projects](https://qianmo2233.github.io/Zero-Docs/docs/examples/) | [实战案例](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/examples/) |
+| [Technical reference](https://qianmo2233.github.io/Zero-Docs/docs/api/) | [技术参考](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/api/) |
+| [Troubleshooting](https://qianmo2233.github.io/Zero-Docs/docs/troubleshooting/) | [排错与诊断](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/troubleshooting/) |
+| [Upgrades and migration](https://qianmo2233.github.io/Zero-Docs/docs/migration/) | [升级与迁移](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/migration/) |
 
-[English quick start](docs/quickstart.md) · [中文快速开始](docs/quickstart.zh-CN.md) · [Website development](website/README.md) · [MIT](LICENSE)
+## Edit the site · 参与编写
 
-</div>
+Use the [writing guide](authoring/README.md), [templates](authoring/templates/), [terminology](authoring/terms.md) and [review checklist](authoring/review.md).
+Update both [English](website/content/docs/en/%28latest%29/) and [简体中文](website/content/docs/zh-CN/%28latest%29/) in the same change.
+See the [content inventory](authoring/inventory.md) for what moved and the [0.11.0 verification notes](authoring/verification-0.11.0.md) for tested environments and limits.
 
-## Find a guide · 查找文档
+Use Node.js 24 and the pnpm version in [package.json](website/package.json).
 
-| Topic | English | 简体中文 |
-| :--- | :--- | :--- |
-| HelloZero | [Build your first plugin](docs/quickstart.md) | [创建第一个插件](docs/quickstart.zh-CN.md) |
-| JavaPlugin | [Adopt Zero incrementally][adopt] | [接入现有插件][adopt-zh] |
-| Zero Core | [Guides][guides] · [API reference][api] | [开发指南][guides-zh] · [API 参考][api-zh] |
-| Custom recipes | [Core and Ultraft](reference/docs/recipes.md) | [自定义配方](reference/docs/recipes.zh-CN.md) |
-| Zero Database | [Storage and migrations](docs/database.md) | [数据存储与迁移](docs/database.zh-CN.md) |
-| UltiTools | [Migration guide](docs/migration/ultitools.md) | [迁移指南][migration-zh] |
-
-[Zero 0.11.0](https://github.com/qianmo2233/Zero/releases/tag/0.11.0) is available on GitHub only. Install it locally and shade it into your plugin.
-Browse the [English site](https://qianmo2233.github.io/Zero-Docs/) or [中文文档](https://qianmo2233.github.io/Zero-Docs/zh-CN/).
-
-## Preview the site
-
-Use Node.js 24 and the pnpm version in [package.json](website/package.json). A clone of this
-repository is enough to build the site. The Java project and a running Minecraft server are optional.
-
-```bash
+```sh
 cd website
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [English](http://localhost:3000/) or [简体中文](http://localhost:3000/zh-CN/).
-Run `pnpm types:check` and `pnpm build` before submitting changes. The export check verifies
-page links, redirects, anchors, search results and the public type catalogs.
+[Build, test and archive](website/README.md) · [Framework contribution guide](https://github.com/qianmo2233/Zero/blob/main/CONTRIBUTING.md) · [MIT](LICENSE)
 
-## Where changes belong
+**URL change.** The latest site uses task paths. Old module-first links and bookmarks may stop working. The 0.10.0 archive keeps its original paths.
 
-- **Zero-Docs** owns [tutorials](docs/), the [bilingual articles](website/content/docs/),
-  navigation, search and the Pages workflow. See the [site guide](website/README.md) for archiving and deployment.
-- **[Zero](https://github.com/qianmo2233/Zero)** owns the library, examples, compatibility policy,
-  API index, architecture decisions and release notes. Edit those files in Zero.
-- **[reference/](reference/)** is a generated snapshot of the inputs used for published pages.
-  To update it, run `pnpm import:zero /path/to/Zero` from `website/`, review the diff, then rebuild.
-  The import checks the HelloZero tutorial against the example and resolves each public type to a Java source path.
-
-[adopt]: website/content/docs/en/%28latest%29/zero-core/getting-started/progressive-adoption.mdx
-[adopt-zh]: website/content/docs/zh-CN/%28latest%29/zero-core/getting-started/progressive-adoption.mdx
-[guides]: website/content/docs/en/%28latest%29/zero-core/guides/index.mdx
-[guides-zh]: website/content/docs/zh-CN/%28latest%29/zero-core/guides/index.mdx
-[api]: website/content/docs/en/%28latest%29/zero-core/api-reference/index.mdx
-[api-zh]: website/content/docs/zh-CN/%28latest%29/zero-core/api-reference/index.mdx
-[migration-zh]: website/content/docs/zh-CN/%28latest%29/zero-core/guides/migration-from-ultitools.mdx
+**网址变更。** 最新版按任务组织网址，旧版模块入口和章节书签可能失效。0.10.0 历史归档保留原有路径。

@@ -1,0 +1,17 @@
+---
+title: "升级与迁移"
+description: "按当前版本或原框架确定改动范围。"
+---
+
+升级 Zero、替换 UltiTools 和变更业务表结构是三件事。先选定目标。凡是涉及写入数据的操作，先把备份恢复到单独的测试实例。
+
+## 升级插件
+
+- [版本与变更记录](/docs/migration/changes) — 按版本定位变化和受影响的插件。
+- [升级 Zero](/docs/migration/upgrade) — 先准备恢复方案，再用副本验证升级。
+- [迁移 UltiTools 模块](/docs/migration/ultitools) — 先迁移一条命令和依赖，再搬运存量数据。
+
+## 变更存储
+
+- [执行表结构迁移](/docs/guides/data/migrations) — 首次创建表，再执行一次以确认同一迁移不会重复应用。
+- [事务与持久性](/docs/guides/data/limits) — 先核对后端能力和失败行为，再决定能否使用原子写入。

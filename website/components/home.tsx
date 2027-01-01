@@ -61,26 +61,26 @@ const groups = [
   {
     name: 'Player interaction',
     zh: '玩家交互',
-    slugs: ['commands', 'messages', 'items', 'menus-and-dialogs', 'listeners'],
+    slugs: ['guides/commands', 'guides/messages', 'guides/items', 'guides/menus-and-dialogs', 'guides/listeners'],
   },
   {
     name: 'Data and settings',
     zh: '数据与配置',
-    slugs: ['configuration', 'data', 'query-dsl', 'signals'],
+    slugs: ['guides/configuration', 'guides/data', 'guides/data/queries', 'guides/signals'],
   },
-  { name: 'Runtime', zh: '运行时', slugs: ['scheduling', 'scopes', 'selection', 'errors'] },
+  { name: 'Runtime', zh: '运行时', slugs: ['guides/scheduling', 'guides/scopes', 'guides/selection', 'troubleshooting/errors'] },
 ];
 
 export function Home({ locale }: { locale: Locale }) {
   const zh = locale === 'zh-CN';
   const { version, latestRelease } = projectInfo();
-  const core = (path: string) => localize('/docs/zero-core/' + path, locale);
+  const docs = (path: string) => localize('/docs/' + path, locale);
   const tabs = samples.map((item) => (zh ? item.zh : item.name));
   const cards = [
     {
       sprite: 'grass',
       title: zh ? '快速入门' : 'Getting started',
-      href: core('getting-started'),
+      href: docs('getting-started'),
       text: zh
         ? '安装 Zero，在 Paper 上运行第一条命令。'
         : 'Install Zero and run your first command on Paper.',
@@ -88,26 +88,26 @@ export function Home({ locale }: { locale: Locale }) {
     {
       sprite: 'book',
       title: zh ? '开发指南' : 'Guides',
-      href: core('guides'),
+      href: docs('guides'),
       text: zh
         ? '先从命令和配置入手，再学习菜单和监听器。'
         : 'Build commands, menus, listeners and more with examples.',
     },
     {
       sprite: 'crystal',
-      title: zh ? 'API 参考' : 'API reference',
-      href: core('api-reference'),
+      title: zh ? '技术参考' : 'Technical reference',
+      href: docs('api'),
       text: zh
         ? '查阅类型和方法签名，了解线程约定和用法。'
         : 'Look up types, method signatures and thread requirements.',
     },
     {
       sprite: 'chest',
-      title: zh ? 'Zero 数据库' : 'Zero Database',
-      href: localize('/docs/zero-database', locale),
+      title: zh ? '数据库连接' : 'Connect a database',
+      href: localize('/docs/guides/data/backends', locale),
       text: zh
-        ? '接入 SQL 或 MongoDB，迁移已有数据。'
-        : 'Connect SQL or MongoDB and manage data migrations.',
+        ? '需安装 Zero Database。连接 SQL 或 MongoDB 并管理表结构。'
+        : 'Requires Zero Database. Connect SQL or MongoDB and apply migrations.',
     },
   ] as const;
 
@@ -134,7 +134,7 @@ export function Home({ locale }: { locale: Locale }) {
               )}
             </p>
             <div className="hero-actions">
-              <Link className="game-button primary" href={core('getting-started/installation')}>
+              <Link className="game-button primary" href={docs('getting-started')}>
                 {zh ? '快速开始' : 'Get started'} <Icon name="arrow" size={18} />
               </Link>
               <a className="game-button secondary" href={githubUrl()}>
@@ -152,7 +152,7 @@ export function Home({ locale }: { locale: Locale }) {
                 <Spark />
                 {zh ? '探索文档' : 'Explore the docs'}
               </h2>
-              <Link className="text-link" href={core('cookbook')}>
+              <Link className="text-link" href={docs('examples')}>
                 {zh ? '示例与配方' : 'Examples & recipes'} <Icon name="arrow" size={16} />
               </Link>
             </div>
@@ -180,10 +180,10 @@ export function Home({ locale }: { locale: Locale }) {
                   ? '每个插件都拥有独立的 Zero 实例，无需安装前置插件。继承 ZeroPlugin 自动发现命令，或在现有的 JavaPlugin 里逐个注册。'
                   : 'Each plugin owns its own Zero instance. Extend ZeroPlugin to discover commands automatically or register them in your existing JavaPlugin.'}
               </p>
-              <Link className="text-link" href={core('getting-started/first-plugin')}>
+              <Link className="text-link" href={docs('getting-started/first-plugin')}>
                 {zh ? '编写第一个插件' : 'Build your first plugin'} <Icon name="arrow" size={16} />
               </Link>
-              <Link className="text-link" href={core('getting-started/progressive-adoption')}>
+              <Link className="text-link" href={docs('getting-started/progressive-adoption')}>
                 {zh ? '接入现有插件' : 'Add Zero to an existing plugin'} <Icon name="arrow" size={16} />
               </Link>
             </div>
@@ -193,7 +193,7 @@ export function Home({ locale }: { locale: Locale }) {
                   <ServerCodeBlock code={item.code} lang="java" codeblock={{ title: item.file }} />
                   <div className="sample-note">
                     <span>{zh ? item.translation : item.summary}</span>
-                    <Link href={core('guides/' + item.path)} className="text-link">
+                    <Link href={docs('guides/' + item.path)} className="text-link">
                       {zh ? '阅读指南' : 'Read guide'} <Icon name="arrow" size={15} />
                     </Link>
                   </div>
@@ -208,7 +208,7 @@ export function Home({ locale }: { locale: Locale }) {
                 <Spark />
                 {zh ? '按功能查看' : 'Browse by topic'}
               </h2>
-              <Link href={core('guides')} className="text-link">
+              <Link href={docs('guides')} className="text-link">
                 {zh ? '全部指南' : 'All guides'} <Icon name="arrow" size={16} />
               </Link>
             </div>
@@ -217,7 +217,7 @@ export function Home({ locale }: { locale: Locale }) {
                 <div key={group.name}>
                   <h3>{zh ? group.zh : group.name}</h3>
                   {group.slugs.map((slug) => {
-                    const page = source.getPage(['zero-core', 'guides', slug], locale);
+                    const page = source.getPage(slug.split('/'), locale);
                     return (
                       page && (
                         <Link key={slug} href={page.url}>
@@ -242,13 +242,13 @@ export function Home({ locale }: { locale: Locale }) {
             </p>
             <div className="footer-links">
               {latestRelease && (
-                <Link href={core('development/releases/' + latestRelease)}>
+                <Link href={docs('migration/changes#v' + latestRelease.replaceAll('.', '-'))}>
                   {zh ? '发布说明' : 'Release notes'}
                 </Link>
               )}
-              <Link href={core('advanced/compatibility')}>{zh ? '兼容性策略' : 'Compatibility'}</Link>
-              <Link href={core('development/deprecation')}>{zh ? '升级记录' : 'Upgrade notes'}</Link>
-              <Link href={core('guides/migration-from-ultitools')}>
+              <Link href={docs('api/compatibility')}>{zh ? '兼容性策略' : 'Compatibility'}</Link>
+              <Link href={docs('migration/upgrade')}>{zh ? '升级记录' : 'Upgrade notes'}</Link>
+              <Link href={docs('migration/ultitools')}>
                 {zh ? '从 UltiTools 迁移' : 'Migrate from UltiTools'}
               </Link>
             </div>
@@ -258,8 +258,8 @@ export function Home({ locale }: { locale: Locale }) {
               <Brand />
             </Link>
             <div className="footer-links">
-              <Link href={core('core-concepts')}>{zh ? '核心概念' : 'Core concepts'}</Link>
-              <Link href={core('development/contributing')}>{zh ? '参与贡献' : 'Contributing'}</Link>
+              <Link href={docs('concepts')}>{zh ? '核心概念' : 'Core concepts'}</Link>
+              <Link href={docs('troubleshooting')}>{zh ? '排错与诊断' : 'Troubleshooting'}</Link>
               <a href="https://github.com/qianmo2233/Zero-Docs">Zero-Docs</a>
               <a href={githubUrl('/blob/main/LICENSE')}>MIT</a>
             </div>

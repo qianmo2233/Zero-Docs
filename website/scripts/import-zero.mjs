@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Refresh only inputs published by the site. Normal builds use the reviewed snapshot.
+// Refresh the upstream records used to verify reader documentation. Normal builds use the reviewed snapshot.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, statSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, posix } from 'node:path';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { remark } from 'remark';
 import remarkGfm from 'remark-gfm';
 import { visit } from 'unist-util-visit';
-import { sharedPages } from '../docs.config.mjs';
+import { records } from '../docs.config.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 if (process.argv.length !== 3) throw Error('Usage: pnpm import:zero /path/to/Zero');
@@ -28,19 +28,18 @@ for (const type of index.types) {
 }
 
 // The runnable sample belongs to Zero. Fail the import if a tutorial file has drifted.
-const tutorial = readFileSync(join(root, 'docs/quickstart.md'), 'utf8');
+const tutorial = ['installation', 'first-plugin'].map(slug =>
+  readFileSync(join(root, 'website/content/docs/en/(latest)/getting-started', slug + '.md'), 'utf8')
+).join('\n');
 const files = [...tutorial.matchAll(/^<!-- hello-zero: (\S+) -->\n\n```(?:java|xml|yaml)\n([\s\S]+?\n)^```$/gm)];
 assert.equal(new Set(files.map(match => match[1])).size, 5, 'Expected all five HelloZero files');
 for (const [, file, text] of files) {
   assert.equal(text, read('examples/hello-zero/' + file), 'Update the quick start for ' + file);
 }
 
-const published = new Set(sharedPages.map(page => page.source)
-  .filter(file => file.startsWith('reference/')).map(file => file.slice('reference/'.length)));
-for (const [dir, pattern] of [['docs/adr', /^\d{4}-.+\.md$/], ['docs/releases', /^\d+\.\d+\.\d+\.md$/]]) {
-  for (const name of readdirSync(join(zero, dir))) {
-    if (pattern.test(name)) published.add(dir + '/' + name);
-  }
+const published = new Set(records);
+for (const file of readdirSync(join(zero, 'docs/releases'))) {
+  if (/^\d+\.\d+\.\d+\.md$/.test(file)) published.add('docs/releases/' + file);
 }
 // GitHub readers of the snapshot can still open files that stay exclusively in Zero.
 const markdown = remark().use(remarkGfm);
@@ -75,4 +74,4 @@ writeFileSync(join(staging, 'api-index.json'), JSON.stringify(index, null, 2) + 
 const target = join(root, 'reference');
 rmSync(target, { recursive: true, force: true });
 renameSync(staging, target);
-console.log('Imported Zero ' + version + ' with ' + published.size + ' published records and ' + index.types.length + ' types.');
+console.log('Imported Zero ' + version + ' with ' + published.size + ' reference records and ' + index.types.length + ' types.');

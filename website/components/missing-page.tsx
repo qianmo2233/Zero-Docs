@@ -29,12 +29,12 @@ export function MissingPage({ locale }: { locale?: Locale }) {
         </p>
         <div className="hero-actions">
           {locale !== 'zh-CN' && (
-            <Link className="game-button primary" href="/docs/zero-core">
+            <Link className="game-button primary" href="/docs/getting-started">
               Docs <Icon name="arrow" size={17} />
             </Link>
           )}
           {locale !== 'en' && (
-            <Link className="game-button primary" lang="zh-CN" href="/zh-CN/docs/zero-core">
+            <Link className="game-button primary" lang="zh-CN" href="/zh-CN/docs/getting-started">
               中文文档 <Icon name="arrow" size={17} />
             </Link>
           )}

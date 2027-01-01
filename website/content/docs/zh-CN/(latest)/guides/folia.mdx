@@ -1,0 +1,171 @@
+---
+title: "在 Folia 上调度任务"
+description: "从后台任务返回位置或实体的归属线程。"
+---
+
+先找出要修改的对象。查询过程中实体可能跨区，应用结果时要以实体为调度目标。固定方块则按位置调度。仅仅延迟几个刻不能保证线程归属。
+
+## 选择执行上下文
+
+| 工作 | Zero API | Folia 上下文 |
+| --- | --- | --- |
+| 全局刻、信号、重载、JSON 仓储 | `Scheduler.sync`/`runLater`/`runRepeating`、`executors().global()` | 全局区域线程 |
+| 阻塞 I/O | `Scheduler.runAsync*`、`executors().async()` | 异步调度器；tick 延迟按 50 毫秒/tick 换算 |
+| 位置或区块拥有的状态 | `executors().region(location)` | 拥有创建时捕获区块的 region；不跟随移动的实体 |
+| 实体或玩家拥有的状态 | `executors().entity(entity)` | 拥有该实体的 region；跟随传送，实体移除后停止调度 |
+| 显式结果转交 | `thenOn(Executor)`、`thenOn(Entity)`、`thenOn(Handle)` | 目标实体或区域上下文；handle 需要一次全局转交 |
+
+- `Executor.execute` 与 `executeLater` 永远排队；`isCurrent()` 只报告所有权，不会让动作就地执行。
+  `async().isCurrent()` 恒为 `false`。
+- `then(Consumer)` 在产出值的上下文运行；`thenOn(Entity)` 排到实体的上下文并跳过已 retired 的实体；
+  `thenOn(Handle)` 先在全局线程解析句柄。没有阻塞的 `join()/get()`。
+- 全局重复任务的初始延迟为零时在两类服务端都可工作：Folia 后端会把它归一化为 1 tick，而不是把非法的 0
+  传给全局区域调度器。负延迟会被拒绝。异步重复任务的 0 保持不变。
+- 事件和命令回调会保留服务器调用它们时的上下文，除非显式重新调度。`zero.reload()` 仍要求全局线程，因此应使用 `executors().global().execute(zero::reload)`，不要在可能不拥有全局上下文的回调里直接调用。
+
+## 安全转交事件工作
+
+加入事件监听器可以记录全局活动，而不必保留实时事件或玩家对象。以下示例仅将不可变 UUID 传给已调度任务。
+
+```java
+@Component
+public final class JoinAudit implements Listener {
+    private final Scheduler scheduler;
+    private final Logger logger;
+
+    public JoinAudit(Scheduler scheduler, Logger logger) {
+        this.scheduler = scheduler;
+        this.logger = logger;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        scheduler.sync(() -> logger.info("Joined: " + id));
+    }
+}
+```
+
+必须在原始回调中作出是否取消事件等决定。之后再调度的操作无法更改服务器已经处理的事件。全局回调不得读取实时玩家、实体、背包或方块状态；请先复制普通数据值。
+
+当工作属于具体玩家时，不要绕经全局线程。以下监听器在 Folia 上运行于玩家所属区域，并把更新排回同一个拥有上下文：
+
+```java
+@Component
+public final class JoinWelcome implements Listener {
+    private final ExecutionService executors;
+    private final Messages messages;
+
+    public JoinWelcome(ExecutionService executors, Messages messages) {
+        this.executors = executors;
+        this.messages = messages;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        executors.entity(player).execute(
+                () -> messages.send(player, messages.key("shop.welcome")));
+    }
+}
+```
+
+`executors.entity(player)` 会跟随玩家传送；玩家在任务执行前离开时跳过动作。`PlayerHandle#execute` 是
+handle 形式的等价入口；在已经持有实时 `Player` 的区域回调中，使用 entity executor 可以省去解析句柄。
+
+## Folia 上的句柄与实时选择
+
+实时选择的求值与终端操作（`toList`、`count`、`exists`、`forEach`、`first`、`snapshot`）要求全局线程，其他线程会报告 `ZERO-5005`。`snapshot()` 或 `first()` 的结果会冻结成员关系，可在任意线程读取，但捕获的玩家、实体或区块对象仍是实时对象，仍须遵守服务端自身的线程规则。
+
+句柄的规则比实时选择更宽：
+
+- 访问句柄——`isPresent()`、`health()` 与 `location()` 等属性，以及 `teleport()` 等直接动作——允许在全局线程**或目标所属的 region 线程**执行；其他线程报告 `ZERO-5005`。
+- `PlayerHandle#execute` 与 `EntityHandle#execute` 在全局线程或目标所属 region 解析目标，再把动作排队到拥有该目标的上下文。其他线程调用会报告 `ZERO-5005`。
+- 在区域线程上，目标不存在时无法证明归属，因此句柄访问同样报告 `ZERO-5005`，而不是返回“不存在”。请在全局线程检查存在性。
+- `thenOn(Handle)` 总是先在全局线程解析句柄。区域回调中已经持有实时实体时，优先使用
+  `executors.entity(entity)` 或 `thenOn(Entity)`。
+- `Zero.close()` 之后，实时查询、句柄访问与服务工厂会以 `ZERO-5002` 失败；关闭前取得的快照保留冻结的成员关系并保持可读。
+
+## Folia 上的启用与关闭
+
+`ZeroPlugin` 与 `Zero.close()` 接受 Folia 的启用和关闭上下文，并完成全部清理：作用域、监听器、命令、调度、数据 flush 与平台关闭。关服上下文通过 `server.isStopping()` 判断，不依赖线程名匹配。
+
+插件代码需要注意两点：
+
+- 正常运行时，从区域线程或异步线程显式调用 `close()` 仍会以 `ZERO-5001` 失败。只有启用线程、全局 tick
+  线程和关服上下文会被接受。
+- 不要在区域回调里执行全局线程清理。请用 `executors().global().execute(...)` 交接，并在交接任务运行前停止使用该资源。
+
+## 部署前检查边界
+
+- **选择查询。** 实时查询与句柄属性访问只执行 Zero 的调用约定检查。在 Folia 上仍须遵守服务端的区域和实体归属规则。冻结的选择仍持有实时对象；已经持有实时实体时，entity executor 可以省去额外的句柄解析。
+- **UI 与玩家。** 首次调用 `ui()` 创建 UI 后端，必须在全局线程执行（`ZERO-5001`）。此后在 Folia 上，菜单与对话框操作属于玩家所属区域：请在 `executors().entity(player)` 或玩家命令、事件回调中打开菜单、修改背包或传送，不要移到 `executors().global()`。区块拥有的方块或状态使用
+  `executors().region(location)`。region executor 不跟随移动的实体；目标是实体时请切换为 entity executor。
+- **跨区域工作。** 一个玩家区域上的回调不得修改另一个玩家的背包、另一个区域的方块或全局状态。为每个拥有者分别使用 `thenOn` 或新的 executor。
+- **清理。** 玩家缓存监听器在退出事件线程就是全局线程时直接清理条目。Folia 的退出事件可能运行在区域线程上；此时运行时会通过 `scheduler.sync(...)` 把整个 purge（含 `AutoCloseable` 值的 `close()`）交回全局线程，只有关服时调度器已关闭才回退到事件线程。手写的退出监听器必须自行通过
+  `executors().global()` 做同样的交接。根信号会在 Zero 关闭时释放。资源作用域同样归全局线程所有：区域回调把关闭交给 `executors().global().execute(scope::close)`，期间不要继续使用该作用域。参见
+  [资源作用域](/docs/guides/scopes)。
+- **测试。** 请测试位于不同区域的玩家、跨区域移动、排队工作执行期间退出，以及仍有异步任务时禁用插件。
+
+## 测试 Folia 路径
+
+<Steps>
+  <Step>
+    **无需服务端验证 bundle。** 在仓库根目录运行 `scripts/folia-smoke.sh --bundle-only`。脚本会构建并
+    验证自包含演示包（其描述文件声明 `folia-supported: true`），不需要服务端或 secret。
+  </Step>
+  <Step>
+    **运行真实服务端 smoke。** 在 `FOLIA_JAR` 提供服务端 JAR，或设置 `FOLIA_DOWNLOAD_URL` 后运行
+    `scripts/folia-smoke.sh`。脚本会等待服务端就绪、执行 `zero-smoke`，要求出现 `ZERO-SMOKE OK` 并
+    干净停服；分阶段超时或插件加载、启用、禁用错误都会让脚本失败。
+  </Step>
+  <Step>
+    **自行验证区域交互。** smoke 流程是控制台检查。请补充测试或人工清单，覆盖位于不同区域的玩家、
+    跨区域传送、排队工作执行期间退出，以及仍有异步任务时禁用插件。CI 每次构建都会运行 bundle 检查；
+    未配置下载地址时真实服务器步骤会明确标记为跳过，因此构建通过本身不能证明你的区域逻辑正确。
+  </Step>
+</Steps>
+
+0.10.0 审计在 Folia 26.3 build 31 上运行了真实 smoke，验证了关闭、调度、命令、数据以及物品/作用域探针，但未覆盖实时玩家交互。[Folia 冒烟脚本](https://github.com/qianmo2233/Zero/blob/main/scripts/folia-smoke.sh)
+与 [Zero Demo](/docs/examples/demo) 是构建 Folia 演示包的起点。
+
+共享的调度器契约见[运行时与线程模型](/docs/concepts/runtime-and-threading)，平台承诺见
+[兼容性策略](/docs/api/compatibility)。
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 异步加载后回到玩家上下文 [#case-return-to-player]
+
+如果值只需要读取一次，并且必须回到玩家上下文，`ExecutionService` 比信号更直接。供应商在工作线程运行；`thenOn(player, ...)` 在玩家所属上下文交付（Paper 上为主线程，Folia 上为玩家所在区域）。
+
+```java
+@Component
+public final class ProfileLoader {
+    private final ExecutionService executors;
+    private final PlayerDatabase database;
+    private final Logger logger;
+
+    public ProfileLoader(ExecutionService executors, PlayerDatabase database, Logger logger) {
+        this.executors = executors;
+        this.database = database;
+        this.logger = logger;
+    }
+
+    public void load(Player player) {
+        UUID id = player.getUniqueId();
+        executors.async(() -> database.load(id))
+                .thenOn(player, profile -> player.sendMessage("Level: " + profile.level()))
+                .onError(failure -> logger.log(Level.WARNING, "Could not load " + id, failure));
+    }
+}
+```
+
+`executors.entity(player)` 会跟随玩家传送，并在玩家离开后跳过动作；`Zero.close()` 会取消排队中的执行。`onError` 在产出上下文运行，因此需要在错误处理中操作玩家时，必须显式用 `thenOn(player, ...)` 或 `executors.entity(player).execute(...)` 转交。供应商不得访问实时服务器状态：使用 JSON 存储时，仓库和配置访问应留在全局线程；使用数据库后端时，仓库调用本身应放在工作线程。在 Folia 区域处理器中，应优先使用实时 `Player` 和 `executors.entity(player)`。
+
+## 验证结果
+
+分别在玩家跨区和离线后重复操作，记录每次测试的服务端构建号。
+
+**相关文档** · [判断操作的线程归属](/docs/concepts/runtime-and-threading) · [执行上下文](/docs/api/zero-core/execution)

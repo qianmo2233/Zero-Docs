@@ -30,23 +30,26 @@ export default function DefaultSearchDialog(props: SharedProps) {
   const zh = locale === 'zh-CN';
   const suggestions = useMemo(() => {
     const language = zh ? 'zh-CN' : 'en';
+    const archive = version === '0.10.0';
     return [
-      ['zero-core/getting-started', zh ? '快速入门' : 'Getting started'],
-      ['zero-core/guides/commands', zh ? '命令' : 'Commands'],
-      ['zero-core/api-reference', zh ? 'API 参考' : 'API reference'],
-      ['zero-database', 'Zero Database'],
+      [archive ? 'zero-core/getting-started' : 'getting-started', zh ? '快速入门' : 'Getting started'],
+      [archive ? 'zero-core/guides/commands' : 'guides/commands', zh ? '命令' : 'Commands'],
+      [archive ? 'zero-core/api-reference' : 'api', zh ? 'API 参考' : 'API reference'],
+      [archive ? 'zero-database' : 'guides/data/backends', 'Zero Database'],
     ].map(([id, content]) => {
-      const [module, ...path] = id.split('/');
       return {
         type: 'page' as const,
         id,
         content,
-        url: docsHref(language, version, module, path.join('/')),
+        url: docsHref(language, version, id),
       };
     });
   }, [zh, version]);
   const search = useStaticSearch({
     locale,
+    // Filter before ranking: archived hits must not exhaust the result limit.
+    tag: version ?? 'latest',
+    search: { limit: 120, groupBy: { properties: ['page_id'], maxResult: 3 } },
     from: withBasePath('/api/search'),
   });
   // Saved pages keep their URL in the static index. Scope results to the

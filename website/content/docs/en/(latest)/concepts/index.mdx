@@ -1,0 +1,17 @@
+---
+title: "Core concepts"
+description: "Understand what Zero owns, when services exist and where work runs."
+---
+
+Follow a single request from plugin activation through dependency resolution to a server callback. When debugging, first identify the lifetime of the object in question, then the thread allowed to touch it.
+
+## Start and stop
+
+- [Activation and shutdown](/docs/concepts/lifecycle) — Find where a registration becomes live and where cleanup belongs.
+- [Dependency resolution](/docs/concepts/dependency-injection) — Trace a constructor argument back to a declared component or service.
+- [Choose a plugin entry point](/docs/concepts/platform-and-access-modes) — Match lifecycle control to how the server loads your library.
+
+## Reason about failures
+
+- [Who owns this operation?](/docs/concepts/runtime-and-threading) — Separate server state from database and network work.
+- [Failures and compatibility](/docs/concepts/errors-and-api-stability) — Distinguish an invalid declaration from a changed API contract.

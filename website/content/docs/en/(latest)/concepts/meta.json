@@ -1,0 +1,11 @@
+{
+  "title": "Core concepts",
+  "pagesIndex": "index",
+  "pages": [
+    "lifecycle",
+    "dependency-injection",
+    "platform-and-access-modes",
+    "runtime-and-threading",
+    "errors-and-api-stability"
+  ]
+}

@@ -1,0 +1,244 @@
+---
+title: "Backends and migrations"
+description: "Look up backend factories, migration contracts and operational limits."
+extension: zero-database
+---
+
+Add `dev.akinova:zero-database` at the same version as `zero-paper`. `database.migrations().scan(packageName)` discovers declarations. The explicit `run()` call applies pending changes. Establish the backend and choose a worker thread before making blocking calls.
+
+## Minimal use
+
+Use the attached SQL backend on a worker, before exposing data-dependent commands. Check for pending migrations again after a restart.
+
+```java
+var pending = database.migrations().scan("com.example.homes.migrations");
+int applied = pending.run();
+```
+
+<include cwd>content/generated-assets/api-catalog/en/database.md</include>
+
+## Entry points
+
+| Type | Factory | Notes |
+| --- | --- | --- |
+| `ZeroDatabase` | `jdbc(namespace, database, dataSource)` | Uses the thread context class loader for migration package scans. `database` must be `MYSQL`, `POSTGRESQL` or `SQLITE`. |
+| `ZeroDatabase` | `jdbc(namespace, database, dataSource, classLoader)` | Pass the plugin class loader when migrations live in the plugin JAR. |
+| `MongoZeroDatabase` | `mongo(namespace, client, databaseName)` | Uses the thread context class loader for migration package scans. `databaseName` must not be blank. |
+| `MongoZeroDatabase` | `mongo(namespace, client, databaseName, classLoader)` | Pass the plugin class loader when migrations live in the plugin JAR. |
+
+Both classes expose the same surface after construction:
+
+| Member | Returns | Meaning |
+| --- | --- | --- |
+| `migrations()` | `MigrationManager` / `MongoMigrationManager` | The explicit migration manager bound to this backend. |
+| `attach(DataBackendContext)` | `void` | `DataBackend` hook: Zero calls it during `enable()` before the store opens, so the thread guard is active early. |
+| `open(DataBackendContext)` | `DataStore` | `DataBackend` hook: Zero calls it on the first data access on the server global thread; the returned store is owned by Zero and closed at shutdown. |
+| `toString()` | `String` | Diagnostic label such as `ZeroDatabase[MYSQL, namespace=my_plugin]` or `MongoZeroDatabase[database=my_plugin, namespace=my_plugin]`. |
+
+Factory rules:
+
+- `namespace` matches `[a-z0-9_]{1,96}`; a bad value throws `IllegalArgumentException`. It scopes
+  migration history together with the database kind and, on MongoDB, the `zero_counters`
+  sequence. Keep it stable across releases.
+- `ZeroDatabase.jdbc` rejects any kind that is not SQL (`MONGODB` throws `IllegalArgumentException`);
+  `MongoZeroDatabase` always targets `MONGODB`.
+- The factories do not contact the database and perform no blocking I/O. The store opens lazily on
+  the first `zero.dataStore()` or `zero.data(...)`.
+- One backend instance belongs to one `Zero` instance. Create a new instance for each `Zero`.
+- The caller owns the `DataSource` or `MongoClient`; Zero never loads a driver, parses a URL,
+  downloads an artifact or closes that source.
+
+## DatabaseKind
+
+`DatabaseKind` is an enum in `dev.akinova.zero.data.database`. The kind selects SQL syntax and
+migration targeting; it is never inferred from a JDBC URL or driver class name.
+
+| Constant | `isSql()` | Supported product | DDL transactions | Backend entry |
+| --- | --- | --- | --- | --- |
+| `MYSQL` | `true` | MySQL 8 or newer | No; DDL may commit implicitly | `ZeroDatabase.jdbc(...)` |
+| `POSTGRESQL` | `true` | PostgreSQL 14 or newer | Yes | `ZeroDatabase.jdbc(...)` |
+| `SQLITE` | `true` | SQLite 3 | Yes | `ZeroDatabase.jdbc(...)` |
+| `MONGODB` | `false` | MongoDB | Not applicable; migrations are not transactionally wrapped | `MongoZeroDatabase.mongo(...)` |
+
+- A migration declares its target with `@Migration(database = ...)`. Migrations for another kind
+  are ignored by the backend; a migration class that targets this kind but implements the wrong
+  interface fails the scan with `ZERO-3109`.
+- Migration history is keyed by namespace **and** target kind, so the same database can host
+  migrations for different products without colliding.
+- Changing the entity's `@Table` name, the kind or the namespace does not rename existing tables or
+  convert data. Schema layout and type compatibility stay owned by the migrations.
+- MongoDB is isolated in `MongoZeroDatabase` and its migration types; a SQL-only plugin never
+  loads the MongoDB driver.
+
+## Lifecycle and threads
+
+`DataBackend` is the core SPI. Zero calls `attach(context)` during `enable()` and `open(context)`
+when the store is first needed; the returned `DataStore` is closed by `Zero.close()`. See the
+[core data API](/docs/api/zero-core/data) for `DataBackend` and
+`DataBackendContext`.
+
+- **Opening is cheap.** The store's `open` must not perform blocking I/O. `ZeroDatabase` and
+  `MongoZeroDatabase` only capture the connection source; the first data operation opens
+  connections or starts a session.
+- **Global thread for initialization.** The first `zero.dataStore()` or `zero.data(...)` must run
+  on the server global thread (`ZERO-5001` otherwise). Resolve repositories there.
+- **Off-main for data work.** Reads, writes, queries, transactions and migrations reject the server
+  main thread with `ZERO-3107` once the backend is attached. Run them through
+  `zero.executors().async()` or another worker executor.
+- **Thread guard timing.** `attach(context)` enables the guard before the store exists, so a
+  migration run after `enable()` is checked even if no repository has been opened yet. Calling
+  migrations before `enable()` bypasses the guard and blocks the server; do not do it.
+- **Store ownership.** `Zero.close()` closes the store. Calling `dataStore().close()` yourself
+  skips the runtime's lifecycle ordering and is not supported. The plugin's pool or client must be
+  closed separately (see the [backend guide](/docs/guides/data/backends)).
+
+<Callout type="warn" title="The factory does not open the store">
+`ZeroDatabase.jdbc(...)` and `MongoZeroDatabase.mongo(...)` are caller-safe and lazy. Creating a
+backend does not check credentials, connectivity or schema; the first query reveals a missing
+table or collection as `ZERO-3110`, and connection problems as `ZERO-3108`.
+</Callout>
+
+## Migration contracts
+
+### `@Migration`
+
+```java
+@Migration(value = "001_create_homes", database = DatabaseKind.SQLITE)
+public final class CreateHomes implements SqlMigration { ... }
+```
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `value` | `String` | Stable identifier, unique per namespace and target, sorted lexicographically. Must be non-blank and at most 191 characters; use a fixed-width numeric prefix. |
+| `database` | `DatabaseKind` | Product this migration targets. |
+
+A migration class must be a public concrete top-level class with a public no-argument constructor
+and implement `SqlMigration` for a SQL kind or `MongoMigration` for `MONGODB`. Abstract, inner
+(`$`), package-private and private-constructor classes fail with `ZERO-3109`. Duplicate
+identifiers in one scan fail before any migration runs. There are no checksums; never rename,
+reorder or reuse an identifier after it has been applied.
+
+### `SqlMigration`
+
+| Method | Meaning |
+| --- | --- |
+| `up(SqlMigrationContext)` | Applies the schema change. The manager runs it on the caller's off-main thread. |
+| `down(SqlMigrationContext)` | Reverts the change. Only `revertLast()` invokes it. |
+
+The manager creates one instance per execution and does not reuse it. Any exception thrown by
+`up` or `down` is wrapped in `ZERO-3109`, the history row becomes `FAILED` or `REVERT_FAILED`, and
+later runs are blocked until an operator repairs the schema and history. On SQLite and PostgreSQL
+the call runs inside a transaction; on MySQL DDL may commit implicitly.
+
+### `MongoMigration`
+
+| Method | Meaning |
+| --- | --- |
+| `up(MongoMigrationContext)` | Creates collections, indexes and validators with the MongoDB driver API. |
+| `down(MongoMigrationContext)` | Reverts them. Only `revertLast()` invokes it. |
+
+MongoDB migrations are not wrapped in a multi-document transaction; a failure can leave partial
+changes and a `FAILED` history row. A repository refuses a collection that no migration created
+(`ZERO-3110`), so `up` must create every entity collection before data operations run.
+
+### Migration contexts
+
+<TypeTable
+  type={{
+    'SqlMigrationContext.execute(sql, parameters...)': {
+      type: 'int', required: true,
+      description: 'Executes one SQL statement with positional parameters and returns the affected-row count (DDL returns 0). UUID and enum parameters bind as canonical strings; other values use PreparedStatement.setObject.',
+      parameters: [
+        { name: 'sql', description: 'SQL text with positional placeholders.' },
+        { name: 'parameters', description: 'Positional values; may be empty.' },
+      ],
+    },
+    'SqlMigrationContext.connection()': {
+      type: 'Connection', required: true,
+      description: 'The transaction-bound JDBC connection for queries or product-specific calls. Do not close it, commit or roll it back, or change its auto-commit mode.',
+    },
+    'MongoMigrationContext.database()': {
+      type: 'MongoDatabase', required: true,
+      description: 'The target database handle. Do not close the owning MongoClient.',
+    },
+  }}
+/>
+
+Both contexts are valid only for the duration of one `up` or `down` call and may be used only on
+the migration's asynchronous thread. The manager owns the transaction state; a migration body must
+not start, commit or roll back a transaction or change auto-commit.
+
+### History and report types
+
+There are no public migration report, history or status types. `MigrationManager.run()` and
+`MongoMigrationManager.run()` return the `int` number of migrations applied by that call, and
+`revertLast()` returns a `boolean`. Status values (`APPLIED`, `RUNNING`, `FAILED`, `REVERTING`,
+`REVERT_FAILED`) and the reserved `zero_migrations` table or collection are internal storage that
+operators may inspect or repair in a maintenance window, as described in
+[Explicit migrations](/docs/guides/data/migrations). Do not read or change history from application
+code.
+
+## Migration managers
+
+`MigrationManager` is created by `ZeroDatabase.migrations()`; `MongoMigrationManager` by
+`MongoZeroDatabase.migrations()`. Both are configured with `scan(...)` and applied with `run()`.
+They are not thread-safe: configure and apply from one thread at a time.
+
+<TypeTable
+  type={{
+    'scan(packagePrefixes...)': {
+      type: 'MigrationManager / MongoMigrationManager', required: true,
+      description: 'Adds packages to scan for @Migration classes; calls accumulate and overlapping prefixes are deduplicated. Package prefixes must be valid Java package names. Caller-safe.',
+      parameters: [
+        { name: 'packagePrefixes', description: 'Package names such as com.example.plugin.migrations; subpackages are included.' },
+      ],
+    },
+    'run()': {
+      type: 'int', required: true,
+      description: 'Validates history, claims and applies pending migrations in identifier order and returns how many this call applied. Repeated calls return 0. Blocking and off-main only (ZERO-3107).',
+    },
+    'revertLast()': {
+      type: 'boolean', required: true,
+      description: 'Runs down for the last applied migration and removes its history row, making it pending again. Returns false when nothing is applied. Blocking, off-main only and never automatic.',
+    },
+  }}
+/>
+
+Failure codes from `run()` and `revertLast()`:
+
+- `ZERO-3107` — called on the server main thread.
+- `ZERO-3108` — connection, pool or history storage failure outside a migration body.
+- `ZERO-3109` — invalid migration class, duplicate identifier, history not a prefix of the
+  registered migrations, dirty state, or a failing `up`/`down`.
+- `ZERO-3110` — schema mismatch while a migration reads or writes the application schema (wrapped
+  in `ZERO-3109` when it happens inside the migration body).
+- `ZERO-3111` — a constraint violation inside a migration statement (wrapped in `ZERO-3109`).
+
+Concurrency and history behaviour (atomic claim, the 30-second wait, prefix validation, dirty
+states and repair) is specified in [Explicit migrations](/docs/guides/data/migrations).
+
+## Operational limits
+
+- **Transactions need a real deployment.** SQL uses one JDBC connection and rejects the main
+  thread. MongoDB requires a replica set or sharded cluster; `DataStore.transaction()` on a
+  standalone deployment fails with `ZERO-3112`. Transactions are bound to the opening thread,
+  cannot nest and cannot span stores or `Zero` instances.
+- **No schema inference.** `@Column(key = true)` and `unique = true` do not create constraints.
+  Write `PRIMARY KEY`, `UNIQUE`, `NOT NULL` and indexes in migrations. A missing table, collection
+  or column surfaces as `ZERO-3110`; a schema constraint violation surfaces as `ZERO-3111`.
+- **No implicit collection creation.** MongoDB repositories refuse a collection that no migration
+  created. The framework creates `zero_migrations` and `zero_counters` on demand; do not reuse
+  those names for entities.
+- **MySQL DDL is not atomic.** A failed MySQL migration can leave partial schema changes alongside
+  a dirty history row. SQLite and PostgreSQL roll DDL back with the migration transaction.
+- **SQLite concurrency.** Enable WAL and a busy timeout on every connection when more than one
+  connection or process touches the file. Lock timeouts surface as `ZERO-3108`.
+- **Drivers and pools are yours.** Zero does not pool connections, load drivers, retry failed
+  connections or close your `DataSource` / `MongoClient`. Close them in the plugin lifecycle after
+  data activity has stopped.
+
+Read [Backends and connections](/docs/guides/data/backends) for product setup,
+[Explicit migrations](/docs/guides/data/migrations) for the full history and repair procedure, and
+[Transactions and limits](/docs/guides/data/limits) for query, type, transaction and deployment limits.
+
+**Related pages** · [Connect a database](/docs/guides/data/backends) · [Apply a schema migration](/docs/guides/data/migrations) · [Repository and query](/docs/api/zero-core/data)

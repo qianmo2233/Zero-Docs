@@ -1,21 +1,5 @@
-import { docsModules } from '../docs.config.mjs';
 import { isArchivedVersion, isReleaseVersion } from './versions.mjs';
 import type { Locale } from './shared';
-
-export const docsModuleIds = docsModules.map((module) => module.id);
-export const defaultDocsModule = docsModules[0].id;
-
-// Sections that existed before the module tab was introduced. Old unversioned
-// URLs for these sections redirect to the equivalent page in Zero Core.
-export const legacySections = new Set([
-  'getting-started',
-  'guides',
-  'core-concepts',
-  'cookbook',
-  'advanced',
-  'api-reference',
-  'development',
-]);
 
 type ParsedDocsPath = {
   locale: Locale;
@@ -59,11 +43,11 @@ export function parseDocsPath(path: string): ParsedDocsPath | null {
 function contentSegments(segments: string[]) {
   let rest = segments;
   if (rest[0] && isArchivedVersion(rest[0])) rest = rest.slice(1);
-  if (rest[0] && docsModuleIds.includes(rest[0])) rest = rest.slice(1);
+  if (segments[0] === '0.10.0') rest = rest.slice(1);
   return rest;
 }
 
-/** Slugs below the active module, without a version or module prefix. */
+/** Slugs without a version or the historical module prefix. */
 export function contentSlugs(segments: string[]) {
   return contentSegments(segments);
 }
@@ -94,59 +78,57 @@ export function isVersionLandingSlugs(segments: string[]) {
 export function docsHref(
   locale: Locale,
   version: string | undefined,
-  moduleId: string,
-  rest = '',
+  path: string,
 ) {
-  const localePrefix = locale === 'en' ? '' : `/${locale}`;
-  const versionPrefix = version ? `/${version}` : '';
-  const suffix = rest ? `/${rest.replace(/^\/+|\/+$/g, '')}` : '';
-  return `${localePrefix}/docs${versionPrefix}/${moduleId}${suffix}`;
+  return [locale === 'en' ? '' : `/${locale}`, 'docs', version, path]
+    .filter(part => part !== undefined).join('/');
 }
 
 export function versionLandingHref(locale: Locale, version: string | undefined) {
-  return docsHref(locale, version, defaultDocsModule);
+  return docsHref(locale, version, version === '0.10.0' ? 'zero-core' : 'getting-started');
 }
 
-/**
- * Keep site-internal documentation links inside the version and module the
- * reader is already in. Explicit version links are left untouched.
- */
+/** Bind versionless links in a snapshot to that snapshot, including query strings and fragments. */
 export function scopeDocsHref(href: string, pageUrl: string, locale: Locale) {
-  if (!href.startsWith('/')) return href;
   const target = parseDocsPath(href);
-  if (!target || target.segments.length === 0) return href;
-
-  const current = parseDocsPath(pageUrl);
-  const currentVersion = current && isArchivedVersion(current.segments[0] ?? '')
-    ? current.segments[0]
-    : undefined;
-  const explicitVersion = isReleaseVersion(target.segments[0] ?? '');
-  let segments = target.segments;
-
-  if (!explicitVersion) {
-    const first = segments[0];
-    if (docsModuleIds.includes(first)) {
-      segments = [first, ...segments.slice(1)];
-    } else if (legacySections.has(first)) {
-      segments = [defaultDocsModule, ...segments];
-    } else {
-      segments = [defaultDocsModule, ...segments];
-    }
-    if (currentVersion) segments = [currentVersion, ...segments];
-  }
-
-  const targetLocale = target.hasLocale ? target.locale : locale;
-  const localePrefix = targetLocale === 'en' ? '' : `/${targetLocale}`;
-  return `${localePrefix}/docs/${segments.join('/')}${target.suffix}`;
+  if (!target?.segments.length) return href;
+  const version = isReleaseVersion(target.segments[0]) ? undefined : versionOfPath(pageUrl);
+  const path = target.segments.join('/');
+  return docsHref(target.hasLocale ? target.locale : locale, version, path) + target.suffix;
 }
 
-/** A pre-module URL for a current Zero Core page, if one existed. */
-export function legacyAliasSlugs(segments: string[]) {
-  if (segments[0] !== defaultDocsModule) return null;
-  if (!segments[1] || !legacySections.has(segments[1])) return null;
-  return segments.slice(1);
-}
+// Only used by the version selector. These are topics inside the frozen tree,
+// not redirect aliases on the current site.
+const archivedTopics: Record<string, string> = {
+  'zero-core': 'getting-started',
+  'zero-core/getting-started/troubleshooting': 'troubleshooting/first-run',
+  'zero-core/guides/errors': 'troubleshooting/errors',
+  'zero-core/guides/query-dsl': 'guides/data/queries',
+  'zero-core/guides/migration-from-ultitools': 'migration/ultitools',
+  'zero-core/advanced/folia-and-regions': 'guides/folia',
+  'zero-core/advanced/custom-platform': 'guides/platforms',
+  'zero-core/advanced/spi-and-adapters': 'guides/adapters',
+  'zero-core/advanced/performance-and-capacity': 'api/capacity',
+  'zero-core/advanced/compatibility': 'api/compatibility',
+  'zero-core/cookbook': 'examples',
+  'zero-core/cookbook/sample-plugin': 'examples/demo',
+  'zero-core/cookbook/libraries-sample': 'examples/libraries',
+  'zero-core/cookbook/plain-plugin-sample': 'examples/plain',
+  'zero-core/development/error-codes': 'troubleshooting/codes',
+  'zero-core/development/deprecation': 'migration/upgrade',
+  'zero-core/development/changelog': 'migration/changes',
+};
 
-export function targetSlugForLegacy(aliasSlugs: string[]) {
-  return [defaultDocsModule, ...aliasSlugs];
+export function topicOf(path: string) {
+  const parsed = parseDocsPath(path);
+  if (!parsed) return;
+  const [first, ...rest] = parsed.segments;
+  if (first !== '0.10.0') return (isReleaseVersion(first) ? rest : parsed.segments).join('/');
+  const key = rest.join('/');
+  if (archivedTopics[key]) return archivedTopics[key];
+  return key
+    .replace(/^(zero-core|zero-database)\/api-reference\b/, 'api/$1')
+    .replace(/^zero-database\/guides\//, 'guides/data/')
+    .replace(/^zero-core\/core-concepts\b/, 'concepts')
+    .replace(/^zero-core\//, '');
 }

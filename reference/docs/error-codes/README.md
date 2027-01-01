@@ -4,8 +4,8 @@ Status: active. Baseline: `0.11.0`. Owner: diagnostics owner. Review: every new 
 every release.
 
 Look up the code from the exception, command response or server log. For a failed startup
-without a code, begin with [first-run checks](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/getting-started/troubleshooting.mdx).
-The [error handling guide](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/guides/errors.mdx) covers recovery and test cases.
+without a code, begin with [first-run checks](https://qianmo2233.github.io/Zero-Docs/docs/troubleshooting/first-run/).
+The [error handling guide](https://qianmo2233.github.io/Zero-Docs/docs/troubleshooting/errors/) covers recovery and test cases.
 
 ## Read a failure
 
@@ -18,7 +18,7 @@ The [error handling guide](https://github.com/qianmo2233/Zero-Docs/blob/main/web
 - **After a reload**, inspect `ReloadReport.failures()` for config and timing errors. Check the
   server log separately for catalog warnings. See [reload behavior](../../COMPATIBILITY.md#5-reload-semantics).
 - **After a storage error**, pause writes and preserve a copy of the affected files.
-  Check [data recovery](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/guides/data.mdx) before replaying an operation.
+  Check [data recovery](https://qianmo2233.github.io/Zero-Docs/docs/guides/data/) before replaying an operation.
 
 ## Format and logging
 

@@ -1,0 +1,103 @@
+---
+title: "Failures and compatibility"
+description: "Distinguish an invalid declaration from a changed API contract."
+---
+
+Check the point of failure before looking for a replacement method. A rejected declaration can stop activation, a failed reload can leave the old state intact, and a linkage error can precede both. Compare the artifact and compile versions first on upgrades.
+
+## Reading a failure
+
+A `ZeroException` carries an `ErrorCode`. A declaration failure can also carry several `Diagnostic`
+entries, each with `code()`, `location()`, `message()` and a single-line `format()`. The exception
+code is the first diagnostic's code when the list is non-empty; `ZERO-1100` is the general
+declaration-failure code. An example report for two invalid fields:
+
+```text
+2 declaration error(s):
+ZERO-2102 plugins/Shop/config.yml:shop.stock: expected 1..99, got 0
+ZERO-2102 plugins/Shop/config.yml:shop.title: must not be empty
+```
+
+Discovery checks every candidate class, a configuration bind reports all field errors in that model,
+command compilation validates every command class before registering any route, and player-cache
+validation reports every invalid field. Container injection and `@Scheduled` validation stop at the
+first error, so a later activation pass can reveal more problems after you fix the first. Read
+**every** entry in `diagnostics()`.
+
+A plain plugin can add context while preserving the startup failure for the server:
+
+```java
+try {
+    zero = builder.enable();
+} catch (ZeroException failure) {
+    getLogger().severe("Shop startup failed with " + failure.code().code());
+    failure.diagnostics().forEach(d -> getLogger().severe(d.format()));
+    throw failure;
+}
+```
+
+<Callout type="warn" title="Do not swallow an activation failure">
+Rethrow the failure or disable the plugin. Swallowing it lets the server mark the plugin enabled
+although its runtime was rolled back, leaving commands, listeners and scheduled tasks missing.
+Keep the original cause when reporting a failure.
+</Callout>
+
+Builder misuse can throw standard Java exceptions. Duplicate argument parsers, suggestion keys,
+cooldown keys, schedule keys or converters fail with `IllegalArgumentException`; calling `zero()`
+before activation, reusing an already enabled builder, or calling `Zero.builder(plugin)` on a plugin
+that implements no `PlatformFactory` fails with `IllegalStateException`.
+
+## Recovery depends on the operation
+
+- **Startup.** Fix all diagnostics from the failed step, then restart. [Rollback](/docs/concepts/lifecycle)
+  releases previously registered resources. A failed activation does not leave a running instance.
+- **Reload.** Inspect `ReloadReport.failures()` and catalog warnings. A model rejected during
+  validation keeps its previous values. A failed `onReload()` hook sees values already installed. A
+  failing timing provider keeps the previous schedule.
+- **Commands.** A handler exception logs `ZERO-1106` and sends an error receipt. Binding, permission
+  and sender failures produce a receipt without an execution error in the log. `ZERO-1201` means
+  activation commands were installed more than once, or the installer was used after
+  `uninstallAll()`; register runtime commands through `ZeroScope.command(...)` while the scope is
+  open.
+- **Threading.** Move the affected operation to the [required thread](/docs/concepts/runtime-and-threading).
+  After shutdown, discard stale service references and let the next activation create new ones.
+- **Shutdown.** Cleanup failures inside a scope, the registration ledger or the container are logged
+  as `ZERO-5007` and the remaining cleanups still run. Use `ZeroScope.closeWithFailures()` when you
+  need to handle scope failures programmatically. A failed data flush or platform close is rethrown
+  to the disable path after the remaining steps run.
+
+## Where to look
+
+| Code family | First check |
+| --- | --- |
+| `ZERO-1xxx` | Route shape, argument types, sender and permissions |
+| `ZERO-2xxx` | YAML path, conversion, constraints and file permissions |
+| `ZERO-3xxx` | Entity schema, directory lock, quarantined table and disk health; for `zero-database`, connectivity, SQL, schema and migration history |
+| `ZERO-41xx` | Constructor graph, duplicate names, player-cache field or schedule provider |
+| `ZERO-42xx` | Signal ownership, thread, evaluation and disposal |
+| `ZERO-5xxx` | Lifecycle state, global thread, catalog, execution, scope cleanup, UI/dialog availability and server environment |
+
+Two codes are worth recognizing on sight. `ZERO-5007` means something threw while closing: a scoped
+resource, listener, command, task, container `@PreDestroy` hook or cleanup callback. The remaining
+cleanups already ran. `ZERO-5008` means the UI backend or Paper's dialog registry is unavailable,
+which usually points to a test harness such as MockBukkit rather than a plugin bug.
+
+## Upgrading an experimental API
+
+The [API index](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) records
+the status of every public type, including nested types, and the [API reference](/docs/api/zero-core)
+groups those types by area and links to their source. Every public type in `0.11.0` is
+**experimental**: the `0.x` surface is not frozen and minor releases may change signatures. A public
+type removal still requires a deprecation note, a replacement and a changelog entry. From 1.0,
+removal requires a major version, `@Deprecated(forRemoval = true)`, a replacement API, a migration
+row and at least one minor release of notice.
+
+Before updating a dependency, read the [changelog](/docs/migration/changes), the
+[upgrade ledger](/docs/migration/upgrade) and the [release notes](/docs/migration/changes)
+for every version you skipped. Rebuild the plugin, then check its packaged JAR and startup against
+the [supported server baseline](/docs/api/compatibility). Pay particular attention to the
+`ZeroPlugin` base class, the platform factories, custom `Platform` implementations and custom
+`CommandInstaller` implementations; `0.10.0` added a required `register(Object)` method to
+`CommandInstaller`.
+
+**Related pages** · [Recover from a failure](/docs/troubleshooting/errors) · [Upgrade Zero](/docs/migration/upgrade)

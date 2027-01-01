@@ -7,6 +7,7 @@
     "import:zero": "node scripts/import-zero.mjs",
     "sync": "node scripts/sync-docs.mjs",
     "docs:archive": "node scripts/archive-docs.mjs",
+    "test:content": "node scripts/test-content.mjs",
     "check:versioning": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-versioning.mjs",
     "dev": "node scripts/sync-docs.mjs && next dev",
     "build": "node scripts/sync-docs.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-versioning.mjs && next build && node scripts/check-export.mjs",
@@ -21,7 +22,8 @@
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.20.3",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",

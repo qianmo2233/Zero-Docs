@@ -1,5 +1,0 @@
-{
-  "title": "Guides",
-  "description": "Connect a backend, manage schema and work within database semantics.",
-  "pages": ["backends", "migrations", "limits"]
-}

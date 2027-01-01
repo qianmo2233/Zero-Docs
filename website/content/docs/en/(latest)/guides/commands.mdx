@@ -1,0 +1,284 @@
+---
+title: "Register a command"
+description: "Route a player command, bind arguments and limit repeated calls."
+---
+
+Give the root name to one registrar. If Zero registers `/shop`, leave that root out of `plugin.yml`. Place the class under the main plugin package for `ZeroPlugin` discovery, or declare it on the builder before activation. First test a no-argument call as a player. Add the permission before you expose a route that changes state.
+
+## The smallest useful command
+
+```java
+@Command(name = "shop", description = "Open the shop")
+public final class ShopCommand {
+
+    @Subcommand("")
+    public void root(Player player) {
+        player.sendMessage("Welcome to the shop.");
+    }
+}
+```
+
+Three things happen automatically:
+
+1. **Discovery.** `ZeroPlugin` scans the package of your plugin main class. `ShopCommand` is found
+   because it is annotated with `@Command`.
+2. **Compilation.** Each `@Subcommand` method becomes a route. The empty route `""` is the root, so
+   `/shop` without arguments runs `root`.
+3. **Injection.** The command class is created by the container, so its constructor can take
+   components, services, `Zero`, `Messages`, `Scheduler` and the other registered objects.
+
+You do not need `@Component` on a command class. Declaring `@Command` is enough. The class still
+participates in constructor injection.
+
+## Bind arguments to a purchase preview
+
+Replace the earlier `ShopCommand` with this version. Registering both classes would claim the same root twice.
+
+<Steps>
+  <Step>
+    **Declare the command class.**
+
+    Use this in place of the minimal command. It previews an order and gives operators a reload
+    route. The preview validates the requested quantity before replying. Put the file in your plugin
+    package and keep the package declaration above the imports.
+
+    ```java
+    import dev.akinova.zero.Zero;
+    import dev.akinova.zero.kernel.command.annotation.Arg;
+    import dev.akinova.zero.kernel.command.annotation.Command;
+    import dev.akinova.zero.kernel.command.annotation.Cooldown;
+    import dev.akinova.zero.kernel.command.annotation.Subcommand;
+    import org.bukkit.Material;
+    import org.bukkit.command.CommandSender;
+    import org.bukkit.entity.Player;
+
+    @Command(
+            name = "shop",
+            aliases = {"s"},
+            permission = "shop.use",
+            description = "Preview an order")
+    public final class ShopCommand {
+        private final Zero zero;
+
+        public ShopCommand(Zero zero) {
+            this.zero = zero;
+        }
+
+        @Subcommand(value = "buy <item> [amount]", description = "Preview a purchase")
+        @Cooldown(3)
+        public void buy(Player player,
+                        @Arg(value = "item", suggest = "materials") Material item,
+                        @Arg(value = "amount", defaultValue = "1") int amount) {
+            if (!item.isItem() || amount < 1 || amount > 64) {
+                player.sendMessage("Choose an item and a quantity from 1 to 64.");
+                return;
+            }
+            player.sendMessage("Preview: " + amount + " x " + item.name());
+        }
+
+        @Subcommand(
+                value = "reload",
+                permission = "shop.admin",
+                requireOp = true,
+                description = "Reload configs and messages")
+        public void reload(CommandSender sender) {
+            var report = zero.reload();
+            sender.sendMessage("Reloaded " + report.configs() + " configs. Failures: "
+                    + report.failures().size());
+            report.failures().forEach(d -> zero.logger().warning(d.format()));
+        }
+    }
+    ```
+  </Step>
+  <Step>
+    **Grant the permission and preview an order.**
+
+    Give the player `shop.use`, then run `/shop buy diamond 3` or its alias `/s buy diamond 3`.
+    `/shop` without arguments opens generated help because the class declares no root route.
+    `/shop buy` also opens help: the required `<item>` argument is missing, so no route matches.
+  </Step>
+  <Step>
+    **Check the operator route.**
+
+    Grant `shop.admin` and make the sender an operator. `/shop reload` now reloads the catalog and
+    bound configurations; a non-OP with `shop.admin` is still denied because `requireOp = true` adds
+    the operator requirement. The [Data guide](/docs/guides/data) implements the order and wallet changes
+    behind an actual purchase.
+  </Step>
+</Steps>
+
+## Cooldowns
+
+```java
+@Subcommand("buy <item>")
+@Cooldown(3)   // three seconds
+public void buy(Player player, @Arg("item") Material item) { ... }
+```
+
+- A cooldown is **per sender, per root command, per route**.
+- It is stamped after binding and before the method runs. A parse error consumes no time,
+  but a business-rule rejection inside the method still uses the cooldown.
+- The state is held in memory by the owning `Zero` instance: a restart clears cooldowns, and
+  aliases share the root's cooldown stamps because the root name is part of the key.
+- A rejected invocation sends `command.cooldown` with the `seconds` placeholder, rounded up to a
+  whole second.
+- `@Cooldown` requires exactly one of a positive `value` or a `key`. Both, neither, a negative value
+  or a key that was never registered on the builder is a declaration error at activation; a
+  duplicate `builder.cooldown` key throws `IllegalArgumentException`. Use
+  `@Cooldown(key = "...")` for a configurable duration:
+
+```java
+@Subcommand("buy <item>")
+@Cooldown(key = "shop.buy-cooldown")
+public void buy(Player player, @Arg("item") Material item) { ... }
+```
+
+```java
+@Override
+protected void onZeroEnabled(Zero zero) {
+    this.config = zero.config(ShopConfig.class);
+}
+
+@Override
+protected void configure(ZeroBuilder builder) {
+    builder.cooldown("shop.buy-cooldown", () -> config.buyCooldownSeconds());
+}
+```
+
+Here `config` is a `ShopConfig` field on the plugin and `buyCooldownSeconds()` is an application getter.
+The provider is read on **every invocation that reaches the cooldown check**, so a reload applies
+immediately. A value of zero or less disables the cooldown for that call. If the provider throws,
+the invocation is refused and logged as `ZERO-1106`, and no cooldown time is stamped. The field is
+assigned in `onZeroEnabled`, after binding but before any command can run.
+
+## Usage limits
+
+`@UsageLimit` prevents a second invocation while one is in flight. It defaults to
+`UsageLimit.Scope.SENDER`:
+
+```java
+@Subcommand("rebuild")
+@UsageLimit(UsageLimit.Scope.SENDER)   // one per sender
+public void rebuild(CommandSender sender) { ... }
+
+@Subcommand("recount")
+@UsageLimit(UsageLimit.Scope.ALL)      // one across every sender
+public void recount(CommandSender sender) { ... }
+```
+
+A refusal sends `command.busy` with the `command` and `route` placeholders and returns immediately;
+it is not queued, and the invocation counts as handled. Use it for expensive work that must not run
+twice, not as a general lock. The guard is released in a `finally` block, so a throwing command does
+not leave the route stuck. For an `@Async` route the guard stays held until the asynchronous body
+finishes; a re-entrant invocation by the same sender (or by any sender under `ALL`) is refused
+instead of deadlocking.
+
+The usage-limit check happens before the cooldown check, so a busy refusal never consumes cooldown
+time. The console is a sender like any other for `SENDER`; `ALL` excludes every sender while any
+invocation of that route is running.
+
+## Asynchronous commands
+
+On Paper, synchronous routes run on the server thread. For a blocking export, inject
+`Scheduler` and `Messages` and prepare immutable data on the server thread before starting work.
+An `@Async` route is dispatched on a worker thread. In this example `writeCsv()` operates only on
+an already prepared copy.
+
+```java
+@Subcommand("export")
+@Async
+public void export(@Sender CommandSender sender) {
+    Path file = writeCsv();                        // safe: blocks; no server state
+    scheduler.sync(() -> messages.send(sender, Text.plain("Wrote " + file)));
+}
+```
+
+Facts that matter:
+
+- The sender receives `command.processing` before the async work starts. It is a normal catalog key,
+  so override it to localize or change the text.
+- Arguments are bound **before** the async task starts, so the method body already has typed values
+  and a binding failure returns immediately without starting a task. The `CommandContext` object
+  passed to the method reports `ASYNC` affinity while the body runs.
+- An `@UsageLimit` stays held until the asynchronous body finishes, not until the method returns to
+  the dispatcher.
+- Exceptions from the async body are caught, logged with `ZERO-1106`, and delivered as
+  `command.error` **back on the server thread** through `scheduler.sync(...)`. Catch expected
+  failures inside the body and send your own message on the server thread, for example through
+  `scheduler.sync(...)`.
+- Pending async tasks belong to the installed command root: uninstalling that command or closing
+  Zero cancels them.
+
+<Callout type="warn" title="The async body is off the server thread">
+Never call `world.setBlock`, `player.getInventory()`, UI or selection from the async body. Move
+Paper work, including player messages, through `scheduler.sync(...)`. On
+[Folia](/docs/guides/folia), that reaches the global thread only; player and region
+ownership still need their own hops.
+</Callout>
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### Command with typed arguments and suggestions [#case-typed-args]
+
+```java
+@Subcommand(value = "give <player> <item> [amount]", permission = "shop.give")
+public void give(
+        Player sender,
+        @Arg(value = "player", suggest = "players") Player target,
+        @Arg(value = "item", suggest = "materials") Material item,
+        @Arg(value = "amount", defaultValue = "1") int amount) {
+    if (!item.isItem() || item.isAir() || amount < 1 || amount > item.getMaxStackSize()) {
+        sender.sendMessage("Choose a valid item and stack size.");
+        return;
+    }
+    var leftovers = target.getInventory().addItem(new ItemStack(item, amount));
+    sender.sendMessage(leftovers.isEmpty() ? "Delivered" : "Some items did not fit");
+}
+```
+
+The parameter type selects the sender (`Player`, `ConsoleCommandSender` or `CommandSender`); `@Arg`
+marks a target argument and `suggest` only completes input, so keep permission and value checks in
+the method. `players`, `worlds`, `materials` and `booleans` are built-in keys; register a custom one
+with `builder.suggestion("homes", provider)`. A `defaultValue` is source text parsed by the same
+parser. Handle a partial inventory insertion before charging.
+
+### Reset a cooldown from a command [#case-reset-cooldown]
+
+`@Cooldown` has a literal form (`@Cooldown(3)`, three seconds) and a keyed form backed by
+`builder.cooldown(...)`. Neither has a per-player reset, so keep the timer in the command class when
+operators must clear one player's timer.
+
+```java
+private final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
+
+@Subcommand("claim")
+public void claim(Player player) {
+    long now = System.nanoTime();
+    UUID id = player.getUniqueId();
+    Long previous = lastUse.get(id);
+    if (previous != null && now - previous < Duration.ofSeconds(30).toNanos()) {
+        player.sendMessage("Please wait before claiming again.");
+        return;
+    }
+    lastUse.put(id, now);
+    player.sendMessage("Claim accepted");
+}
+
+@Subcommand(value = "reset <player>", permission = "shop.cooldown.reset")
+public void reset(CommandSender sender, @Arg("player") Player target) {
+    lastUse.remove(target.getUniqueId());
+    sender.sendMessage("Cooldown cleared");
+}
+```
+
+`ConcurrentHashMap` keeps the map safe when Folia region threads run commands concurrently. Entries
+survive a reconnect within the same runtime and disappear on restart; periodically drop expired
+entries or move the map to a service with a retention policy.
+
+## Check the result
+
+In [Zero Demo](/docs/examples/demo), run `/spawn` twice within three seconds as the same player. The first call teleports you. The second should return a cooldown message. Try `/hub` in the same window to check alias sharing. The example is in [SpawnCommand](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SpawnCommand.java).
+
+**Related pages** · [Commands](/docs/api/zero-core/commands) · [Error codes](/docs/troubleshooting/codes) · [Zero Demo](/docs/examples/demo)

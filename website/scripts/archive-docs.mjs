@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { docsModules } from '../docs.config.mjs';
+import { sections } from '../docs.config.mjs';
 import { siteI18n } from '../lib/locales.mjs';
 import {
   MIN_ARCHIVED_VERSION,
@@ -97,16 +97,13 @@ function collect(dir, locale) {
   const result = new Map();
   for (const name of sourceFiles(prefix)) {
     if (name === 'index.mdx' || name === 'index.md' || name === 'meta.json') {
-      // Version-root metadata and the version landing page are generated for
-      // archives on every build, never frozen from the live version.
+      // Freeze section order separately. The version landing page is generated
+      // at build time because its URL gains a version segment.
       continue;
     }
     const parts = name.split('/');
-    if (parts.length === 2 && parts[1] === 'meta.json' && docsModules.some((module) => module.id === parts[0])) {
-      continue;
-    }
-    if (!docsModules.some((module) => module.id === parts[0])) {
-      fail(`Unexpected file outside a documentation module: ${prefix}/${name}`);
+    if (!sections.includes(parts[0])) {
+      fail(`Unexpected file outside a reader section: ${prefix}/${name}`);
     }
     if (result.has(name)) fail(`Duplicate archive source ${locale}/${version}/${name}`);
     result.set(name, { source: `${prefix}/${name}`, path: name });
@@ -128,7 +125,7 @@ if (dryRun) {
   console.log(`[docs:archive] dry run: would freeze ${version}`);
   for (const locale of siteI18n.languages) {
     const files = plannedFiles(locale);
-    console.log(`[docs:archive] ${locale}: ${files.size} files`);
+    console.log(`[docs:archive] ${locale}: ${files.size + 1} files (including section order)`);
   }
   process.exit(0);
 }
@@ -140,6 +137,11 @@ const staging = `${content}/.archive-build`;
 rmSync(join(root, staging), { recursive: true, force: true });
 for (const locale of siteI18n.languages) {
   const files = plannedFiles(locale);
+  const dir = join(root, staging, locale, version);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify({
+    title: version, root: 'version', pagesIndex: 'index', pages: sections,
+  }, null, 2) + '\n');
   for (const [name, entry] of files) {
     const target = `${staging}/${locale}/${version}/${name}`;
     const destination = join(root, target);

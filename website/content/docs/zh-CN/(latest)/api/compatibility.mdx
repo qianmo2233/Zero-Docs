@@ -1,0 +1,135 @@
+---
+title: "兼容性与限制"
+description: "按服务端版本、加载方式和存储保证核对部署条件。"
+sectionExtensions:
+  optional-database-backends: zero-database
+---
+
+迁移服务器前先比较 Java 基线、Zero 的加载来源和数据落盘方式，再核对编译时用到的实验性 API。以下约定适用于 Zero 0.11.0。
+
+## 平台基线 [#1-platform-baseline]
+
+| 项目 | 支持范围 | 验证方式 |
+| --- | --- | --- |
+| 服务端 | Paper `26.3.build.258-stable`，以及提供相同 Paper API（包括 `io.papermc.paper.threadedregions.scheduler`）的 Folia 构建 | 构建依赖、激活测试、Folia 运行时测试与 smoke 脚本（见下文） |
+| Java | 25 | Enforcer `[25,26)` |
+| 文本 | Adventure `5.2.0`，由 Paper 或 Folia 提供 | 依赖策略 |
+| Minecraft API 版本 | `1.21`，由接入 Zero 的插件声明 | 示例 `plugin.yml` |
+| 发行包 | `zero-paper`（Paper 和 Folia，运行时选择后端） | `PublishArtifactIT`、`RelocationIT` |
+| 可选发行包 | `zero-ultraft`（[自定义配方规则](/docs/guides/recipes)） | `PublishArtifactIT`、工作站行为测试 |
+| 可选发行包 | `zero-database`（JDBC 与 MongoDB 存储，显式迁移；需显式选择） | `PublishArtifactIT`、SQLite 实跑测试与数据库适配器测试 |
+
+服务端兼容性承诺仅覆盖上述 Paper API 基线。插件描述文件中的 `api-version` 字段本身无法证明与更早版本的服务端兼容。扩展支持范围需要单独决策，并提供相应的测试矩阵。
+
+验证分为两层。smoke 脚本每次都会构建并验证自包含的演示 bundle；只有在配置了服务端下载地址时，脚本才会真正启动该服务端，等待 smoke 命令输出 `ZERO-SMOKE OK`，并要求干净停服。缺少下载地址时会明确标记真实服务器步骤被跳过，而不是静默通过。因此，仅凭构建通过无法确认某个特定的服务端程序已实际运行过测试。0.10.0 审计还分别在 Paper `26.3.build.258` 与 Folia 26.3 build 31 上运行了该 bundle；这些运行覆盖的范围见[基准记录](https://github.com/qianmo2233/Zero/blob/main/docs/benchmarks.md)。对于可选的数据库产物，SQLite 由实跑测试覆盖；MySQL、PostgreSQL 与 MongoDB 仅在单元/夹具测试层面验证。
+
+Folia 使用相同的 API 和不同的运行时后端。`Scheduler.sync` 将任务提交给全局区域调度器，`Scheduler.runAsync*` 使用异步调度器。`zero.executors()` 在此基础上提供显式的区域和实体上下文；实体和区域的线程归属规则仍然有效，使用 executor 也不会让跨区域或全局状态变得安全。声明 `folia-supported: true` 前，请先阅读 [Folia 与区域调度](/docs/guides/folia)。
+
+## 接入方式 [#3-access-modes]
+
+选择一个发行包，并选择一种将它放入插件类路径的方式。Zero 是一个库。请将使用它的插件安装到服务端的插件目录。
+
+| 发行包 | 服务端 | 平台入口 |
+| --- | --- | --- |
+| `zero-paper` | Paper 和 Folia（运行时检测 Folia） | `extends dev.akinova.zero.platform.paper.ZeroPlugin` |
+
+`zero-database` 是用于 SQL 与 MongoDB 存储的可选伴随产物。只有在使用 `ZeroBuilder.dataBackend(...)` 选择后端时才需要与 `zero-paper` 一起添加；它不是第二个平台入口，也不是另一种发行包。
+
+| 方式 | 插件需要的改动 | 首次启动是否需要网络 | 是否可重定位 |
+| --- | --- | --- | --- |
+| Shade | 添加一个 `compile` 依赖和打包、重定位配置 | 否 | 是 |
+| `plugin.yml` 的 `libraries` | 添加 `provided` 依赖和 YAML 中的构件坐标 | 缓存未命中时需要 | 否 |
+| `paper-plugin.yml` 的 `loader` | 添加 `provided` 依赖、`PluginLoader` 和描述文件条目 | 缓存未命中时需要 | 否 |
+
+同时使用 Shade 和服务端加载可能使同一个类出现在两条类路径上。库解析失败还可能导致 `onEnable` 根本无法运行。离线部署时，请用 Shade 将库打包进插件。服务端解析依赖时，必须能访问对应的已发布版本或可用的服务端缓存。
+
+## 类加载与重定位 [#4-class-loading-and-relocation]
+
+- 使用 Shade 时，将 `dev.akinova.zero` 重定位到插件独有的包名下。将 Adventure、Gson、SnakeYAML 和 Paper 类型保留在服务端类路径上，以确保类型标识一致。
+- 项目避免使用需要由 Shade 插件改写的包名字面量和服务描述文件。`PaperPlatform` 会探测服务端类 `io.papermc.paper.threadedregions.RegionizedServer`，这个类应保留原名。
+- 消息目录由插件数据文件夹中的文件组成。随插件打包的默认文件必须在首次使用前复制到该目录。类重定位不会安装消息文件。
+- 每个插件应私有地使用自己的 Zero。两个插件可以使用不同版本，但跨插件接口应避免传递 Zero 对象。共享类路径可能暴露来自另一个插件的类，从而破坏隔离。
+
+## 重载语义 [#5-reload-semantics]
+
+在全局线程调用 `zero.reload()`。在其他线程调用会报告 `ZERO-5001`；激活完成前、`close()` 进行中或关闭后调用会报告 `ZERO-5002`。运行时按以下顺序操作。
+
+| 阶段 | 结果 | 失败时的行为 |
+| --- | --- | --- |
+| 消息目录 | 加载消息，必要时初始化消息服务。 | YAML 格式错误时保留旧目录。目录缺失或为空时清空所有消息。检查日志中的 `ZERO-5004`。 |
+| 已绑定的配置 | 分别尝试重载每个已绑定模型，包括按需绑定的模型。 | 校验失败时保留旧值。`onReload()` 抛出异常时，新值已经写入模型，报告会记录失败。其他模型继续重载。 |
+| 按键绑定的调度任务 | 重新解析 `periodKey` 或 `delayKey`，从新的初始延迟重新计时。 | 提供器失败时保留旧时间参数，并将 `ZERO-4103` 写入报告。只使用固定数值的任务继续按原计划执行。 |
+
+`ReloadReport.configs()` 统计成功重载的模型数量。`messageEntries()` 统计当前生效的消息目录条目数。`failures()` 包含配置和调度的诊断信息。即使报告显示成功，日志中仍可能存在消息目录警告。
+
+单独调用 `ConfigModel.reload()` 只影响该模型，绑定完成后会调用它的重载钩子。单独调用 `Messages.reload()` 只影响消息目录。这两种调用都不会重建容器、命令、数据仓库或界面会话。命令安装器会拒绝重复的激活安装以及 `uninstallAll()` 之后的使用并报告 `ZERO-1201`；校验失败后可以重试。安装/卸载激活期命令会刷新在线玩家的命令树，因此通过插件管理器启停插件不需要玩家重连。要换用修改了声明的插件构建，请重启服务端。
+
+## 持久化与容量（默认 JSON，可选数据库后端） [#storage-limits]
+
+所有 JSON 数据仓库操作，包括读取和事务，都在全局线程进行。仓库返回的结果包含实时实体。将工作交给异步任务前，先复制需要的普通数据值。可选的 `zero-database` 后端执行阻塞 I/O，并在全局线程以 `ZERO-3107` 拒绝；请使用 `zero.executors().async()`。详见 [Zero Database](/docs/guides/data/backends)。
+
+### 选择存储 [#choosing-a-store]
+
+| 需求 | 默认 JSON 存储 | 可选 `zero-database` |
+| --- | --- | --- |
+| 单个服务端上的单个插件，且在下述容量建议内 | 无需驱动或额外配置即可使用 | 不需要 |
+| 多台服务器、多个进程或工具共享同一份数据 | 不支持 | SQLite、MySQL、PostgreSQL 或 MongoDB |
+| 跨表事务并需要崩溃原子性 | 仅提供内存回滚；提交时逐个写入 JSON 文件 | SQL 与副本集 MongoDB 事务；单机 MongoDB 以 `ZERO-3112` 拒绝 `DataStore.transaction()` |
+| 在服务端线程之外执行阻塞查询 | 所有操作都在全局线程 | 阻塞操作必须在服务端线程之外执行；全局线程会以 `ZERO-3107` 拒绝 |
+| 由插件外部管理表结构 | 表结构由实体类推导 | 显式版本化迁移负责表、列、索引与集合 |
+
+两种存储共享仓库契约与流畅的 `Repository.query()` 契约，但在线程、事务和结构归属上不同。迁移生产数据或切换后端前，请阅读[事务与限制](/docs/guides/data/limits)。
+
+### 存储与查询 [#storage-and-queries]
+
+- 默认情况下，每张表存储在 `plugins/<Plugin>/data/<table>.json` 中，表名须匹配 `[a-z0-9_]+`。`ZeroBuilder.data(...)` 可指定相对于插件文件夹的数据目录。同一时间只有一个数据存储实例能持有目录锁，另一个实例尝试打开同一目录会报告 `ZERO-3106`。
+- 首次调用 `zero.data(Class)` 时加载整张表。查询中的第一个相等条件使用按需构建的内存列索引筛选候选行。没有相等条件时会扫描整表。筛选和排序完成后才会截取窗口、执行分页。
+- 数据格式为 `{ "version": 1, "table": "...", "rows": [...] }`。旧版的裸数组会在写入时升级。缺少标识符时，`Entity<String>` 被分配 UUID 字符串，`Entity<Long>` 被分配当前最大值之上的下一个可用值。整数值保持精确的 64 位精度；`long` 列与 `Long` 标识符不会经过 `double`。
+- 建议每张表保持在 **10 万行或 50 MB 以内**，以先达到的限制为准。这是[原始设计记录](https://github.com/qianmo2233/Zero/blob/main/docs/zero-design.md)中的规划建议，并非强制限制。接近该规模前请测量实际工作负载。Zero 默认提供 JSON 存储，也可选用带显式结构迁移的 `zero-database` 产物；驱动与连接池由插件自行提供。详见[性能与容量](/docs/api/capacity)。
+
+### 写入与恢复 [#writes-and-recovery]
+
+- 常规写入立即更新内存。单个异步写入器会合并等待处理的表写入。`flush()` 会在调用线程上排空排队批次（因此全局线程上的事务提交不需要等待调度器心跳），并最多等待五秒（可由 `ZeroBuilder.dataFlushTimeout(...)` 调整）让另一个线程持有的写入器完成。`close()` 同步写入所有已打开的表并释放锁。关闭时长不受 flush 超时限制。
+- 一次事务只覆盖一个数据存储实例，禁止嵌套事务。回调抛出异常时，存储会恢复内存快照。回滚后需要重新获取实体。提交会标记待写入的表并等待刷新。提交后的刷新失败需要调查原因。多个文件之间没有崩溃时的原子性保证。
+- 写入器先将临时文件强制刷入磁盘，再请求原子替换。如果文件系统不支持原子移动，就使用普通替换。损坏文件会被隔离为 `<table>.json.corrupt-<timestamp>`，同时记录 `ZERO-3102`。隔离成功后表以空状态启动；不支持原子移动的文件系统会退回普通移动。隔离失败则无法打开表，且表登记会回滚，允许之后重试。JSON codec 在写入前拒绝 `NaN`/`Infinity`，避免产生非法 JSON，并限制嵌套深度与文档大小，使损坏的深层文件被隔离而不是抛出 `StackOverflowError`。唯一约束冲突会指出实际冲突的列。
+- 新列缺失时采用实体的默认值。已有行中的未知列会被保留。重命名列、改变 ID 或切换后端时，需要规划手动迁移。
+- `Items.encode` 和 `Items.decode` 对服务端提供的带版本信息的物品字节使用 Base64 编解码。受支持的数据迁移由 Paper 处理。这种持久化格式与具体服务端相关。
+
+### SQL 与 MongoDB [#optional-database-backends]
+
+- 添加与 `zero-paper` 同版本的 `dev.akinova:zero-database`，提供 JDBC 驱动/`DataSource` 或 MongoDB 驱动/`MongoClient`，并通过 `ZeroBuilder.dataBackend(...)` 选择存储。支持 MySQL、PostgreSQL、SQLite 与 MongoDB。任何产物都不会 shade 数据库驱动；Zero 从不加载驱动、不解析 JDBC URL，也不关闭调用方拥有的连接源。已发布的 `zero-database` POM 不声明任何依赖，因此不会替你引入 `zero-paper` 或数据库驱动。
+- 流畅的 `Repository.query()` DSL 由核心提供，适用于所有存储。条件仅支持标量列的 AND 组合；结果窗口、排序、count、exists 与删除在 JSON 与数据库存储上语义一致。数据库查询会使用绑定参数下推。
+- 表结构与集合只能通过显式注册的迁移创建或修改（`database.migrations().scan(...)` 后执行 `run()`）；`down` 与 `revertLast()` 只用于维护窗口。Zero 不会根据实体类创建或修改表/集合，实体声明也绝不会推导迁移。迁移历史保存在保留的 `zero_migrations` 表或集合中。失败或中断的迁移会留下非 applied 的历史行，阻塞后续 `run()`，直到运维人员在维护窗口修复结构与历史；`run()` 不会自动重试失败的迁移。切换后端不会迁移现有 JSON 数据：请导出并导入，或从头开始。
+- SQL 与 MongoDB 事务是真实事务，并绑定到开启事务的线程。单机 MongoDB 部署会以 `ZERO-3112` 拒绝 `DataStore.transaction()`。切换后端、从脏迁移历史恢复以及选择结构约束都属于运维操作；物理布局与类型兼容性由迁移负责。
+
+## 版本与弃用 [#7-versioning-and-deprecation]
+
+- 在 `0.x` 阶段，次版本发布可能改变源码或二进制兼容性。移除公共类型需要提供弃用说明、替代方案和[更新日志](/docs/migration/changes)条目。升级时，请阅读[迁移记录](/docs/migration/upgrade)并重新编译。
+- 从 1.0 开始，移除公共类型或成员需要发布新的主版本、添加 `@Deprecated(forRemoval = true)`、提供替代 API 和迁移记录，并至少提前一个次版本通知。移动、重命名或拆分公共类型时，还需要在过渡期内保留转发旧调用的兼容类。
+- `-SNAPSHOT` 构建供 `main` 分支内部开发使用，接入示例使用正式发布版本。
+
+## 框架消息键 [#8-framework-message-keys]
+
+框架回复优先使用插件消息目录。如果整个目录都不存在对应的键，框架会提供英文回退文本。下列键由框架保留。
+
+| 键 | 占位符 | 使用场景 |
+| --- | --- | --- |
+| `command.processing` | — | `@Async` 路由执行前 |
+| `command.cooldown` | `seconds` | `@Cooldown` 拒绝调用时 |
+| `command.error` | `code`、`message` | 所有命令失败回执 |
+| `command.help.header` | `command`、`description` | 自动生成的根命令帮助 |
+| `command.help.line` | `command`、`usage`、`description` | 自动生成的单条路由帮助 |
+| `command.help.none` | — | 根命令下没有可见路由 |
+| `command.busy` | `command`、`route` | `@UsageLimit` 拒绝调用时 |
+
+默认界面标签采用普通英文文本。使用 `Confirm` 时，可通过 `Confirm.Builder.labels(...)` 传入本地化标签。
+
+## 非目标范围 [#9-non-goals]
+
+- Spigot 及超出共用 Paper API 基线的服务端版本。
+- 自动推断所有权或隐式线程跳转，从而掩盖 Folia 的区域边界；区域和实体工作必须使用显式的 `zero.executors()` 上下文。跨版本 CraftBukkit 或 NMS 反射也不在范围内。
+- 插件模块、云服务、控制面板、管理员命令、代理程序和 AOP 事务。
+- 内置经济、传送、邮件或通知服务。可参考[实用示例](/docs/examples)在自己的插件中实现这些功能。
+- 1.0 暂不计划：响应式声明式 GUI、bStats 和独立测试工具包。
+
+**相关文档** · [容量规划](/docs/api/capacity) · [升级 Zero](/docs/migration/upgrade)

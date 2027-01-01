@@ -1,86 +1,68 @@
-# Zero documentation site
+# Maintaining Zero Docs
 
-[Content workflow](content/docs/en/%28latest%29/zero-core/development/docs-site.mdx) · [Shared sources](docs.config.mjs) · [Docs workflow](../.github/workflows/docs.yml)
+[Writing guide](../authoring/README.md) · [Review](../authoring/review.md) · [Deployment workflow](../.github/workflows/docs.yml)
 
-The site combines [authored pages](content/docs/) with [repository documentation](../README.md) and example READMEs. This directory builds the static site with Next.js 16 and Fumadocs.
-Use Node.js 24 to match CI and the pnpm version pinned in [package.json](package.json).
+Use Node.js 24 and the pnpm release pinned in `package.json`. Run commands from `website/`. A regular checkout builds from the reviewed `../reference` snapshot. Only an upstream refresh needs the Java checkout.
 
-## Local development
+## Start and verify
 
-Run from `website/`. The site can be built without compiling Java.
-
-```bash
+```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The dev command syncs content once at startup.
-Run `pnpm sync` in another terminal after changing a repository document or API index. Authored
-Fumadocs pages live in `content/docs/`. Generated repository pages and API catalog fragments live
-in `content/generated/` and `content/generated-assets/`. Never edit generated directories or `out/`
-directly.
+Open [English](http://localhost:3000/docs/) and [简体中文](http://localhost:3000/zh-CN/docs/). Stop the dev server before building. Rerun `pnpm sync` after changing navigation, the snapshot or an API include.
 
-Authored pages use the `.mdx` extension so they can render Fumadocs components such as `Callout`,
-`Cards`, `Steps`, `Tabs`, `Accordions`, `Files` and `TypeTable`. Pages generated from repository
-documents remain `.md` and are compiled as plain Markdown; JSX components are not rendered in
-them, so keep shared repository documents to standard Markdown.
-
-Current pages live under `content/docs/<locale>/(latest)/<module>/`. The two modules are
-`zero-core` and `zero-database`; their names, descriptions and order come from `docsModules` in
-`docs.config.mjs`. Version and module selectors are generated from the tree roots. Older versions
-are frozen trees under `content/docs/<locale>/<version>/`, created by the archive command.
-
-## Refresh published inputs
-
-Use `pnpm import:zero /path/to/Zero` from this directory after updating the Zero checkout.
-Run this only to refresh the staged public records, API index and Java source links. Normal
-builds and previews use the committed snapshot in `../reference/`. Review its diff before
-committing. ADRs, release notes, project rules, the API index and example code are maintained
-in Zero. The import also checks the five marked files in the English tutorial against
-`examples/hello-zero/`. Sync checks that the English and Chinese code blocks match.
-
-## Verify a change
-
-```bash
+```sh
 pnpm types:check
+pnpm test:content
 pnpm build
 pnpm preview
 ```
 
-The preview serves `out/` at the root. For the GitHub Pages build, use the
-[project path instructions](content/docs/en/%28latest%29/zero-core/development/docs-site.mdx#preview-a-project-path).
-The build checks HTML targets, anchors and localized search results. Run `pnpm check:export`
-to repeat those checks on an existing export with the same `NEXT_PUBLIC_BASE_PATH`.
-
-English pages use `/docs/…` and Simplified Chinese pages use `/zh-CN/docs/…`. The latest version has
-no version segment (`/docs/zero-core/…`); archived versions use `/docs/<version>/zero-core/…`.
-Keep the same file path under both language directories. Section navigation uses `meta.json` inside
-a module; version and module root metadata is generated. Contributor and historical pages retain
-their original text with a language notice. The legacy
-`/docs/zero-core/getting-started/zh/` address displays a link to the new Chinese introduction.
-
-## Archive a release
-
-With a clean working tree and the released version still in `reference/api-index.json`, run from `website/`:
-
-```bash
-pnpm docs:archive <version>
-```
-
-This freezes the current pages, expands API catalog includes and copies generated repository
-documents into `content/docs/{en,zh-CN}/<version>/`. Import the next Zero version in the same change so that the
-new release becomes the latest version and the old one becomes the archived tab. The sync check
-fails if a released version at or after `0.10.0` is missing its archive.
+Verify the homepage, sidebar, language switch, version selector, previous/next links, and the mobile menu. Search for `ZERO-3107`, `ZeroBuilder` and a translated title. Confirm links stay in the selected language and version. Review example output separately. The site build cannot compile arbitrary snippets or validate a live server.
 
 ## Where to edit
 
-| Path | Responsibility |
+| Source | Responsibility |
 | --- | --- |
-| [content/docs/](content/docs/) | Authored `.mdx` pages under `(latest)/<module>/` plus frozen version snapshots |
-| [docs.config.mjs](docs.config.mjs) | Module registry, shared-document sources, split headings and API catalogs |
-| [scripts/sync-docs.mjs](scripts/sync-docs.mjs) | Version and module navigation, validation, shared-document generation, link rewriting and API catalogs |
-| [scripts/archive-docs.mjs](scripts/archive-docs.mjs) | Frozen documentation snapshots for released versions |
-| [app/](app/) | Landing page, documentation routes, search export and styles |
-| [components/](components/) | MDX components, provider and static search dialog |
-| [lib/](lib/) | Fumadocs loader, site URLs, navigation and project version |
-| [next.config.mjs](next.config.mjs) | Static export, trailing slashes and base path |
+| `content/docs/{en,zh-CN}/(latest)/` | All reader pages, both translations, section and chapter `meta.json` files |
+| `docs.config.mjs` | Section order, historical module metadata, imported records and public type groups |
+| `scripts/sync-docs.mjs` | Builds navigation, version landing pages and type catalogs |
+| `scripts/validate-content.mjs` | Reader page pairs, error IDs and status, release coverage, quick-start checks |
+| `lib/docs-navigation.ts` | Language and version scope for internal links |
+| `components/` and `app/` | Site entry points, layouts, navigation and search |
+| `../authoring/` | Editorial guidance, templates and migration inventory |
+| [Zero](https://github.com/qianmo2233/Zero) | Executable examples, code, API declarations, error definitions, compatibility and release policy |
+
+Never edit `content/generated`, `content/generated-assets`, `out` or the imported snapshot directly. Author a new article with a title and description in both languages, register each translation once in the matching section and verify both URLs. Treat a section landing as `index`. Files with MDX components use `.mdx`. Plain Markdown can use `.md`. URLs omit the filename extension. Use versionless `/docs/…` links to let archived content resolve within its version.
+
+## Import and release
+
+1. For a new release, archive the **previous** version first. Use a clean checkout with its existing API snapshot and release records. Run `pnpm docs:archive <previous-version> --dry-run` after `pnpm sync`, inspect the counts, then run `pnpm docs:archive <previous-version>`. Keep the archive and new version in the same change.
+2. Prepare both versions of the installation tutorial for the incoming artifacts. Keep the five `hello-zero` source markers and exact file contents across `installation.md` and `first-plugin.md`. Run `pnpm import:zero /path/to/Zero`. The importer checks the project version, Java source paths and tutorial files. Review the snapshot diff. A same-version refresh starts here.
+3. Update both error directories, the change history and upgrade instructions. Keep release IDs in the form `[#v0-11-0]`. Keep code headings in the form `### ZERO-3107 [#zero-3107]` followed by a status, localized trigger and remedy. Verify the article for each changed type includes its catalog. Add public types in Zero before refreshing. Follow the [maintainer checklist](https://github.com/qianmo2233/Zero/blob/main/docs/release-checklist.md).
+4. Build and review locally. Check the release information against the actual artifact distribution channel. Do not assume a successful source build means an artifact is on Maven Central.
+
+The latest version uses `/docs/guides/…` and `/docs/api/<module>/…`. Its Chinese prefix is `/zh-CN`. Old unversioned aliases are retired. The 0.10.0 snapshot keeps the original module tree and contributor-language fallback. Later archives freeze their section order, local API includes and content. The top-level version selector is rebuilt for every export.
+
+## Preview a project path
+
+```sh
+NEXT_PUBLIC_BASE_PATH=/Zero-Docs NEXT_PUBLIC_SITE_URL=https://qianmo2233.github.io/Zero-Docs pnpm build
+preview=$(mktemp -d)
+ln -s "$PWD/out" "$preview/Zero-Docs"
+python3 -m http.server 4100 --bind 127.0.0.1 --directory "$preview"
+```
+
+Visit [the project preview](http://127.0.0.1:4100/Zero-Docs/). Test the search dialog, not just the HTML. To rerun checks on this export, use `NEXT_PUBLIC_BASE_PATH=/Zero-Docs pnpm check:export`. Rebuild without the prefix before using `pnpm preview`.
+
+The workflow checks pull requests and uploads a preview artifact. A push to `main` builds for the repository path and deploys to GitHub Pages. Keep Pages configured for GitHub Actions. For recovery, rebuild the last known-good combination of sources and snapshot, then verify the corresponding Zero links.
+
+## Troubleshooting the build
+
+- **Missing translations or duplicate pages.** Compare paths after stripping extensions and `/index`. The latest site must have original content in both locales.
+- **Error-code drift.** Compare the Zero checkout, the imported table and both localized pages. Number, status, cause and remedy must agree.
+- **Broken anchors or missing assets.** Inspect the reported exported URL including the project prefix, language and version. Keep anchors unique within the page.
+- **Search or module failures.** Check `out/api/search`, the version tag and the visible shortcut paths. An article must appear once in the correct navigation tree.
+- **Missing archive.** Restore the prior release checkout, archive it and import the new version again. Never recreate a historical snapshot from current guides.
