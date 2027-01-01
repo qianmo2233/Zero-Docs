@@ -42,9 +42,8 @@ Zero 本身没有插件描述文件，也不需要 `depend` 条目，因此 `plu
 
 ### 解析依赖 [#resolve-the-dependency]
 
-本文使用 Zero `0.10.0`。Maven 会从你配置的仓库（默认是 Maven Central）解析
-`dev.akinova:zero-paper`。如果仓库暂时无法提供该版本，或者你正在基于当前检出的源码构建，请使用
-JDK 25 **在 Zero 仓库根目录**运行以下命令，将发行包安装到本地 Maven 仓库。
+[Zero 0.11.0](https://github.com/qianmo2233/Zero/releases/tag/0.11.0) 仅在 GitHub 发布，未上传 Maven Central。
+可以按照发布页说明安装 JAR 和 POM，也可以下载 [0.11.0 源码](https://github.com/qianmo2233/Zero/tree/0.11.0)，用 JDK 25 在仓库根目录运行以下命令。
 
 ```bash
 ./mvnw -B -ntp install
@@ -91,7 +90,7 @@ JDK 25 **在 Zero 仓库根目录**运行以下命令，将发行包安装到本
     <dependency>
       <groupId>dev.akinova</groupId>
       <artifactId>zero-paper</artifactId>
-      <version>0.10.0</version>
+      <version>0.11.0</version>
     </dependency>
     <dependency>
       <groupId>io.papermc.paper</groupId>
@@ -172,7 +171,7 @@ POM 与 `plugin.yml` 出发，做三处修改：
 
 ```yaml
 libraries:
-  - dev.akinova:zero-paper:0.10.0
+  - dev.akinova:zero-paper:0.11.0
 ```
 
 3. 照常构建，并按[构建与验证](#构建与验证-build-and-verify)检查 JAR。JAR 中不应出现 `dev/akinova/zero/`
@@ -222,7 +221,7 @@ public final class ZeroLoader implements PluginLoader {
         resolver.addRepository(new RemoteRepository.Builder(
                 "central", "default", MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR).build());
         resolver.addDependency(new Dependency(
-                new DefaultArtifact("dev.akinova:zero-paper:0.10.0"), null));
+                new DefaultArtifact("dev.akinova:zero-paper:0.11.0"), null));
         builder.addLibrary(resolver);
     }
 }
@@ -378,7 +377,7 @@ jar tf target/hello-zero-1.0.0.jar
 
 | 现象 | 检查方法 |
 | --- | --- |
-| Maven 无法解析 `dev.akinova` | 使用构建插件时的同一套 Maven 设置将当前检出的版本安装到本地，或确认仓库提供 `0.10.0`。 |
+| Maven 无法解析 `dev.akinova` | 使用构建插件时的同一套 Maven 设置将当前检出的版本安装到本地，或确认仓库提供 `0.11.0`。 |
 | Zero 类触发 `NoClassDefFoundError` | 使用 Shade 时，检查打包后的 JAR，确认 Zero 为编译作用域而非 `provided`。交由 Paper 解析时，检查服务器日志、镜像、版本和缓存。 |
 | 无法解析 `ZeroPlugin` | 导入 `dev.akinova.zero.platform.paper.ZeroPlugin`，并确保编译类路径包含 `zero-paper`。 |
 | 没有找到命令 | 将 `HelloCommand` 作为顶层类放在扫描范围内。普通 `JavaPlugin` 需要显式声明或扫描。 |

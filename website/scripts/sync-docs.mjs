@@ -227,6 +227,14 @@ function repositoryLink(source, url, image) {
   if (pages) {
     const [page, anchor] = resolveSharedPage(pages, hash);
     if (!pathname && pages.length === 1) return '#' + anchor;
+    // Explicit links between translations of the same guide would localize
+    // back to the current page, sometimes with an anchor from the other language.
+    const counterpart = bySource.get(source)?.some(({ file }) =>
+      file !== page.file && file.slice(file.indexOf('/')) === page.file.slice(page.file.indexOf('/')));
+    if (counterpart) {
+      const repo = upstream ? 'Zero' : 'Zero-Docs';
+      return `https://github.com/qianmo2233/${repo}/blob/main/${target}${query}${hash ? '#' + hash : ''}`;
+    }
     const slug = getSlugs(page.file.split('/').slice(1).join('/')).join('/');
     return '/docs' + (slug ? '/' + slug : '') + query + (anchor ? '#' + anchor : '');
   }

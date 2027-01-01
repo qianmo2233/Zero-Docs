@@ -1,0 +1,156 @@
+---
+title: "Introduction"
+description: "What Zero gives a Paper or Folia plugin, and how to start: new plugin, existing JavaPlugin, UltiTools migration or upgrade."
+---
+
+Zero is a Java library for Paper and Folia plugins. One artifact gives your plugin typed commands,
+dependency injection, validated configuration, localized messages, persistent data, items, menus,
+dialogs and a runtime model that keeps Folia thread ownership explicit.
+
+Each plugin owns its own `Zero` instance. There is no companion plugin, no global registry and no
+runtime dependency beyond the server's Paper and Adventure. Add the optional `zero-database`
+artifact when you need SQL or MongoDB storage with explicit migrations.
+
+## What you get
+
+<Cards>
+  <Card title="Commands" href="../guides/commands.mdx" description="Annotated routes with typed arguments, suggestions, permissions, cooldowns, usage limits, async handlers and generated help." />
+  <Card title="Injection and lifecycle" href="../core-concepts/dependency-injection.mdx" description="Constructor and member injection for components, services and commands, plus hooks and a container that fails fast on invalid wiring." />
+  <Card title="Configuration" href="../guides/configuration.mdx" description="Validated YAML models with field-path errors, converters, in-place saves and reloads that keep the previous values on failure." />
+  <Card title="Messages and locales" href="../guides/messages.mdx" description="MiniMessage catalogs per locale, per-recipient rendering, escaped placeholders, titles and action bars." />
+  <Card title="Items" href="../guides/items.mdx" description="Immutable ItemSpec values with typed data components, localized names and JSON snapshots that round-trip." />
+  <Card title="Menus and dialogs" href="../guides/menus-and-dialogs.mdx" description="Inventories, paged menus, confirmations and Paper dialogs, with click handling, close hooks and session state." />
+  <Card title="Listeners and events" href="../guides/listeners.mdx" description="Listener components with automatic registration and cancellation, plus temporary one-shot listeners with filters and expiry." />
+  <Card title="Data and databases" href="../guides/data.mdx" description="JSON repositories, transactions, flush control and a fluent query builder; connect a SQL or MongoDB backend when you outgrow them." />
+  <Card title="Scheduling, execution and Folia" href="../guides/scheduling.mdx" description="Delayed and repeating tasks, timing reloads, async hand-offs and explicit global, async, region and entity contexts for Paper and Folia." />
+  <Card title="Signals and resource scopes" href="../guides/signals.mdx" description="Derived state, effects and async values, plus ZeroScope for owning listeners, tasks, commands and closeable resources per session." />
+</Cards>
+
+The optional [Zero Database](../../zero-database/index.mdx) module adds SQLite, MySQL, PostgreSQL and
+MongoDB stores with explicit migrations and real transactions. Each area also has a task guide under
+[Guides](../guides/index.mdx), a contract page under [Core Concepts](../core-concepts/index.mdx) or
+[Advanced](../advanced/index.mdx), and a signature list under [API Reference](../api-reference/index.mdx).
+
+## Choose your path
+
+<Tabs items={['New plugin', 'Existing JavaPlugin', 'UltiTools migration', 'Upgrading']}>
+  <Tab value="New plugin">
+    <Steps>
+      <Step>
+        **[Check requirements](./requirements.mdx)**
+
+        Install JDK 25 and Maven, pick a Paper `26.3.build.258-stable` or Folia test server, and
+        decide how the server will load Zero.
+      </Step>
+      <Step>
+        **[Install the library](./installation.md)**
+
+        Build a `hello-zero` Maven project with Shade, Paper `libraries` or a plugin loader. You can
+        also generate the shaded project from the checkout with Python 3.
+      </Step>
+      <Step>
+        **[Create the first plugin](./first-plugin.md)**
+
+        Add the entry class, one annotated command and a `messages/en.yml` catalog. The default scan
+        discovers the command; no registration call is needed.
+      </Step>
+      <Step>
+        **[Build and verify](./first-plugin.md#build-and-verify)**
+
+        Deploy only the plugin JAR and run `/hello Alex`. Expect **Hello, Alex!**. Then use
+        [Next steps](./next-steps.mdx) to pick a feature to add.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab value="Existing JavaPlugin">
+    Keep `extends JavaPlugin` and adopt one piece at a time: start with a single command, a
+    configuration model or only the value types, then expand to a package scan. Your plugin keeps
+    calling `enable()` and `close()`; when you are ready, you can move the lifecycle to `ZeroPlugin`
+    without changing those declarations.
+
+    Read [Adopt Zero incrementally](./progressive-adoption.mdx) for the entry matrix, lifecycle
+    ownership and thread rules, and the [Plain JavaPlugin sample](../cookbook/plain-plugin-sample.md)
+    for a complete manual-lifecycle project.
+  </Tab>
+  <Tab value="UltiTools migration">
+    Match annotations and replace host services before moving code: use the
+    [UltiTools migration guide](../guides/migration-from-ultitools.md) for the mapping table and a
+    worked port. Test the data import on a copy before switching servers, and keep the host
+    dependency until every host call has been replaced.
+
+    If you keep the existing main class during the port, pair the guide with
+    [incremental adoption](./progressive-adoption.mdx).
+  </Tab>
+  <Tab value="Upgrading">
+    Start with the [release notes](../development/releases/index.mdx) and the
+    [changelog](../development/changelog.md); both record the behaviour changes worth checking. The
+    [compatibility policy](../advanced/compatibility.md) states the supported server baseline and
+    reload semantics, and the [deprecation and upgrade ledger](../development/deprecation.md) tracks
+    API changes. Back up the plugin data folder before changing a stored schema.
+
+    The public API is experimental during `0.x`, so re-run the [first-run checks](./troubleshooting.mdx)
+    on a copy server after a version change.
+  </Tab>
+</Tabs>
+
+## A command in full
+
+This is the command class from the [first plugin](./first-plugin.md), with its imports omitted. There is
+no registration call and no `commands` entry in `plugin.yml`: `ZeroPlugin` scans the main class package, the container
+constructs the class and injects `Messages`, and the route is installed with generated help.
+
+```java
+@Command(name = "hello", description = "Greet someone")
+public final class HelloCommand {
+    private final Messages messages;
+
+    public HelloCommand(Messages messages) {
+        this.messages = messages;
+    }
+
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        messages.send(sender, "hello.greeting",
+                dev.akinova.zero.kernel.text.Arg.string("name", name));
+    }
+}
+```
+
+- `@Command` and `@Subcommand` compile the route `hello <name>`. `CommandSender` is the sender;
+  `@Arg("name")` binds the required argument. A `Player` parameter would restrict the route to players.
+- `Messages` is injected. `hello.greeting` resolves against the plugin's catalog in
+  `plugins/HelloZero/messages/`, so an operator can change the text without rebuilding the JAR.
+- `Arg.string` inserts the player's input literally. Use it for names and any untrusted text; parsed
+  placeholders are for templates you control.
+- `/hello help` and `/hello` list the generated usage, and `/hello <name>` runs the route from the
+  console or in game.
+
+The [Commands](../guides/commands.mdx) guide adds permissions, cooldowns, suggestions and async
+handlers; [Messages](../guides/messages.mdx) covers locales, placeholders and titles.
+
+## Supported stack
+
+| Requirement | Baseline |
+| --- | --- |
+| Java | JDK 25 to compile; Java 25 to run the server |
+| Server | Paper `26.3.build.258-stable`, or a Folia build exposing the same Paper API |
+| Plugin descriptor | `api-version: '1.21'` in your `plugin.yml` or `paper-plugin.yml` |
+| Artifact | `dev.akinova:zero-paper` for Paper and Folia; optional `dev.akinova:zero-database` |
+| Loading | Maven Shade, Paper `libraries` or a Paper `PluginLoader` — choose exactly one |
+
+The [requirements page](./requirements.mdx) covers the toolchain checks, Maven wrapper, network
+expectations and deployment choices. The [compatibility policy](../advanced/compatibility.md) defines
+the support boundary, class loading and relocation rules, reload behavior and persistence promises.
+Spigot and Bukkit-only servers, and server versions outside this Paper API baseline, are outside that
+boundary.
+
+<Callout type="warn" title="Before you depend on it">
+  The `0.x` public API is experimental. Read the [release notes](../development/releases/index.mdx)
+  before changing versions. Folia uses the same artifact and import, but you still own region
+  ownership in your plugin: the [Folia guide](../advanced/folia-and-regions.mdx) explains what a
+  global callback may touch before you declare `folia-supported: true`.
+</Callout>
+
+Ready to build? Follow [Requirements](./requirements.mdx) and [Installation](./installation.md), then
+create [HelloZero](./first-plugin.md). If the first run fails, [Troubleshooting](./troubleshooting.mdx)
+checks dependency resolution, activation, routes and messages in order.

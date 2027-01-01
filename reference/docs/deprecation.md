@@ -1,6 +1,6 @@
 # Deprecation and migration ledger
 
-Status: active. Baseline: `0.10.0`.
+Status: active. Baseline: `0.11.0`.
 
 `0.x` releases are experimental, but a public type is still never removed without a changelog entry
 and a replacement. From 1.0, removal requires `@Deprecated(forRemoval = true)`, a replacement API, a
@@ -220,6 +220,19 @@ The built-in `BukkitCommandInstaller` implements the operation for both Paper an
 delegate to the built-in installer require no migration. `ZERO-1201` now covers only a repeated
 activation `install(List)`; scope commands use `register(Object)` and are not a late activation
 command.
+
+## 0.11.0 recipes and Zero Ultraft
+
+[ADR-0029](adr/0029-recipes-and-ultraft.md) adds Core recipes and the optional
+`dev.akinova:zero-ultraft` companion. The combined index now contains 116 top-level and
+38 nested entries (154 total). Third-party `Platform` implementations inherit a default
+`recipes(...)` method that fails explicitly only when a plugin uses recipes. Existing plugins
+need no configuration change. See the [recipe guide](recipes.md) for extension setup.
+
+Registration and cleanup use the global thread. Check `ReloadReport.failures()` for recipe
+diagnostics if you opt into reloading. Replacing or removing a recipe may reset discoveries.
+Keep both artifacts at the same version when using Ultraft. The 0.11.0 binaries are available
+through [GitHub Releases](https://github.com/qianmo2233/Zero/releases/tag/0.11.0) only.
 
 ## Planned for 1.0
 

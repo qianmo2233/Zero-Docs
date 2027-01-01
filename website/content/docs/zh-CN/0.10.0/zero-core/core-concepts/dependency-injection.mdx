@@ -1,0 +1,171 @@
+---
+title: "组件与依赖注入"
+description: "了解组件发现、构造器注入、生命周期回调、内置服务与玩家状态清理。"
+---
+
+每个已声明的 `@Component` 或 `@Service` 在运行中的 `Zero` 实例内只有一个对象。通过构造器注入依赖，
+测试就能直接创建这个服务。实体仓库由数据存储提供，数据存储需要实体类来确定对应的数据表。
+
+```java
+@Service
+public final class ShopService {
+    private final Repository<Order, String> orders;
+
+    public ShopService(DataStore store) {
+        this.orders = store.repository(Order.class);
+    }
+
+    public long orderCount() {
+        return orders.count();
+    }
+}
+```
+
+这里的 `Order` 是插件定义的 `@Table` 类，并继承 `Entity<String>`。首次访问仓库时会在全局线程加载数据表；
+创建 `DataStore` 会打开数据目录及其锁。如果服务很少用到这张表，可以保留数据存储，并在首次需要时再请求
+仓库。
+
+## 会发现哪些类
+
+`ZeroPlugin` 会扫描插件描述文件中主类所在的包及其子包。可以通过 `configure` 添加其他包或单独声明类。
+
+```java
+@Override
+protected void configure(ZeroBuilder builder) {
+    builder.scan("com.example.shared")
+           .component(ShopService.class)
+           .command(ShopCommand.class)
+           .config(ShopConfig.class);
+}
+```
+
+普通 `JavaPlugin` 也可以在调用 `enable()` 前，通过 `Zero.builder(this, PaperPlatform.create(this))`
+声明同样的内容；实现 `PlatformFactory` 时也可以使用 `Zero.builder(this)`。需要留意的规则：
+
+- 扫描读取插件 JAR 或类目录，匹配声明的包前缀下的顶层类。若依赖项被打入插件 JAR 且位于匹配前缀下，也会
+  被扫描；请尽量使用范围较窄的前缀。
+- 显式声明与扫描结果按类名合并；同一类在同一角色中重复出现时只安装一次。
+- 组件、命令和配置必须是具体的顶层类。扫描会跳过嵌套类；显式声明嵌套类会在激活时被拒绝。
+- 注解按类型匹配，因此第三方库中恰好同名的 `@Command` 会被忽略。
+- 组件至少需要一个非私有构造器。抽象类、接口、枚举以及只有私有构造器的类会在校验中失败。
+- 在 `builder.component(...)`、`command(...)` 或 `config(...)` 中传入注解不匹配的类会立即失败；完整
+  声明校验仍在激活时执行。
+- 一个类不能同时是 `@Component` 和 `@ConfigFile`；请将配置模型与组件分开。
+- 激活命令类同样由容器管理：它们支持构造器与成员注入、`@PostConstruct`、`@PreDestroy`，并像组件一样
+  参与 `@PlayerCache`、`@Scheduled` 和 `Listener` 扫描。传给 `scope.command(...)` 的命令实例由你自行
+  构造，不会获得容器注入或生命周期回调。
+
+## 如何解析注入点
+
+<Steps>
+  <Step>
+    **选择构造器。** 最多只能在一个构造器上标注 `@Autowired`。若没有标注，Zero 会选择唯一构造器；若存在
+    多个构造器，则选择无参构造器。标注两个构造器会产生 `ZERO-4102`；选中的是私有构造器，或存在多个构造器
+    且没有无参构造器时，会产生 `ZERO-4103`。构造器参数均为必需项，原始类型参数无法注入。
+  </Step>
+  <Step>
+    **按类型解析。** 对于组件，Zero 会查找可赋值的组件类以及已注册的外部服务。每个组件的默认优先级为零，
+    唯一的最高 `@Priority` 胜出。优先级并列、存在多个匹配的外部服务，或同时匹配组件与外部服务时，会产生
+    `ZERO-4102`；没有匹配项时产生 `ZERO-4103`。
+  </Step>
+  <Step>
+    **需要时按名称选择。** 在组件类上标注 `@Name("primary")`，并在匹配的构造器参数、方法参数或字段上使用
+    相同注解。组件名称重复或名称不存在都会产生 `ZERO-4102`。名称只用于选择组件；`DataStore` 等外部服务只
+    按类型匹配。
+  </Step>
+  <Step>
+    **注入成员。** 构造完成后，Zero 先设置 `@Autowired` 字段，再调用 `@Autowired` 方法。字段必须是非静态且
+    非 final 的，方法必须是非静态的。`@Autowired(required = false)` 只对字段生效：缺少未命名的字段依赖时，
+    字段保留初始值；缺少方法参数、构造器参数或带名称的依赖仍会失败。父类与子类都声明了同签名的方法时只
+    执行一次（虚派发执行子类覆写）。
+  </Step>
+  <Step>
+    **运行生命周期回调。** 注入完成后调用 `@PostConstruct`，失败会回滚启动；关闭时按创建逆序调用
+    `@PreDestroy`。两者都必须是无参实例方法；父类与子类都声明的覆写回调只执行一次。`@PostConstruct` 声明
+    不合法会中止激活，而不合法的 `@PreDestroy` 会在关闭时作为 `ZERO-5007` 清理失败报告。
+  </Step>
+</Steps>
+
+循环依赖会产生 `ZERO-4101`。字段或方法注入无法打破循环：容器会在实例仍在构造时解析成员。请将共享操作
+移到第三个服务，由两个构造器共同依赖它。遇到缺失 Bean（`ZERO-4103`）时，请先检查扫描前缀、注解、显式
+声明，以及该类型是否在启动前就已声明。之后通过 `zero.config(...)` 绑定的配置模型无法注入到启动构造器中。
+
+## 内置依赖
+
+| 注册时机 | 可注入类型 |
+| --- | --- |
+| 宿主与运行时，在组件创建前可用 | `JavaPlugin`、`Logger`、`Zero`、`RuntimeBackend`、`Scheduler` |
+| 首次使用时初始化的服务 | `Messages`、`TextBackend`、`ItemRenderer`、`UiService`、`ExecutionService`、`SelectionService`、`SignalScope`、`DataStore` |
+| 已绑定配置 | 启动前声明或扫描到的具体 `@ConfigFile` 类 |
+
+宿主插件请注入 `JavaPlugin`；具体的插件子类不是已注册的注入类型。只注入 `Messages` 不会打开 UI 或数据
+存储；需要仓库时请请求 `DataStore` 或 `Zero`。请将 `@ConfigFile` 模型与组件分开：它们的 `@PostConstruct`
+在绑定前运行，初次绑定值请使用 `onBound()`，后续更新请使用 `onReload()`。
+
+<Callout type="warn" title="不能按泛型类型注入仓库">
+容器按原始类型解析，忽略泛型参数。`Repository<Order, String>` 不是合法的注入点：请注入 `DataStore`
+（或 `Zero`），再调用 `store.repository(Order.class)`。仅类型参数不同的其他类型同理。
+</Callout>
+
+<Callout type="info" title="只注入激活阶段应当打开的服务">
+构造器请求 `DataStore` 或 `UiService` 会在激活期间于全局线程创建该服务；创建失败会中止启动。如果该服务
+只在部分路径需要，请注入 `Zero` 或更窄的门面，并在首次使用时再请求。
+</Callout>
+
+## 状态与定时任务
+
+单例组件可以持有按玩家划分的状态。请在组件整个生命周期内保持集合已初始化且引用稳定：运行时在激活时
+捕获字段中的集合引用，并在玩家退出时移除条目。
+
+```java
+@Component
+public final class ShopSessions {
+    @PlayerCache private final Map<UUID, SignalScope> sessions = new ConcurrentHashMap<>();
+    private final SignalScope root;
+
+    public ShopSessions(SignalScope root) {
+        this.root = root;
+    }
+
+    public SignalScope session(UUID playerId) {
+        return sessions.computeIfAbsent(playerId, id -> root.fork("shop-" + id));
+    }
+}
+```
+
+请在全局线程调用 `session`，因为 `SignalScope.fork` 是图操作。玩家退出时，`@PlayerCache` 会移除匹配的
+条目：
+
+- 对于 `Map<UUID, ?>`，移除键为退出玩家的条目，并关闭被移除的 `AutoCloseable` 值；对于
+  `Map<?, UUID>`，移除所有值等于该玩家的条目，并关闭被移除的键。`Set<UUID>` 会移除该标识。
+- 关闭失败会按 `ZERO-4105` 记录，其余条目仍会清理。
+- 受支持的结构为 `Map<UUID, ?>`、`Set<UUID>` 和 `Map<?, UUID>`；字段必须初始化为可变集合。静态字段、同时
+  标注 `@Autowired` 的字段、未初始化（`null`）的字段以及不受支持的结构，都会以 `ZERO-4104` 中止激活。
+- 手动移除条目时请自行关闭对应会话。清理只会看到激活时捕获的集合实例。
+
+在 Folia 上，退出事件可能到达区域线程。运行时会通过 `scheduler.sync(...)` 把整个清理（包括
+`AutoCloseable.close()`）交回全局线程，只有在关服时调度器已关闭才回退到事件线程。手写的退出监听器必须
+自行通过 `zero.executors().global()` 完成同样的交接。
+
+受管理的组件也可以持有周期性回调：
+
+```java
+@Component
+public final class Heartbeat {
+    @Scheduled(delay = 20, period = 200)
+    void tick() {
+        // 每 200 tick 在全局线程执行一次。
+    }
+}
+```
+
+- 方法必须是无参的 `void` 实例方法，可见性不限（`private` 也可以）。`period` 与 `periodKey` 必须且
+  只能提供一个；`delay` 不能为负，非零的 `delay` 不能与 `delayKey` 同时使用。
+- 默认在全局线程调度；`async = true` 会在工作线程运行该方法。
+- `periodKey` 与 `delayKey` 在激活时以及 `Zero.reload()` 时通过 `ZeroBuilder.scheduleTicks(...)` 解析。
+  激活时提供器失败会中止激活；重载时提供器失败会保留原有定时任务，并在报告中加入诊断。
+- 声明不合法会以 `ZERO-4103` 中止激活。任务方法抛出异常时会被记录，但不会取消定时任务。
+
+有关由提供器控制的间隔，请参阅[调度](../guides/scheduling.mdx)；有关子作用域的生命周期，请参阅
+[响应式状态](../guides/signals.mdx)；有关分组清理与退出时的玩家缓存清理，请参阅
+[资源作用域](../guides/scopes.mdx)和[玩家缓存](../guides/scopes.mdx#player-caches)。

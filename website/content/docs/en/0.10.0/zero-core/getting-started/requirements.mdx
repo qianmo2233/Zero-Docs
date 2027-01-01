@@ -1,0 +1,140 @@
+---
+title: "Requirements"
+description: "The JDK, server, API version and loading-mode decisions to make before adding Zero."
+---
+
+Check these before writing a plugin. The examples target Zero `0.10.0` on JDK 25 with Paper
+`26.3.build.258-stable`. The [compatibility policy](../advanced/compatibility.md) defines the full
+support boundary.
+
+## Toolchain
+
+Run these commands in a shell and read the Java version each one reports:
+
+```bash
+java -version
+javac -version
+mvn --version
+```
+
+<Steps>
+  <Step>
+    **Use JDK 25 for the build and Java 25 for the server.**
+
+    The tutorial POM sets `maven.compiler.release` to 25, and the Zero build enforces JDK
+    `[25,26)`. Compile and run with the same major version; a plugin built for 25 fails with
+    `UnsupportedClassVersionError` on an older server JVM.
+  </Step>
+  <Step>
+    **Use the wrapper inside the Zero checkout, or your own Maven outside it.**
+
+    The checkout pins Maven 3.9.11 through its wrapper: run `./mvnw --version` from the repository
+    root, or `mvnw.cmd --version` on Windows. A separate plugin project can use its own Maven
+    installation.
+  </Step>
+  <Step>
+    **Prepare a clean test server.**
+
+    Use Paper `26.3.build.258-stable`, or a Folia build exposing the same Paper API, on Java 25.
+    Keep an empty server directory for first-run tests so an old plugin JAR or cached library does
+    not hide a packaging problem. The hands-on examples target Paper.
+  </Step>
+</Steps>
+
+<Callout type="warn" title="Maven and your shell can pick different JDKs">
+  `java -version` checks the shell; `mvn --version` checks the JVM Maven will compile with. If they
+  differ, set `JAVA_HOME` to the JDK 25 directory and put its `bin` first on `PATH`. Also check your
+  IDE's Maven runner and the server launch script, which can keep their own Java settings.
+</Callout>
+
+## Supported baseline
+
+| Item | Baseline | Check it against |
+| --- | --- | --- |
+| Java | 25 to compile; Java 25 to run the server | `maven.compiler.release` in the tutorial POM; the Zero build enforces `[25,26)` |
+| Server | Paper `26.3.build.258-stable`, or a Folia build exposing the same Paper API | The server you deploy to; Folia also needs the opt-in described below |
+| API version | `api-version: '1.21'` in your plugin descriptor | Each consumer `plugin.yml` or `paper-plugin.yml` |
+| Text | Adventure `5.2.0`, provided by the server | Keep `paper-api` on `provided` scope in Maven |
+| Artifact | `dev.akinova:zero-paper` for Paper and Folia | The backend is selected when your plugin starts; there is no separate Folia artifact |
+| Optional artifact | `dev.akinova:zero-database` | Use the same version as `zero-paper`; you supply the JDBC driver or MongoDB client |
+| Loading | Maven Shade, Paper `libraries`, or a Paper `PluginLoader` | Pick one; see [how to load Zero](#choose-how-to-load-zero) below |
+
+The server promise covers only this Paper API baseline. Declaring `api-version: '1.21'` does not
+establish support for older servers or for Spigot and Bukkit-only server software.
+
+## Choose how to load Zero
+
+Use `zero-paper` for both server families, then choose how the plugin classpath receives it. The
+[installation guide](./installation.md) has the POM, descriptors and loader class for each mode.
+
+<Tabs items={['Maven Shade', 'Paper libraries', 'Paper plugin loader']}>
+  <Tab value="Maven Shade">
+    Best for self-contained plugins, offline servers and locally built Zero versions. Keep Zero on
+    compile scope, shade it and relocate `dev.akinova.zero` under your plugin namespace. The server
+    needs no network for Zero.
+
+    [Installation: Package Zero with Maven Shade](./installation.md#package-zero-with-maven-shade)
+  </Tab>
+  <Tab value="Paper libraries">
+    Best when Paper's configured Maven mirror can serve the exact published coordinate. Set Zero to
+    `provided` and list `dev.akinova:zero-paper:0.10.0` under `libraries` in `plugin.yml`. The first
+    start fetches it unless the server cache already holds it.
+
+    [Installation: Paper libraries](./installation.md#paper-libraries)
+  </Tab>
+  <Tab value="Paper plugin loader">
+    For plugins that already ship `paper-plugin.yml` and a `PluginLoader`. Set Zero to `provided` and
+    resolve the same coordinate from a `MavenLibraryResolver` in the loader. This uses Paper's
+    experimental loader API.
+
+    [Installation: Paper plugin loader](./installation.md#paper-plugin-loader)
+  </Tab>
+</Tabs>
+
+<Callout type="warn" title="Pick one loading mode and keep the versions identical">
+  Shading Zero and also letting Paper resolve it can put two copies of the same classes on the
+  classpath. Keep the version used to compile, the version in the descriptor or loader, and the
+  server's resolved version identical. A local `./mvnw install` populates only your local Maven
+  repository; Paper's resolver uses its own repository settings and cache.
+</Callout>
+
+## Network and first start
+
+| Phase | What needs network |
+| --- | --- |
+| First Maven build | `zero-paper`, `paper-api` and Maven plugins from your configured repositories; the tutorial POM adds PaperMC's repository for `paper-api` |
+| Shade runtime | Nothing for Zero; the plugin JAR carries a relocated copy |
+| Paper libraries or plugin loader runtime | Paper fetches the exact Zero coordinate on a cold cache; a warm server cache can start offline |
+| Updating the plugin | A new Zero version means rebuilding or re-resolving the matching coordinate; never mix two versions |
+
+## Folia
+
+Folia uses the same artifact and import. `zero-paper` checks for Folia at startup and selects the
+regionized backend, but it does not make plugin code region-safe. Region, entity and inventory work
+must run in its owning context through `zero.executors()`; a global callback may touch global state,
+not arbitrary players or chunks. A Folia-ready plugin also declares `folia-supported: true` in its
+descriptor, and Folia does not load a plugin that omits it. Read
+[Folia and regions](../advanced/folia-and-regions.mdx) before enabling the flag.
+
+## Compatibility and support boundary
+
+The [compatibility policy](../advanced/compatibility.md) is the authority for the supported server
+baseline, public API status, class loading and relocation, reload semantics and persistence
+promises. Spigot and Bukkit-only servers are outside that boundary. The public API is experimental
+during `0.x`; read the [release notes](../development/releases/index.mdx) when changing versions.
+
+## Building from source
+
+When this checkout is the dependency source, run the following from the repository root with JDK 25.
+Maven runs verification and installs the built artifacts into the local repository used by your
+plugin build.
+
+```bash
+./mvnw -B -ntp install
+```
+
+Running only `verify` leaves the artifacts in module output directories instead of installing them.
+A local install works for compiling and shading; it does not populate Paper's server-side resolver.
+If you are changing Zero itself, start with [Build and gates](../development/build-and-gates.md).
+
+Continue to [Install the library](./installation.md).

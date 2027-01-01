@@ -28,7 +28,7 @@ platform  ──┬──▶ bootstrap   (仅 zero-paper-platform)
 | --- | --- | --- | --- |
 | `kernel` | `zero-kernel` | Java 与 Adventure 值类型 | `org.bukkit`、`io.papermc`、`com.mojang`、`net.minecraft` |
 | `api` | `zero-api` | `kernel` | 任何实现模块或 `bootstrap` |
-| `platform` | `zero-data`、`zero-database`、`zero-bukkit`、`zero-paper-platform` | `api`、`kernel`、更底层的平台模块；入口模块可依赖 `bootstrap` | 被其他任何层依赖 |
+| `platform` | `zero-data`、`zero-database`、`zero-ultraft`、`zero-bukkit`、`zero-paper-platform` | `api`、`kernel`、更底层的平台模块；入口模块可依赖 `bootstrap` | 被其他任何层依赖 |
 | `bootstrap` | `zero-bootstrap` | `api` 与 `kernel` | 编译类路径中的实现模块（`ARCH-Z22`） |
 
 Bootstrap 是组合根：它依据 ADR-0006 的例外规则连接底层实现；平台入口包（`platform.paper`、
@@ -49,9 +49,8 @@ Bootstrap 是组合根：它依据 ADR-0006 的例外规则连接底层实现；
 | `entry` | `api.entry`、根包 | `Zero`、`ZeroBuilder`、`Platform`、`PlatformFactory` 和平台工厂 |
 
 切片可以导入其他切片的契约包——根包、`.spi` 端口，以及 `.annotation` 等声明过的子包——但绝不能导入
-其他切片的 `.internal` 包（`ARCH-Z03`）。选择和信号 API 均属于 `runtime`（ADR-0017、ADR-0018）。除两个
-平台入口包外，平台模块中唯一的公开 API 包是可选的数据库扩展：`dev.akinova.zero.data.database` 属于
-`data` 切片，编译在 `zero-database` 中（ADR-0027）。`zero-data` 和 `zero-bukkit` 下的核心适配器属于
+其他切片的 `.internal` 包（`ARCH-Z03`）。选择和信号 API 均属于 `runtime`（ADR-0017、ADR-0018）。平台层还有两个公开扩展包。`dev.akinova.zero.data.database` 属于 `data` 切片（ADR-0027），
+`dev.akinova.zero.ultraft` 属于 `item` 切片（ADR-0029）。`zero-data` 和 `zero-bukkit` 下的核心适配器属于
 实现细节。
 
 ## 模块与发布产物
@@ -61,6 +60,7 @@ Bootstrap 是组合根：它依据 ADR-0006 的例外规则连接底层实现；
 | `zero-kernel` | `zero-kernel` | kernel | 否 |
 | `zero-api` | `zero-api` | api | 否 |
 | `zero-data` | `zero-data` | platform | 否 |
+| `zero-ultraft` | `zero-ultraft` | platform | **是**，`dev.akinova:zero-ultraft`，可选 |
 | `zero-database` | `zero-database` | platform | **是**，`dev.akinova:zero-database`，可选 |
 | `zero-bukkit` | `zero-bukkit` | platform | 否 |
 | `zero-bootstrap` | `zero-bootstrap` | bootstrap | 否 |
@@ -68,18 +68,13 @@ Bootstrap 是组合根：它依据 ADR-0006 的例外规则连接底层实现；
 | `zero-distribution/zero-paper` | `zero-paper` | distribution | **是**，`dev.akinova:zero-paper`；`zero-distribution` 是永不部署的内部聚合模块 |
 | `zero-qa` | `zero-qa` | gate | 否 |
 
-reactor 共九个模块：构成库的七个模块（包括可选的 `zero-database`）、构建 `zero-paper` 的
-`zero-distribution` 聚合模块，以及 `zero-qa` 门禁模块。共有两个已发布坐标：`zero-paper` 是面向 Paper
-与 Folia 的核心运行时，`zero-database` 是可选的 SQL 与 MongoDB 后端产物。依赖方向为
-`zero-paper-platform → zero-bootstrap → zero-api → zero-kernel` 以及
-`zero-paper-platform → zero-bukkit → zero-data → zero-api → zero-kernel`；可选的
-`zero-database → zero-kernel` 不会被打入核心，并通过 `ZeroBuilder.dataBackend(...)` 显式选择
-（ADR-0027）。`zero-qa` 依赖全部七个库模块，不产出生产类，也从不发布。
+Maven 构建包含十个顶层模块。八个库模块提供实现与契约，`zero-distribution` 聚合并构建 `zero-paper`，
+`zero-qa` 检查所有库模块。`zero-qa` 不包含生产类，也不参与发布。
 
-<Callout type="info" title="两个已发布坐标，一个核心运行时">
-库及其 JSON 存储只需要 `zero-paper`。`zero-database` 单独发布，不声明任何依赖，也绝不会被 Shade 进
-`zero-paper`；它新增 `data.database` 公开包以及 JDBC/MongoDB 适配器。新增产物或模块会改变这张表，并且
-需要 ADR。
+<Callout type="info" title="核心库与两个可选扩展">
+`zero-paper` 包含 JSON 存储和原版配方。使用 SQL 或 MongoDB 时，添加 `zero-database` 并调用
+`ZeroBuilder.dataBackend(...)`。需要[高级配方规则](../guides/recipes.md)时，添加 `zero-ultraft`
+并调用 `ZeroBuilder.recipeExtension(...)`。两个扩展都与核心库单独打包。
 </Callout>
 
 `zero-paper` 把 `zero-bootstrap`、`zero-paper-platform` 和 `zero-data` 及其 reactor 依赖 Shade 进同一个

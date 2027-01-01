@@ -15,8 +15,8 @@ manual lifecycle still uses the container for declared classes.
 
 | File | What it is |
 | --- | --- |
-| `examples/zero-plain/target/zero-plain-0.10.0.jar` | Thin Maven JAR: sample classes, resources and `plugin.yml`. Paper cannot load it alone. |
-| `zero-distribution/zero-paper/target/zero-paper-0.10.0.jar` | The Zero library. It has no `plugin.yml`, so Paper cannot load it as a plugin. |
+| `examples/zero-plain/target/zero-plain-0.11.0.jar` | Thin Maven JAR: sample classes, resources and `plugin.yml`. Paper cannot load it alone. |
+| `zero-distribution/zero-paper/target/zero-paper-0.11.0.jar` | The Zero library. It has no `plugin.yml`, so Paper cannot load it as a plugin. |
 | `examples/zero-plain/target/zero-plain-local.jar` | Local test bundle: sample classes and resources plus Zero's `dev/akinova/zero` classes, unrelocated. Deploy only this file. |
 
 ## Prerequisites
@@ -30,7 +30,7 @@ manual lifecycle still uses the container for declared classes.
 
 ## 1. Build the sample and assemble the local test JAR
 
-The sample POM declares `dev.akinova:zero-paper:0.10.0` with `provided` scope and has no shade
+The sample POM declares `dev.akinova:zero-paper:0.11.0` with `provided` scope and has no shade
 plugin, and its `plugin.yml` has no `libraries` entry. Run from the repository root with JDK 25's
 `jar`:
 
@@ -38,14 +38,14 @@ plugin, and its `plugin.yml` has no `libraries` entry. Run from the repository r
 ./mvnw -B -ntp install
 ./mvnw -B -ntp -f examples/zero-plain/pom.xml clean package
 out=examples/zero-plain/target
-jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.10.0.jar \
+jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.11.0.jar \
     --dir "$out/zero" dev/akinova/zero
 jar --create --file "$out/zero-plain-local.jar" \
     -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
 jar tf "$out/zero-plain-local.jar"
 ```
 
-The first command installs the checkout as `dev.akinova:zero-paper:0.10.0` locally; skip it when
+The first command installs the checkout as `dev.akinova:zero-paper:0.11.0` locally; skip it when
 that artifact is already installed. Check the listing for `plugin.yml`, `messages/en.yml`,
 `com/example/zeroplain/PlainPlugin.class` and `dev/akinova/zero/Zero.class`. The bundle keeps Zero's
 original package name, so keep it to your own test server. For distribution, use
@@ -122,7 +122,7 @@ for the trade-offs.
 | --- | --- | --- |
 | `ZERO-5004 message catalog directory is missing`, or `zeroplain:plain.greet` appears in chat | `plugins/ZeroPlain/messages/en.yml` was not written or was removed. | Check the data folder permissions; restart so `PlainPlugin` copies the bundled catalog again. |
 | `greet` is not a registered command | The plugin failed to enable before commands were installed. | Read the earlier exception in the log; confirm only `zero-plain-local.jar` is deployed. |
-| `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-plain-0.10.0.jar` or the library JAR was deployed. | Deploy `zero-plain-local.jar`; rebuild it with step 1 if needed. |
+| `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-plain-0.11.0.jar` or the library JAR was deployed. | Deploy `zero-plain-local.jar`; rebuild it with step 1 if needed. |
 | `ZERO-2102` naming `plain.yml` | The YAML value failed conversion or a constraint. | Fix the value or delete the file to regenerate defaults. |
 | A config edit has no effect | The server was not restarted; the sample has no reload command. | Restart, or add a command that calls `zero.reload()`. |
 

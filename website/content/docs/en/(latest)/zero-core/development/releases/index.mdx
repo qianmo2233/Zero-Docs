@@ -3,16 +3,15 @@ title: "Releases"
 description: "Review each version, check upgrade requirements and prepare a release."
 ---
 
-Use these notes to plan an upgrade. Check [GitHub Releases](https://github.com/qianmo2233/Zero/releases)
-for tags and downloadable assets. Two coordinates publish from this repository: `dev.akinova:zero-paper`
-(including the Paper and Folia runtimes) and the optional `dev.akinova:zero-database`. A note in this
-checkout can precede publication, and Paper's library resolver also needs the exact artifact version
-to be available in its configured repository.
+Use `zero-paper` for Paper and Folia. The optional `zero-ultraft` and `zero-database` artifacts must match the Core version.
+
+[Zero 0.11.0 is available on GitHub only](https://github.com/qianmo2233/Zero/releases/tag/0.11.0). Install it locally and use Maven Shade. Maven Central does not host this version.
 
 ## Version history
 
 | Notes | Main change | What to check when upgrading |
 | --- | --- | --- |
+| [0.11.0](./0.11.0.md) | Eleven native recipes, reloadable registrations and optional Zero Ultraft | [Choose a recipe API](../../guides/recipes.md) and register on the global thread. Coming from 0.9.0? Review the 0.10.0 changes as well. |
 | [0.10.0](./0.10.0.md) | Typed item data components, typed PDC, resource scopes, runtime commands, the optional Zero Database artifact with fluent queries and explicit migrations, and audit-remediation behavior fixes | Rebuild against `0.10.0`; review custom `CommandInstaller` implementations, strict snapshot/validation behavior, `ConfigModel.save()` output, the Folia shutdown fix and, for database users, drivers/pools and explicit migrations. |
 | [0.9.0](./0.9.0.md) | Zero branding, one Paper-family artifact, temporary listeners and execution contexts | Update imports to `dev.akinova.zero` and the coordinate to `dev.akinova:zero-paper`. Review custom platform overrides and the `ZeroPlugin` entry. |
 | [0.8.0](./0.8.0.md) | Explicit declarations and lazy services | A plain builder can enable with zero declarations. Check the startup counts and initialize UI, data and newly bound configs on the global thread. |
@@ -43,10 +42,10 @@ backend, also test the explicit migration path against a disposable schema or da
    and [current tree](../repository-tree.md). Record any breaking behavior in the
    [upgrade ledger](../deprecation.md).
 4. **Write the notes.** File `docs/releases/<version>.md` and add its row above. Verify the
-   quick-start example, all three standalone samples, the benchmarks build and the site using the
+   quick-start example, all four standalone samples, the benchmarks build and the site using the
    [contributor commands](../contributing.md) and `pnpm build` from the [site workflow](../docs-site.mdx#build-and-verify).
 5. **Run the release-equivalent gates.** Run `./mvnw -B -ntp clean verify -P relocation`. Review the
-   `zero-paper` JAR, the optional `zero-database` JAR, both flattened POMs, the sources and Javadoc
+   `zero-paper` JAR, the optional `zero-database` and `zero-ultraft` JARs, all three flattened POMs, the sources and Javadoc
    jars, coverage and the structure report. Record real-server checks separately, including skips
    and the server builds used.
 6. **Push the signed tag.** The [release workflow](https://github.com/qianmo2233/Zero/blob/main/.github/workflows/release.yml)
@@ -55,9 +54,9 @@ backend, also test the explicit migration path against a disposable schema or da
    `clean verify -P relocation` and uses the matching Markdown release notes. A rerun can replace
    assets on an existing release, but only after publication and Central verification succeed.
 7. **Publish and verify on Maven Central.** Missing Maven Central or signing credentials fail the
-   release instead of skipping the deploy. After deployment the workflow waits for both published
-   POMs (`zero-paper` and `zero-database`) to appear on `repo1.maven.org` (up to ten minutes) before
-   creating the GitHub release, then uploads both artifacts' JARs, sources, Javadoc, POMs and
+   release instead of skipping the deploy. After deployment the workflow waits for all three published
+   POMs (`zero-paper`, `zero-database` and `zero-ultraft`) to appear on `repo1.maven.org` (up to ten minutes) before
+   creating the GitHub release, then uploads all three artifacts' JARs, sources, Javadoc, POMs and
    `SHA256SUMS`; temporary GPG material and Maven settings are cleaned up. Check the release notes,
    JARs, POMs and `SHA256SUMS`, and confirm Central visibility separately.
 8. **Confirm the remaining surfaces.** The CI supply-chain job publishes an SBOM and OSV report;

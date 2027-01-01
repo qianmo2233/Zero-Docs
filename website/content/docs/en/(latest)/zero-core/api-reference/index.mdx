@@ -7,9 +7,9 @@ The core reference is organised by slice. Every page ends with a generated **typ
 [`compatibility/api-index.json`](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json),
 so you can open the exact declaration for any indexed type — top-level types and their public
 nested types such as builders, registration handles and failure records. The index enforces two
-separate budgets: **112 top-level types** and **40 nested public types**. See the
-[guides](../guides/index.mdx) for usage examples. The `0.10.0` index contains 110 top-level and 29 nested
-entries (139 total). Optional database backends are documented in the
+separate budgets: **116 top-level types** and **40 nested public types**. See the
+[guides](../guides/index.mdx) for usage examples. The `0.11.0` index contains 116 top-level and 38 nested
+entries (154 total). Optional database backends are documented in the
 [Zero Database API reference](../../zero-database/api-reference/index.mdx).
 
 ## Where to start
@@ -46,7 +46,7 @@ entries (139 total). Optional database backends are documented in the
 | [Commands](./commands.mdx) | `kernel.command`, `api.command` | Annotations, route syntax, parsing, cooldowns, usage limits, help |
 | [Configuration](./configuration.mdx) | `kernel.config`, `api.config.spi` | `@ConfigFile` models, entries, constraints, converters, save and reload |
 | [Messages](./messages.mdx) | `kernel.text`, `api.text` | Catalogs, `Text`, `Arg`, keys, locale resolution, fallbacks |
-| [Items](./items.mdx) | `api.item`, `api.item.spi` | `ItemSpec`, rendering, markers, snapshots, `Pdc`, codecs |
+| [Items](./items.mdx) | `api.item`, `api.item.spi` | `ItemSpec`, rendering, markers, snapshots, `Pdc`, codecs, `Recipes` and `Ultraft` |
 | [Data](./data.mdx) | `kernel.data` | Entities, repositories, queries, pages, transactions, persistence |
 | [UI](./ui.mdx) | `api.ui`, `api.ui.spi` | Menus, paginated menus, buttons, notices, confirmations, forms |
 | [Runtime](./runtime.mdx) | `kernel.runtime`, `api.runtime`, `api.runtime.listener`, `api.runtime.scope`, `api.runtime.spi` | Lifecycle, scheduling, listeners, scopes, diagnostics |

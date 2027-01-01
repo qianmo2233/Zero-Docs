@@ -1,0 +1,81 @@
+---
+title: "Contributing and project"
+description: "Set up a change, run the repository gates, update the docs and ship a release."
+---
+
+This section is for changing Zero itself: its library code, gates, published artifacts and
+documentation. Start with the contributor workflow, then use the reference pages when a check fails
+or a release is due. New to the library? [Zero Core](../index.mdx) explains Zero from a plugin
+author's side; the [repository tree](./repository-tree.md) and
+[architecture rules](./architecture-rules.md) map the implementation.
+
+## Start here
+
+<Cards>
+  <Card title="Contributing" href="./contributing.md" description="Prerequisites, build and test lanes, public API workflow, pull requests and review routing." />
+  <Card title="Build and gates" href="./build-and-gates.md" description="Non-negotiables, toolchain, build commands, outputs and the gate map." />
+  <Card title="Architecture rules" href="./architecture-rules.md" description="The 27 rules, their checkers, owners and current status." />
+  <Card title="Repository tree" href="./repository-tree.md" description="Module topology, package map, ports and design-to-implementation differences." />
+  <Card title="Documentation site" href="./docs-site.mdx" description="Author, sync, version and deploy this Fumadocs site." />
+</Cards>
+
+## Your first change
+
+<Steps>
+  <Step>
+    **Prepare the toolchain.** Install JDK 25 and point `JAVA_HOME` at it; the Maven wrapper pins
+    Maven 3.9.11. Documentation work also needs Node.js 24 and the pnpm version in
+    `website/package.json`. See [prerequisites](./contributing.md#2-prerequisites).
+  </Step>
+  <Step>
+    **Read the boundary.** Read the non-negotiables in [Build and gates](./build-and-gates.md) and
+    the rule rows that touch your change in [Architecture rules](./architecture-rules.md). Check
+    the [decision records](./adrs/index.md); a structural change must name an ADR.
+  </Step>
+  <Step>
+    **Implement and test in the owning module.** Add a unit test and, for activation, listener,
+    data or platform behavior, an integration test. MockBukkit activation tests live in
+    `zero-paper-platform`.
+  </Step>
+  <Step>
+    **Run the gates.** Start with the affected module, then run `./mvnw -B -ntp clean verify` on a
+    clean tree. Use `-P relocation` for packaging or class-loading work.
+  </Step>
+  <Step>
+    **Update the records and open the pull request.** Refresh the API index, update
+    [error codes](./error-codes.md), docs, changelog and release notes when behavior changes, fill
+    in the pull-request template and report the commands with their actual result counts. See
+    [pull request requirements](./contributing.md#5-pull-request-requirements).
+  </Step>
+</Steps>
+
+## Plan a change
+
+| Change | Read first | Check before review |
+| --- | --- | --- |
+| Component or platform behavior | [Repository tree](./repository-tree.md) · [Architecture rules](./architecture-rules.md) | Unit tests, MockBukkit integration tests in `zero-paper-platform`, [compatibility policy](/docs/zero-core/advanced/compatibility) |
+| Public signature | [API index](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) · [Public API changes](./contributing.md#public-api-changes) · [Deprecation ledger](./deprecation.md) | Javadoc, examples, migration notes, [API reference](../api-reference/index.mdx) |
+| Failure or diagnostic | [Error codes](./error-codes.md) | Trigger test plus recovery instructions |
+| Rule, module or entry point | [Architecture rules](./architecture-rules.md) · [Decisions](./adrs/index.md) | ADR, checker and a non-vacuity fixture |
+| Performance-sensitive code | [Benchmarks](./benchmarks.md) | Before and after measurements on comparable hardware |
+| Documentation | [Site workflow](./docs-site.mdx) · [Document map](https://github.com/qianmo2233/Zero/blob/main/docs/README.md) | Source links, generated catalogs and `pnpm build` |
+| Release | [Release notes](./releases/index.mdx) · [Changelog](./changelog.md) | Both published artifacts, upgrade path and actual publication status |
+
+## Reference and history
+
+| Page | What it answers |
+| --- | --- |
+| [Error codes](./error-codes.md) | Every `ZERO-*` code, its segment, trigger, fix and covering test. |
+| [Upgrade and deprecation ledger](./deprecation.md) | The upgrade and breaking-change record across releases. |
+| [Benchmarks](./benchmarks.md) | The JMH smoke baseline and the activation-scan budget. |
+| [Architecture decisions](./adrs/index.md) | Why the modules, slices, ports and API surface look the way they do. |
+| [Releases](./releases/index.mdx) | Per-version upgrade notes and the maintainer release checklist. |
+| [Changelog](./changelog.md) | Everything that changed in each release. |
+
+<Callout type="info" title="Repository-only records">
+The seed design record, slice owners, debt ledger and UltiTools gap audit remain in the repository
+and are not published as site pages. Read them on GitHub: [seed design record](https://github.com/qianmo2233/Zero/blob/main/docs/zero-design.md),
+[slice owners and review routing](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/owners.md),
+[structural debt ledger](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/debt.md)
+and [UltiTools gap audit](https://github.com/qianmo2233/Zero/blob/main/docs/architecture/ultitools-gap-audit.md).
+</Callout>

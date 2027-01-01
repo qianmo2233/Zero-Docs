@@ -1,0 +1,21 @@
+{
+  "title": "Contributing and project",
+  "description": "Contributor workflow, architecture rules, releases and project references.",
+  "pagesIndex": "index",
+  "pages": [
+    "---Start here---",
+    "contributing",
+    "build-and-gates",
+    "architecture-rules",
+    "repository-tree",
+    "docs-site",
+    "---Reference---",
+    "error-codes",
+    "deprecation",
+    "benchmarks",
+    "---History---",
+    "adrs",
+    "releases",
+    "changelog"
+  ]
+}

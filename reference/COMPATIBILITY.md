@@ -1,6 +1,6 @@
 # Compatibility policy
 
-Status: pre-1.0. Baseline: `0.10.0` (resource scopes, item data components and audit remediation). Owner: release owner. Review: every release.
+Status: pre-1.0. Baseline: `0.11.0` (native recipes and Zero Ultraft). Owner: release owner. Review: every release.
 
 Use this policy to choose a server and artifact, plan upgrades, or decide which operations can
 run on a live server. See the [quick start](https://github.com/qianmo2233/Zero-Docs/blob/main/docs/quickstart.md) for installation and the
@@ -9,9 +9,10 @@ run on a live server. See the [quick start](https://github.com/qianmo2233/Zero-D
 - **Platform:** Paper `26.3.build.258-stable` and Folia builds exposing the same Paper API; Java 25;
   Adventure `5.2.0` supplied by the server.
 - **Artifacts:** `zero-paper` is the only required artifact and selects the Paper or Folia backend at
-  runtime. `zero-database` is an optional companion for SQL and MongoDB stores.
-- **API status:** the `0.10.0` surface is experimental in `0.x`, with 110 top-level and 29 nested
-  public types inside the 112/40 budgets.
+  runtime. `zero-ultraft` adds optional station rules for [custom recipes](docs/recipes.md).
+  `zero-database` is an optional companion for SQL and MongoDB stores.
+- **API status:** the `0.11.0` surface is experimental in `0.x`, with 116 top-level and 38 nested
+  public types inside the 116/40 budgets.
 - **Runtime rule:** global-thread work is the default. Folia region and entity state needs the
   explicit `zero.executors()` contexts; blocking database I/O runs on a worker thread.
 
@@ -29,6 +30,7 @@ run on a live server. See the [quick start](https://github.com/qianmo2233/Zero-D
 | Text | Adventure `5.2.0` (provided by Paper/Folia) | Dependency policy |
 | Minecraft API version | `1.21` | Declared by consumer plugins; example `plugin.yml` |
 | Artifact | `zero-paper` (Paper and Folia, backend selected at runtime) | `PublishArtifactIT`, `RelocationIT` |
+| Optional artifact | `zero-ultraft` (custom crafting rules and station events) | `PublishArtifactIT` and [station checks](docs/recipes.md) |
 | Optional artifact | `zero-database` (JDBC and MongoDB stores, explicit migrations; selected explicitly) | `PublishArtifactIT`, SQLite live tests and database adapter tests |
 
 The server promise covers only this Paper API baseline. The `api-version` field in a plugin
@@ -55,18 +57,25 @@ apply, and using an executor does not make cross-region or global state safe. Se
 
 The [API index](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) records the status of every public type, including
 public nested types such as builders, registration handles, failure records and value variants. The
-`0.10.0` surface is **experimental**. The progressive entry methods on `Zero` and `ZeroBuilder`
-reuse the existing types. The build enforces two budgets: **112 top-level types**
+`0.11.0` surface is **experimental**. The progressive entry methods on `Zero` and `ZeroBuilder`
+reuse the existing types. The build enforces two budgets: **116 top-level types**
 ([ADR-0010](docs/adr/0010-api-budget-and-v02-surface.md)) and **40 nested public types**
 ([ADR-0025](docs/adr/0025-nested-api-budget.md)); ADR-0027 raises the top-level budget for the
-optional `data.database` extension package, and ADR-0028 adds one top-level and three nested PDC
-types within that budget. The `0.10.0` index reports
-**110 top-level + 29 nested = 139 public types**. Nested public types carry `@since`, Javadoc and
+optional `data.database` extension package, and ADR-0028 adds the PDC surface. [ADR-0029](docs/adr/0029-recipes-and-ultraft.md) adds recipes and the optional Ultraft artifact. The `0.11.0` index reports
+**116 top-level + 38 nested = 154 public types**. Nested public types carry `@since`, Javadoc and
 status like top-level types. Packages ending in `.internal` carry no compatibility guarantee.
 
 For a version-by-version account, use the [changelog](CHANGELOG.md) and
 [migration ledger](docs/deprecation.md). The [API reference](https://github.com/qianmo2233/Zero-Docs/blob/main/website/content/docs/en/%28latest%29/zero-core/api-reference/index.mdx)
 covers the current signatures.
+
+### Recipes and Zero Ultraft
+
+Native recipes, including brewing and transmutation, use `zero-paper` alone. The optional
+`dev.akinova:zero-ultraft` artifact must match the Core version. Register and close on the
+global thread. Only annotated methods with `reloadable = true` rebuild after a configuration
+reload. Registration keys are plugin-local. Removing a native recipe may clear player discoveries.
+See [recipe contracts and examples](docs/recipes.md) for callbacks and equipment behavior.
 
 ### 2.1 Command declarations and errors
 

@@ -6,9 +6,10 @@ description: "核心与可选数据库坐标、一个 Platform SPI、一个插�
 Zero 库使用 `zero-paper`。先为生命周期选择入口，再选择唯一一种把产物放进插件类路径的方式。Zero 自身
 不带插件描述文件，也不需要 `depend` 条目，因此 `plugins/` 中只需放置你的插件 JAR。
 
-共有两个已发布坐标：`dev.akinova:zero-paper`（面向 Paper 与 Folia 的核心运行时）和可选的
-`dev.akinova:zero-database`（带迁移的 SQL 与 MongoDB 后端）。`zero-database` 不会被打入核心；如果使用它，
-请用与核心相同的方式部署，并自行添加驱动和连接池。
+`dev.akinova:zero-paper` 包含原版配方。可选的 `dev.akinova:zero-ultraft` 提供[自定义配方规则](../guides/recipes.md)，
+`dev.akinova:zero-database` 提供 SQL 与 MongoDB 后端和迁移。扩展与核心使用相同的版本和加载方式。数据库驱动和连接池由插件提供。
+
+[0.11.0 仅在 GitHub 发布](https://github.com/qianmo2233/Zero/releases/tag/0.11.0)，未上传 Maven Central。请先安装到本地 Maven 仓库，再通过 Maven Shade 打包。
 
 ## 选择入口
 
@@ -53,15 +54,15 @@ public class MyPlugin extends ZeroPlugin {}
 
     ```yaml
     libraries:
-      - dev.akinova:zero-paper:0.10.0
+      - dev.akinova:zero-paper:0.11.0
     ```
 
-    服务端首次启动时需要访问 Maven Central（或已有缓存）。不要重定位由服务端解析的构件。示例见
+    首次启动时，服务端需要能提供该版本的仓库或已填充的本地缓存。不要重定位由服务端解析的构件。示例见
     [libraries 示例](../getting-started/installation.md#paper-libraries)。
   </Tab>
   <Tab value="paper-plugin.yml loader">
     以 `provided` 编译，并在 `paper-plugin.yml` 中注册 `PluginLoader`，把
-    `dev.akinova:zero-paper:0.10.0` 加入插件类路径。加载器在 Zero 可用之前运行，因此只能使用 Paper 的
+    `dev.akinova:zero-paper:0.11.0` 加入插件类路径。加载器在 Zero 可用之前运行，因此只能使用 Paper 的
     加载器 API。该方式不可重定位，并且使用 Paper 的实验性加载器 API。示例见
     [插件加载器示例](../getting-started/installation.md#paper-plugin-loader)。
   </Tab>

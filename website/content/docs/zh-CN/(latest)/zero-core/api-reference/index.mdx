@@ -3,7 +3,7 @@ title: "API 参考"
 description: "按功能切片查找 Zero 的公共类型、线程约定和源码入口。"
 ---
 
-核心参考按功能切片组织。每页末尾都有根据 [`compatibility/api-index.json`](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) 生成的**类型目录**，覆盖每个索引内的公共类型及其公开嵌套类型（构建器、登记句柄、失败记录等），可以打开准确声明。索引分别约束两个预算：**112 个顶层类型**与 **40 个公开嵌套类型**；`0.10.0` 索引包含 110 个顶层与 29 个嵌套条目（共 139 个）。使用示例请查看[指南](../guides/index.mdx)。可选的数据库后端记录在 [Zero Database API 参考](../../zero-database/api-reference/index.mdx)。
+核心参考按功能切片组织。每页末尾都有根据 [`compatibility/api-index.json`](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) 生成的**类型目录**，覆盖每个索引内的公共类型及其公开嵌套类型（构建器、登记句柄、失败记录等），可以打开准确声明。索引分别约束两个预算：**116 个顶层类型**与 **40 个公开嵌套类型**；`0.11.0` 索引包含 116 个顶层与 38 个嵌套条目（共 154 个）。使用示例请查看[指南](../guides/index.mdx)。可选的数据库后端记录在 [Zero Database API 参考](../../zero-database/api-reference/index.mdx)。
 
 ## 从哪里开始
 
@@ -31,7 +31,7 @@ description: "按功能切片查找 Zero 的公共类型、线程约定和源码
 | [命令](./commands.mdx) | `kernel.command`、`api.command` | 注解、路由语法、解析、冷却、使用限制、帮助 |
 | [配置](./configuration.mdx) | `kernel.config`、`api.config.spi` | `@ConfigFile` 模型、条目、约束、转换器、保存与重载 |
 | [消息](./messages.mdx) | `kernel.text`、`api.text` | 目录、`Text`、`Arg`、键、语言解析与回退 |
-| [物品](./items.mdx) | `api.item`、`api.item.spi` | `ItemSpec`、渲染、标记、快照、`Pdc`、编解码 |
+| [物品](./items.mdx) | `api.item`、`api.item.spi` | `ItemSpec`、渲染、标记、快照、`Pdc`、编解码、`Recipes` 与 `Ultraft` |
 | [数据](./data.mdx) | `kernel.data` | 实体、仓库、查询、分页、事务与持久化 |
 | [UI](./ui.mdx) | `api.ui`、`api.ui.spi` | 菜单、分页菜单、按钮、通知、确认框、表单 |
 | [运行时](./runtime.mdx) | `kernel.runtime`、`api.runtime`、`api.runtime.listener`、`api.runtime.scope`、`api.runtime.spi` | 生命周期、调度、监听器、作用域、诊断 |

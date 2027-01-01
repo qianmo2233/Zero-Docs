@@ -17,6 +17,18 @@ ItemStack stack = zero.items().render(spec, player);
 Optional<ItemSpec> restored = Items.read(stack, ItemMarker.forPlugin(zero.plugin()));
 ```
 
+## Recipes
+
+`Recipes` and `@RegisterRecipe` ship in `zero-paper` since 0.11.0. Return a `Recipes.Spec` from a
+managed component or use `zero.recipes().register(key, spec)` on the global thread. Use the
+returned handle to replace or close a registration. Factories with `reloadable = true` run again
+on reload. A failed rebuild preserves the old recipe and adds an entry to `ReloadReport.failures()`.
+
+For per-slot spending, reusable tools or dynamic results, add the same version of `zero-ultraft`
+and call `builder.recipeExtension(Ultraft.extension())` before activation. Player-dependent
+rules require an explicit automation branch to run on machines. See the
+[recipe guide and station examples](../guides/recipes.md).
+
 ## `ItemSpec`
 
 `dev.akinova.zero.api.item.ItemSpec` — an immutable description of a rich item (`@since 0.1.0`).

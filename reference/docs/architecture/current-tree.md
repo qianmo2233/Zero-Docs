@@ -1,7 +1,6 @@
 # Current tree, ports and drift log
 
-Status: living document. Baseline: `0.10.0` (resource scopes, typed PDC, Zero Database and audit
-remediation). Owner: architecture owner. Review: every release and whenever a package, port or
+Status: living document. Baseline: `0.11.0` (native recipes and Zero Ultraft). Owner: architecture owner. Review: every release and whenever a package, port or
 gate changes.
 
 Use this map to locate the code for a change. The [original proposal](https://github.com/qianmo2233/Zero/blob/main/docs/zero-design.md)
@@ -10,11 +9,11 @@ and [automated checks](rules.md) describe how that design evolved.
 
 ## 1. Module map
 
-The root reactor declares nine modules: the seven library modules in the table below, the internal
-`zero-distribution` aggregator and `zero-qa`. The table lists the nine modules that own a POM: the
-seven library modules plus `zero-paper` (inside `zero-distribution`) and `zero-qa`; the aggregator
-itself is an internal parent. `zero-paper` and `zero-database` are the two published coordinates:
-`dev.akinova:zero-paper` and the optional `dev.akinova:zero-database` (ADR-0022, ADR-0027).
+The root reactor declares ten modules: the eight library modules in the table below, the internal
+`zero-distribution` aggregator and `zero-qa`. The table lists the ten modules that own a POM: the
+eight library modules plus `zero-paper` (inside `zero-distribution`) and `zero-qa`; the aggregator
+itself is an internal parent. The three published coordinates are
+`dev.akinova:zero-paper`, the optional `dev.akinova:zero-ultraft` (ADR-0029) and the optional `dev.akinova:zero-database` (ADR-0022, ADR-0027).
 `zero-paper-platform` carries both the Paper and the Folia platform entries and backends.
 
 | Layer | Module | Directory | Published |
@@ -22,6 +21,7 @@ itself is an internal parent. `zero-paper` and `zero-database` are the two publi
 | kernel | `zero-kernel` | `zero-kernel/` | no |
 | api | `zero-api` | `zero-api/` | no |
 | platform | `zero-data` | `zero-data/` | no |
+| platform | `zero-ultraft` | `zero-ultraft/` | **yes (optional)** |
 | platform | `zero-database` | `zero-database/` | **yes (optional)** |
 | platform | `zero-bukkit` | `zero-bukkit/` | no |
 | bootstrap | `zero-bootstrap` | `zero-bootstrap/` | no |
@@ -33,11 +33,11 @@ itself is an internal parent. `zero-paper` and `zero-database` are the two publi
 Dependency direction: `zero-paper-platform → zero-bootstrap → zero-api → zero-kernel`;
 `zero-paper-platform → zero-bukkit → zero-data → zero-api → zero-kernel`; the optional
 `zero-database → zero-kernel` is not shaded into core and is selected through
-`ZeroBuilder.dataBackend(...)`.
+`ZeroBuilder.dataBackend(...)`. The optional `zero-ultraft` module uses the API and kernel contracts and installs through `ZeroBuilder.recipeExtension(...)`.
 `zero-paper-platform` also depends directly on `zero-kernel`, `zero-api`, `zero-data` and
 `zero-bukkit`. The platform implementation depends on the composition root; `zero-bootstrap` keeps
 no compile dependency on `zero-data`/`zero-bukkit`/`zero-paper-platform` (`ARCH-Z22`). `zero-qa`
-depends on the seven library modules at runtime scope (so they are on its test classpath and in
+depends on the eight library modules at runtime scope (so they are on its test classpath and in
 the merged coverage report), ships no production classes and never publishes.
 
 ## 2. Package map
@@ -45,7 +45,7 @@ the merged coverage report), ships no production classes and never publishes.
 Short package names below are relative to `dev.akinova.zero`. A package ending in
 `.internal` is an implementation detail. See the [public API index](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json)
 for the full names of consumer types; since ADR-0025 it also lists public nested types and states
-the two API budgets (`0.10.0`: 110 top-level + 29 nested = 139 public types; budgets 112 top-level
+the two API budgets (`0.11.0`: 116 top-level + 38 nested = 154 public types; budgets 116 top-level
 and 40 nested).
 
 | Layer | Slice | Package | Kind |
@@ -81,6 +81,7 @@ and 40 nested).
 | api | ui | `api.ui` | contract: `Menu`, `Button`, `PagedMenu`, dialogs, `UiService` |
 | api | ui | `api.ui.spi` | port: `UiBackend` |
 | platform | data | `data`, `data.internal` | JSON row store |
+| platform | item | `ultraft` | optional station and crafting rules, compiled against Core contracts |
 | platform | data | `data.database` (+ `.internal`) | optional JDBC/MongoDB stores and explicit migrations |
 | platform | config | `bukkit.config`, `bukkit.config.internal` | YAML binding and comment-preserving writes |
 | platform | command | `bukkit.command`, `bukkit.command.internal` | command compilation and CommandMap registration |
@@ -170,7 +171,7 @@ Paper-family artifact in ADR-0022.
 | `Menu#refresh` planned for v1.1 | `Button.refresh` + `UiService.update` | the refresh is a property of the click |
 | `ItemSpec.glint`, fluent `Query`, `Confirm.Answer` | `glow()`, immutable `Query` with `Op`, `Consumer<Player>` callbacks | implementation feedback recorded before 0.1.0; ADR-0023 restores `glint(Boolean)` as a data-component field and keeps `glow()` as its shorthand |
 | seven ports | nine ports | two of the seed's seven (`CommandInstaller` under `game.command.spi` and `ConfigCodec` under `kernel.config.spi`) never shipped (ADR-0012); ADR-0014 adds `Platform`, `CommandInstaller` and `ConfigBinder`, and ADR-0020 adds `ListenerRegistrar` (eight to nine); ADR-0024 extends `CommandInstaller` without adding a port |
-| four modules, one artifact | nine top-level modules, two published coordinates | ADR-0013 shipped ten leaf modules and three artifacts from `0.5.0` to `0.8.0`; ADR-0022 returned the tree to eight leaf modules and one published artifact (`zero-paper`); ADR-0027 adds the optional `zero-database` artifact, bringing the reactor to nine modules |
+| four modules, one artifact | ten top-level modules, three published coordinates | ADR-0013 shipped ten leaf modules and three artifacts from `0.5.0` to `0.8.0`; ADR-0022 returned the tree to eight leaf modules and one published artifact (`zero-paper`); ADR-0027 adds the optional `zero-database` artifact and ADR-0029 adds `zero-ultraft`, bringing the reactor to ten modules |
 | Folia is a non-goal | `zero-paper-platform` carries both backends and `zero-paper` serves both | ADR-0022; the seed stays historical |
 | `zero-bootstrap` constructs Paper adapters | `zero-bootstrap` asks `Platform` | ADR-0014 |
 | the seed design says player queries are not abstracted behind an interface | `zero.selection()` exposes live player/entity/chunk queries and handles with a global-thread contract | ADR-0017; the seed stays historical |
@@ -198,9 +199,9 @@ Findings from the audit that produced this page. "Corrected" means the fix is in
 | D10 | all public types were `experimental` and the promotion review never happened | recorded in §6; no status changed |
 | D11 | `0.4.0` docs said Folia was a non-goal while the requested `0.5.0` topology adds a Folia module | ADR-0013 records the change; the seed stays historical |
 | D12 | the composition root imported Paper adapters while `0.5.0` requires a platform-agnostic `bootstrap` | ADR-0014 introduces `Platform` and explicit injection |
-| D13 | per-module coverage would report bootstrap as uncovered because its integration tests exercise the whole tree | corrected in the `0.10.0` audit: the end-to-end MockBukkit tests (`ZeroIntegrationTest`, `ZeroPluginLifecycleTest`, the scope, listener and adoption tests) live in `zero-paper-platform`, and `zero-qa` now merges the seven library modules' JaCoCo execution data with `report-aggregate`, so those tests are attributed to `zero-bootstrap` (81.75% in the audit-remediation run; previously misattributed at 4.9%). `CoverageGateTest` reads the merged report and enforces aggregate ≥70% plus per-module floors (kernel 75/api 75/data 55/database 55/bukkit 65/bootstrap 30/paper-platform 50); `StartupScanBudgetTest` and `CiWorkflowPolicyTest` add the activation-scan and CI-policy gates |
+| D13 | per-module coverage would report bootstrap as uncovered because its integration tests exercise the whole tree | corrected in the `0.10.0` audit: the end-to-end MockBukkit tests (`ZeroIntegrationTest`, `ZeroPluginLifecycleTest`, the scope, listener and adoption tests) live in `zero-paper-platform`, and `zero-qa` now merges the eight library modules' JaCoCo execution data with `report-aggregate`, so those tests are attributed to `zero-bootstrap` (81.75% in the audit-remediation run; previously misattributed at 4.9%). `CoverageGateTest` reads the merged report and enforces aggregate ≥70% plus per-module floors (kernel 75/api 75/data 55/database 55/bukkit 65/bootstrap 30/paper-platform 50); `StartupScanBudgetTest` and `CiWorkflowPolicyTest` add the activation-scan and CI-policy gates |
 | D14 | the single artifact needs a runtime platform choice without `ServiceLoader` or project package literals | `PaperPlatforms` probes the server's own Folia marker class; ADR-0014/ADR-0022 record it as the only probe |
-| D15 | the `0.10.0` work added public nested types, typed PDC and an optional database artifact beyond the audited surface | ADR-0025 indexes public nested types with a separate 40-type budget; ADR-0027 adds the optional `zero-database` artifact and raises the top-level budget to 112; ADR-0028 adds typed PDC within those budgets |
+| D15 | the `0.10.0` work added public nested types, typed PDC and an optional database artifact beyond the audited surface | ADR-0025 indexes public nested types with a separate 40-type budget; ADR-0027 adds the optional `zero-database` artifact and raises the top-level budget to 112; ADR-0028 adds typed PDC and ADR-0029 brings the top-level budget to 116 for recipes and Ultraft |
 
 No layer, slice, cyclic-dependency, `.internal` leakage, `Bukkit.*` or static-state violation was
 found: `ArchitectureTest` and `SourceRulesTest` pass on the audited tree.
@@ -212,6 +213,6 @@ found: `ArchitectureTest` and `SourceRulesTest` pass on the audited tree.
    eligible for `provisional` per the design state machine; record the decision either way.
 3. Confirm the nine ports and the public extension package list are still accurate; a new port or
    extension package needs an ADR.
-4. Re-check both published artifacts (`zero-paper` and `zero-database`): size, third-party and
+4. Re-check all three artifacts (`zero-paper`, `zero-database` and `zero-ultraft`): size, third-party and
    driver isolation, flattened POMs, and sources/Javadoc jars.
 5. Re-check the Folia marker class after every Paper/Folia baseline change.

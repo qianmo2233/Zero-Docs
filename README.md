@@ -17,10 +17,12 @@
 | HelloZero | [Build your first plugin](docs/quickstart.md) | [创建第一个插件](docs/quickstart.zh-CN.md) |
 | JavaPlugin | [Adopt Zero incrementally][adopt] | [接入现有插件][adopt-zh] |
 | Zero Core | [Guides][guides] · [API reference][api] | [开发指南][guides-zh] · [API 参考][api-zh] |
+| Custom recipes | [Core and Ultraft](reference/docs/recipes.md) | [自定义配方](reference/docs/recipes.zh-CN.md) |
 | Zero Database | [Storage and migrations](docs/database.md) | [数据存储与迁移](docs/database.zh-CN.md) |
 | UltiTools | [Migration guide](docs/migration/ultitools.md) | [迁移指南][migration-zh] |
 
-The latest guides cover the **0.10.0** development line. Source links to new APIs become available as those changes land on Zero’s default branch.
+[Zero 0.11.0](https://github.com/qianmo2233/Zero/releases/tag/0.11.0) is available on GitHub only. Install it locally and shade it into your plugin.
+Browse the [English site](https://qianmo2233.github.io/Zero-Docs/) or [中文文档](https://qianmo2233.github.io/Zero-Docs/zh-CN/).
 
 ## Preview the site
 

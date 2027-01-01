@@ -117,6 +117,11 @@ assert.match(html('zh-CN/docs/zero-core/api-reference/commands'), /类型目录/
 assert.match(html('docs/zero-core/api-reference/commands'), /CommandInstaller\.java/);
 assert.match(html('docs/zero-core/api-reference/items'), /ItemSpec\.Builder/);
 assert.match(html('zh-CN/docs/zero-core/api-reference/items'), /ItemSpec\.Builder/);
+for (const base of ['docs', 'zh-CN/docs']) {
+  assert.match(html(`${base}/zero-core/guides/recipes`), /RegisterRecipe/);
+  assert.match(html(`${base}/zero-core/api-reference/items`), /UltraftBuilder/);
+  assert.doesNotMatch(html(`${base}/0.10.0/zero-core/api-reference/items`), /UltraftBuilder/);
+}
 assert.match(html('docs/zero-core/api-reference/ui'), /Form\.TextField/);
 assert.match(html('docs/zero-database'), /Zero Database/);
 assert.match(html('docs/zero-database/api-reference'), /ZeroDatabase/);
@@ -163,7 +168,7 @@ try {
   for (const locale of siteI18n.languages) {
     const client = staticClient({ locale });
     const base = locale === 'en' ? '/docs/' : '/zh-CN/docs/';
-    for (const [term, slug] of [['ZeroBuilder', 'zero-core/api-reference/entry'], [locale === 'en' ? 'Commands' : '命令', 'zero-core/guides/commands']]) {
+    for (const [term, slug] of [['RegisterRecipe', 'zero-core/guides/recipes'], ['ZeroBuilder', 'zero-core/api-reference/entry'], [locale === 'en' ? 'Commands' : '命令', 'zero-core/guides/commands']]) {
       const hits = await client.search(term);
       assert(hits.some(hit => hit.url.startsWith(base + slug)), `No ${locale} result for ${term}`);
       for (const hit of hits) {

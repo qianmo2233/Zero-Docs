@@ -35,7 +35,7 @@ description: 在干净的 Paper 服务端上依次检查 Maven 依赖、插件 J
 1. 在 Zero 仓库中运行 `./mvnw --version`，或在插件工程中运行 `mvn --version`。Java 版本应为 25。如果它与
    `java -version` 不同，请检查 `JAVA_HOME` 和 IDE 的 Maven 运行器。
 2. 对照[仓库根 POM](https://github.com/qianmo2233/Zero/blob/main/pom.xml)检查插件 POM：`zero-paper` 应为
-   `0.10.0`，`paper-api` 应为 `26.3.build.258-stable`。检出版本的发布说明并不能证明某个仓库已经提供该构件。
+   `0.11.0`，`paper-api` 应为 `26.3.build.258-stable`。检出版本的发布说明并不能证明某个仓库已经提供该构件。
 3. 使用本地检出的源码时，在 Zero 仓库根目录用 JDK 25 运行 `./mvnw -B -ntp install`，然后使用相同的 Maven 设置
    与本地仓库重新构建插件。只运行 `package` 只会把 JAR 留在各模块的输出目录。
 4. 如果 Maven 无法解析 `paper-api`，请检查 PaperMC 仓库以及[示例 POM](./installation.md#package-zero-with-maven-shade)

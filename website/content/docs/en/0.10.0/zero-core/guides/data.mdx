@@ -1,0 +1,554 @@
+---
+title: "Data"
+description: "Declare entities, query and page them, commit transactions and understand the JSON store limits."
+---
+
+Zero stores entities through a typed `Repository`. The built-in JSON store needs no setup; the
+optional [Zero Database](../../zero-database/index.mdx) artifact connects the same repository and
+query contracts to SQLite, MySQL, PostgreSQL or MongoDB. This guide declares two entities, queries
+them, and records an order and a debit in one transaction. Examples use the default JSON store;
+database-specific rules are called out and linked to the Zero Database guides.
+
+<Callout type="info" title="JSON first, database when you need it">
+Use the JSON store for data owned by one server that fits in memory. Choose Zero Database when
+several servers share the data, a table outgrows the JSON guidance, or you need real database
+transactions, explicit migrations or SQL/MongoDB tooling. Both stores use the same `Repository`,
+`Query` and `QueryBuilder` types; [Zero Database](../../zero-database/index.mdx) covers drivers,
+migrations and the off-main-thread contract.
+</Callout>
+
+## 1. Choose where work runs
+
+The thread and durability rules depend on the backend. Pick one before writing data code.
+
+<Tabs items={['JSON store (default)', 'Zero Database']}>
+  <Tab value="JSON store (default)">
+    - Open tables, read and write entities, query and run transaction callbacks on the **global
+      thread**. Opening a table reads and parses its entire file synchronously.
+    - A normal `save` updates memory immediately. One background writer persists dirty tables. Do not
+      assume a returned entity is already on disk.
+    - `flush()` and transaction commit drain pending writes on the calling thread, so they complete on
+      the global thread without waiting for a scheduler heartbeat. Shutdown synchronously rewrites
+      every open table.
+    - Use one store per directory. A second live store fails with `ZERO-3106`.
+    - Closing the store with an unfinished manual transaction rolls it back; uncommitted rows never
+      reach disk. A transaction rewrites only the tables it touched.
+  </Tab>
+  <Tab value="Zero Database">
+    - The first `zero.dataStore()` or `zero.data(...)` opens the store on the **global thread**; this
+      is metadata work, not a query. Resolve repositories there.
+    - Reads, writes, queries, transactions and migrations are blocking database I/O. They reject the
+      server main thread with `ZERO-3107`; run them through `zero.executors().async()`.
+    - Outside a transaction every statement commits when it executes. `flush()` is a no-op; only
+      `commit()` makes a transaction durable.
+    - The plugin supplies and closes its `DataSource` or `MongoClient`. Zero never closes it.
+    - Schema is created by [explicit migrations](../../zero-database/guides/migrations.md), never by
+      entity classes. Transactions are bound to the opening thread; see
+      [Transactions and limits](../../zero-database/guides/limits.md).
+  </Tab>
+</Tabs>
+
+The examples use the data contracts from `dev.akinova.zero.kernel.data`. Place each public class in
+its own file in the plugin package.
+
+## 2. Declare an entity
+
+```java
+import dev.akinova.zero.kernel.data.Column;
+import dev.akinova.zero.kernel.data.Entity;
+import dev.akinova.zero.kernel.data.Table;
+
+@Table("orders")
+public final class Order extends Entity<String> {
+
+    @Column("player_id")
+    private String playerId;
+
+    @Column("item")
+    private String item;
+
+    @Column("amount")
+    private int amount;
+
+    @Column(value = "reference", unique = true)
+    private String reference;
+
+    public Order() {
+    }
+
+    public Order(String playerId, String item, int amount, String reference) {
+        this.playerId = playerId;
+        this.item = item;
+        this.amount = amount;
+        this.reference = reference;
+    }
+}
+```
+
+Rules the metadata checks when the repository is first created:
+
+- the class is public and concrete;
+- it has a public no-argument constructor (the reader needs one);
+- it extends `Entity<String>` or `Entity<Long>`; no other id type is supported;
+- `@Table` matches `[a-z0-9_]+`;
+- every `@Column` field is non-static, non-transient and has a supported type;
+- column names match `[A-Za-z0-9_-]+` and no column is named `id` — the identifier is implicit;
+- at most one column sets `key = true` (MongoDB also rejects a column named `_id`).
+
+A missing `@Table` or an unsupported shape throws `ZERO-3105`; a bad table name throws `ZERO-3101`.
+
+Supported column types: `String`, `boolean`/`Boolean`, `int`/`Integer`, `long`/`Long`,
+`double`/`Double`, `float`/`Float`, `UUID`, `List` and enums. `long`/`Long` values are stored with
+exact 64-bit JSON integers, so snowflake ids and nanosecond timestamps survive a restart. Use
+`List<String>`: the adapter converts elements to strings on disk and rejects other generic element
+types when the table opens. Flatten nested objects into scalar fields.
+
+<Callout type="warn" title="Database backends need matching DDL">
+`@Table` and `@Column` describe the runtime mapping; they do not create a schema. With Zero
+Database, write the table or collection in a migration with the same names and compatible types.
+Column names are always quoted in SQL, so PostgreSQL and SQLite treat them case-sensitively; use
+explicit lowercase `snake_case` names such as `@Column("player_id")` in both the entity and the DDL.
+A missing table, collection or column fails with `ZERO-3110`. See
+[Schema must match the entity](../../zero-database/guides/migrations.md).
+</Callout>
+
+### Identifiers
+
+| `Entity<ID>` | When the id is absent on save |
+| --- | --- |
+| `Entity<String>` | The store assigns a random UUID string. |
+| `Entity<Long>` | JSON assigns the highest existing id + 1; SQL uses the database identity/auto-increment; MongoDB uses the `zero_counters` sequence. |
+
+If you set the id yourself, `save` keeps it. That is how you import existing rows or create a stable
+key such as a player UUID. For `Entity<String>`, a `null` or blank id counts as absent and is
+replaced. The id is never a `@Column`; it is not affected by column additions.
+
+## 3. Open a repository
+
+```java
+Repository<Order, String> orders = zero.data(Order.class);
+```
+
+The first call opens the table (JSON) or returns the metadata-backed repository (Zero Database)
+and registers it with the store. The same instance is returned on later calls. Injecting the
+repository by type is not supported, because the table is opened on demand. Inject `Zero` and call
+`zero.data(...)`, or inject `DataStore` and use `store.repository(...)`. With Zero Database the
+first access must run on the global thread; after that, resolve repositories during startup and use
+them from asynchronous tasks.
+
+With the JSON store, the file is `plugins/UltiShop/data/orders.json`:
+
+```json
+{
+  "version": 1,
+  "table": "orders",
+  "rows": [
+    { "id": "8f14…", "player_id": "…", "item": "DIAMOND", "amount": 3, "reference": "A-1" }
+  ]
+}
+```
+
+The format is an implementation detail; do not parse it with another tool and do not edit it while
+the server is running.
+
+## 4. Repository operations
+
+```java
+Order order = orders.save(new Order(playerId, "DIAMOND", 3, "A-1"));
+
+Optional<Order> found = orders.find(order.id());
+List<Order> all = orders.findAll();
+long total = orders.count();
+
+boolean removed = orders.delete(order.id());
+```
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `find(id)` | `Optional<T>` | Identity lookup. |
+| `findAll()` | `List<T>` | Unmodifiable list of rows. JSON returns insertion order; SQL returns `id` order; MongoDB returns collection order. |
+| `save(entity)` | `T` | Assigns an id if absent; returns the stored or saved instance. |
+| `delete(id)` | `boolean` | False when absent. |
+| `query(query)` | `List<T>` | Applies conditions, ordering and window. |
+| `page(query, index, size)` | `Page<T>` | Pages inside the window produced by the query; index is zero-based. |
+| `page(index, size)` | `Page<T>` | Pages all rows; JSON uses store order, SQL and MongoDB order by `id`. |
+| `count()` / `count(query)` | `long` | `count(query)` ignores offset/limit. |
+| `exists(id)` / `exists(query)` | `boolean` | The query form counts matches regardless of the window. |
+| `findFirst(query)` | `Optional<T>` | Honors ordering and the window, including `offset`. |
+| `saveAll(entities)` | `List<T>` | Calls `save` for each entity; not transactional on its own. |
+| `deleteAll(query)` / `deleteAll()` | `int` | Returns the removed count; `deleteAll(query)` respects the window. |
+
+<Callout type="warn" title="Rows are returned as stored instances">
+With the JSON store, a lookup returns a **live entity**. Mutating its fields changes the stored
+object even before a save and can leave an index referring to the old value. Build a replacement
+with the same ID and save it. When a worker needs a report, copy only the required immutable values
+on the global thread. Database backends return detached objects read from the database, but the same
+replace-or-save habit keeps both stores consistent.
+</Callout>
+
+`deleteAll(query)` and the fluent `delete()` read the matching rows and delete them by identifier.
+On SQL and MongoDB that means several statements, not one `DELETE ... WHERE`; wrap them in a
+transaction when they must be atomic.
+
+## 5. Query
+
+Zero offers two query styles that share one immutable query model. New code should use the fluent
+`QueryBuilder`; the immutable `Query` value is for filters passed around as values. Both are
+AND-only over scalar columns and have the same ordering, window, `count`, `exists`, `page` and
+`delete` semantics. The full reference is in [Fluent queries](./query-dsl.md).
+
+### Fluent queries with `QueryBuilder`
+
+`Repository.query()` starts a builder. `where(column)` selects a column and returns a
+`QueryColumn`; finish the condition with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `in`,
+`isNull` or `isNotNull`. Repeat with `and(column)`.
+
+```java
+List<Order> ordersForPlayer =
+        orders.query()
+                .where("player_id")
+                .eq(playerId)
+                .and("amount")
+                .gte(2)
+                .and("item")
+                .like("DIA%")
+                .orderBy("amount")
+                .offset(0)
+                .limit(10)
+                .list();
+
+List<Order> unassigned = orders.query().where("reference").isNull().list();
+long matching = orders.query().where("item").in(List.of("DIAMOND", "EMERALD")).count();
+```
+
+- Builders are immutable: every call returns a new builder, so a started query can be reused.
+- `and(...)` requires a completed previous condition and otherwise throws `IllegalStateException`.
+- Ordering is applied after filtering and before `offset`/`limit`. `QueryBuilder` appends an
+  ascending `id` tie-breaker when the query has ordering or a window, so equal values page
+  stably.
+- `count()` and `exists()` ignore the window; `list()`, `first()`, `page(...)` and `delete()`
+  respect it.
+- `delete()` requires at least one condition; use `orders.deleteAll()` to clear a table.
+- Conditions only apply to scalar columns. `List<String>` columns can be stored but not filtered or
+  ordered.
+
+### Immutable queries with `Query`
+
+`Query` is the immutable value behind the builder. Use it when a filter is a value you pass
+around; `QueryBuilder` builds the same object.
+
+```java
+Query query = Query.where("player_id", playerId)
+        .and("amount", Query.Op.GREATER_OR_EQUAL, 2)
+        .orderByDesc("amount")
+        .limit(10);
+
+List<Order> result = orders.query(query);
+long total = orders.count(query);          // ignores limit/offset
+Optional<Order> first = orders.findFirst(query);
+```
+
+| `Query.Op` | Meaning |
+| --- | --- |
+| `EQUAL` / `NOT_EQUAL` | Equality and inequality. `NOT_EQUAL` also matches stored `null` on every backend. |
+| `GREATER`, `GREATER_OR_EQUAL`, `LESS`, `LESS_OR_EQUAL` | Numeric, string or enum comparison; a stored `null` never matches. |
+| `IN` | The column value equals one element of a nonempty collection with no null elements. |
+| `LIKE` | Case-insensitive string match with `%` for any sequence and `_` for one character; no escape syntax. |
+| `IS_NULL` / `IS_NOT_NULL` | The column is `null` / not `null`. The `Query` form requires a `null` value, for example `Query.where("reference", Query.Op.IS_NULL, null)`. |
+
+Key semantics shared by both styles:
+
+- On JSON, the first equality condition uses a lazy in-memory index and every condition is
+  evaluated in memory. SQL and MongoDB push filtering, ordering and windows down with bound
+  parameters.
+- Conditions are combined with logical AND; there is no OR, grouping, join or aggregate.
+- The window (`offset`, `limit`) is applied after filtering and ordering, regardless of builder call
+  order. `page(query, index, size)` pages inside that window and reports the window size as
+  `Page.total()`.
+- `count(query)` and `exists(query)` count the filter result, not the window. `findFirst` and
+  `delete` respect the window.
+- Ordering: numbers compare numerically, strings lexicographically, enums by constant name. `null`
+  sorts last ascending and first descending on every backend.
+- Values are validated against the column type when the query runs. Unknown columns throw
+  `IllegalArgumentException`. SQL and MongoDB reject a fractional number for an integral column and
+  a `LIKE` on a non-string column; JSON matches nothing for those. Use `isNull()`/`isNotNull()`
+  instead of passing `null` to a comparison; SQL and MongoDB reject a `null` operand.
+- `List<String>` columns are storage-only: SQL and MongoDB reject filtering or ordering them, and
+  ordering has no useful meaning on JSON.
+- UUID equality, `IN` and null checks work everywhere. UUID range comparisons and ordering are
+  rejected on SQL and MongoDB; store a sortable `String` column when you need them.
+- There is no join. Two tables are two repositories and a transaction.
+
+## 6. Indexes and constraints
+
+A player can place many orders. Each order should have a unique reference.
+
+```java
+@Column("player_id")
+private String playerId;
+
+@Column(value = "reference", unique = true)
+private String reference;
+```
+
+The JSON backend builds an equality index lazily for **any** column queried by equality. No
+annotation is needed to index `player_id`. Setting `key = true` would make it unique and reject that
+player's second order.
+
+- At most one column can set `key = true`. It implies uniqueness; unlike `unique`, two rows that
+  both leave the key unset conflict, so at most one row may have a `null` key.
+- Several columns may set `unique = true`. Each is checked independently on save; `null` values are
+  not considered duplicates.
+- A duplicate non-null value on a different ID throws `IllegalArgumentException` naming the column
+  that collided. Keep the prior row untouched until the replacement passes the check.
+
+<Callout type="warn" title="Database constraints come from migrations">
+With Zero Database, `key = true` and `unique = true` do not create SQL constraints or MongoDB
+indexes. Declare `PRIMARY KEY`, `UNIQUE`, `NOT NULL` and unique indexes in your migrations. A
+conflict then surfaces as `ZERO-3111` on save rather than `IllegalArgumentException`. On MySQL, an
+upsert can also update a conflicting row on a non-primary unique index; see
+[Transactions and limits](../../zero-database/guides/limits.md).
+</Callout>
+
+## 7. Transactions
+
+A JSON transaction snapshots every open table in this store. Use it to undo a group of in-memory
+changes if your callback throws.
+
+```java
+zero.dataStore().transaction(tx -> {
+    orders.save(order);
+    wallets.save(wallet);
+});
+```
+
+JSON store rules:
+
+- The callback commits when it returns normally.
+- A callback exception rolls back the in-memory changes. Re-fetch rows after rollback because the
+  store restores fresh instances from its snapshots.
+- `transactionReturning` returns a value.
+- A table first opened inside the callback joins the transaction.
+- Transactions cannot be nested; starting a second one throws.
+- `commit()` finishes the transaction, marks only the tables touched by the transaction dirty and
+  waits for `flush()`. If this wait fails, the transaction has already ended; check the files before
+  retrying.
+
+Zero Database rules:
+
+- `transaction(...)` opens a real JDBC transaction or MongoDB session. It must run off the server
+  main thread (`ZERO-3107`) and is bound to the thread that opened it.
+- Transactions cannot be nested, cannot cross stores or `Zero` instances, and cannot be opened
+  concurrently: while one is open, a repository call from another thread fails with `ZERO-3108`.
+- MongoDB transactions require a replica set or sharded cluster; a standalone deployment fails with
+  `ZERO-3112`.
+- `commit()` is the only durability point; `flush()` is a no-op. A failed commit can leave an
+  unknown outcome; verify data before retrying.
+- Full rules and failure behaviour are in
+  [Transactions and limits](../../zero-database/guides/limits.md).
+
+The manual form exists for code that cannot use a callback:
+
+```java
+try (DataStore.Transaction tx = zero.dataStore().transaction()) {
+    orders.save(order);
+    tx.commit();
+}
+```
+
+Closing an unfinished manual transaction rolls it back; the same rollback happens if the store
+itself closes while a manual transaction is still open. The JSON store writes separate JSON files.
+A crash or disk error can leave some tables persisted and others pending. Keep backups if you need
+to reconcile multiple tables, and never retry a debit based only on a flush timeout.
+
+## 8. Persistence, flush and close
+
+JSON store:
+
+- A write applies to memory and marks the table dirty.
+- A single writer forces each temporary file to disk and requests an atomic move. If the filesystem
+  lacks atomic moves, the writer falls back to ordinary replacement.
+- `flush()` claims the queued batch (or the current dirty set) and writes it on the calling thread.
+  It no longer waits for a Bukkit async task, so a global-thread transaction commit does not
+  deadlock; the configured timeout (five seconds by default) still bounds the wait for a writer that
+  another thread is already running.
+- `zero.close()` rewrites all open tables synchronously and releases the store lock. The
+  `dataFlushTimeout` limit does not bound shutdown, and an unfinished transaction is rolled back
+  before that flush.
+- A failed write can surface as `ZERO-3103` on flush. A timeout is `ZERO-3104`. Check storage and
+  permissions. A second flush alone does not guarantee a retry of failed writes.
+- A corrupt file is renamed `<table>.json.corrupt-<timestamp>`, the table starts empty and reports
+  `ZERO-3102`. The corrupt file is evidence, not deleted. Normalisation happens on ordinary
+  replacement filesystems as well, and the JSON codec caps nesting depth (256) and document size
+  (64 MiB) so an adversarial or truncated file is quarantined instead of raising `StackOverflowError`.
+- Non-finite floating-point values (`NaN`, `Infinity`) are rejected before a write, so one bad
+  value can never invalidate an entire table file.
+- A unique-column violation names the column that actually collided.
+- A data directory can be opened by one live store. A second one reports `ZERO-3106`.
+
+Zero Database:
+
+- There is no deferred writer. `flush()` is a no-op: statements autocommit outside a transaction and
+  a transaction becomes durable only at `commit()`.
+- `Zero.close()` closes the store, which aborts an open transaction. It does not close your
+  `DataSource` or `MongoClient`; close those yourself after data activity has stopped.
+- Durability follows the database product and your connection settings. Backups, replication and
+  recovery are operator responsibilities.
+- See [Transactions and limits](../../zero-database/guides/limits.md) for SQLite WAL, MySQL DDL and
+  MongoDB details.
+
+Do not call `dataStore().close()` yourself; `Zero` owns it.
+
+## 9. Capacity and schema changes
+
+Follow the [capacity guidance](../advanced/compatibility.md) and measure the actual workload. Test
+first open, queries, transaction commits and shutdown with representative data. Keep a JSON table
+within the recommended **100,000 rows or 50 MB**, whichever comes first, and avoid `findAll()` in
+per-player loops. When data outgrows the store or must be shared, move to
+[Zero Database](../../zero-database/index.mdx) instead of stretching the JSON store.
+
+The JSON store has no automatic schema migration:
+
+- A new column reads as its field default for old rows.
+- A removed column keeps the unknown JSON value; it is preserved on rewrite.
+- A renamed column appears absent until you migrate the data.
+- A changed type must be migrated by hand. A value that cannot be read as the declared type (for
+  example a fractional number in an `int` column) fails the table load, quarantines the whole file
+  as `.corrupt-<timestamp>` and starts the table empty with `ZERO-3102`; fix the data before
+  deploying the entity change.
+
+With Zero Database, schema changes are explicit versioned migrations; the store never infers or
+applies them. See [Explicit migrations](../../zero-database/guides/migrations.md) for SQL and
+MongoDB examples, schema rules and rollback.
+
+## 10. Record an order and debit a wallet
+
+Use `Order` from section 2. This example gives a new wallet 100 coins, debits it and records the
+order. Inventory delivery and pricing are application concerns.
+
+```java
+import dev.akinova.zero.kernel.data.Column;
+import dev.akinova.zero.kernel.data.Entity;
+import dev.akinova.zero.kernel.data.Table;
+
+@Table("wallets")
+public final class Wallet extends Entity<String> {
+    @Column("balance")
+    private long balance;
+
+    public Wallet() {}
+
+    public long balance() {
+        return balance;
+    }
+
+    public void balance(long value) {
+        this.balance = value;
+    }
+}
+```
+
+```java
+import dev.akinova.zero.Zero;
+import dev.akinova.zero.kernel.data.DataStore;
+import dev.akinova.zero.kernel.data.Repository;
+import dev.akinova.zero.kernel.runtime.Component;
+import java.util.UUID;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+@Component
+public final class ShopService {
+    private final Repository<Order, String> orders;
+    private final Repository<Wallet, String> wallets;
+    private final DataStore store;
+
+    public ShopService(Zero zero) {
+        this.orders = zero.data(Order.class);
+        this.wallets = zero.data(Wallet.class);
+        this.store = zero.dataStore();
+    }
+
+    public void buy(Player player, Material item, int amount) {
+        if (!item.isItem() || amount < 1 || amount > 64) {
+            throw new IllegalArgumentException("Choose 1 to 64 items");
+        }
+        String playerId = player.getUniqueId().toString();
+        long price = priceOf(item) * amount;
+        long balance = wallets.find(playerId).map(Wallet::balance).orElse(100L);
+        if (balance < price) {
+            throw new IllegalStateException("Not enough coins");
+        }
+
+        Wallet updated = new Wallet();
+        updated.id(playerId);
+        updated.balance(balance - price);
+        Order order = new Order(playerId, item.name(), amount, UUID.randomUUID().toString());
+        store.transaction(tx -> {
+            wallets.save(updated);
+            orders.save(order);
+        });
+    }
+
+    private static long priceOf(Material item) {
+        return switch (item) {
+            case DIAMOND -> 50;
+            case EMERALD -> 30;
+            default -> 10;
+        };
+    }
+}
+```
+
+The replacement wallet leaves the stored object untouched until the callback. If
+`orders.save(order)` throws inside it, the store restores the original balance in memory. This
+example targets the default JSON store and assumes a command handler runs `buy` on the global
+thread. With Zero Database, read the balance and run the transaction inside `zero.executors().async()`
+after copying `playerId`; the balance read belongs inside the transaction so concurrent purchases
+cannot both see the same balance. A database transaction must open and commit on the same worker
+thread.
+
+## 11. Common mistakes
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `ZERO-3105` invalid entity | Missing `@Table`, no public no-arg constructor, unsupported column, an `id` column, or `List` without `String` elements | Fix the declaration |
+| `ZERO-3101` invalid table | Table name with uppercase, spaces or `-`, or two entities sharing one name | Use `[a-z0-9_]+`; one name per table |
+| `ZERO-3102` corrupt file | The JSON was edited, truncated, or holds a value incompatible with the entity | Inspect the quarantined file; restore from a backup or migrate the data |
+| `ZERO-3106` store in use | Two plugin instances or a second store on the same directory | One store per directory |
+| `IllegalArgumentException` on save | A JSON unique or key column collides | Choose a unique value or catch and retry |
+| `ZERO-3111` on save | A database constraint rejected the write | Check schema constraints and the conflicting row |
+| `ZERO-3110` on query | A table, collection or column is missing, or the stored value has the wrong type | Apply or repair the migration; align entity and schema |
+| `ZERO-3107` on a query or save | A database operation ran on the server main thread | Run it via `zero.executors().async()` |
+| Data lost on shutdown | A database transaction was not committed, or the JSON store was bypassed / `close()` never ran | Commit transactions; let `Zero` own the lifecycle |
+| Slow query | No equality filter, an expensive sort or a large table | Narrow candidates, add an index in a migration, and measure again |
+| `findAll()` in a loop | Copying the whole table per player | Use `find`/`query` with a key |
+| Rows with equal order values move between pages | A raw `Query` on JSON has no identifier tie-breaker | Use `QueryBuilder` or add `.orderBy("id")` |
+
+## 12. Verify the store
+
+Use a temporary test directory with disposable data for every JSON check below.
+
+1. Save an entity without an id and check the generated file after a flush.
+2. Restart: the entity is loaded and `find` returns it.
+3. Save the same id twice: the row is replaced, not duplicated.
+4. Trigger a unique conflict: the row is not written and the message names the column.
+5. Open a second store on the same directory: `ZERO-3106`.
+6. Truncate the JSON file: the table starts empty, the file is quarantined, `ZERO-3102` is logged.
+7. Run a transaction that throws after the first write: the first write is rolled back.
+8. Delete the data directory: the table is created empty on the next start.
+
+Test repositories through the public store, not the internal JSON classes. Keep one corruption test
+and one transaction test; the rest of your tests can use an in-memory fake of the repository
+interface. For a database backend, also apply migrations on a scratch database, re-run `run()` to
+confirm it is a no-op, and verify rows survive a restart; see
+[Explicit migrations](../../zero-database/guides/migrations.md).
+
+## 13. Next
+
+<Cards>
+  <Card title="Fluent queries" href="./query-dsl.md" description="Every operator, ordering and tie-break rule, windows, paging and backend differences." />
+  <Card title="Zero Database" href="../../zero-database/index.mdx" description="Connect SQLite, MySQL, PostgreSQL or MongoDB with explicit migrations and real transactions." />
+  <Card title="Data API reference" href="../api-reference/data.mdx" description="Every data type, repository method, query type and transaction contract." />
+  <Card title="Signals" href="./signals.mdx" description="Keep a menu or scoreboard in sync when the data behind it changes." />
+</Cards>

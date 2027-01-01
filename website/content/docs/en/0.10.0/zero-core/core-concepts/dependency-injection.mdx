@@ -1,0 +1,203 @@
+---
+title: "Components and injection"
+description: "The component scan, constructor injection, lifecycle callbacks and what the container owns."
+---
+
+A declared `@Component` or `@Service` has one instance per running `Zero`. Inject dependencies in a
+constructor so a test can create the service directly. An entity repository comes from the data
+store, which needs the entity class to choose its table.
+
+```java
+@Service
+public final class ShopService {
+    private final Repository<Order, String> orders;
+
+    public ShopService(DataStore store) {
+        this.orders = store.repository(Order.class);
+    }
+
+    public long orderCount() {
+        return orders.count();
+    }
+}
+```
+
+Here `Order` is a plugin-defined `@Table` class extending `Entity<String>`. The first repository
+access loads the table on the global thread; creating `DataStore` opens the data directory and its
+lock. For a service that rarely needs the table, keep the store and request the repository at first
+use.
+
+## What gets discovered
+
+`ZeroPlugin` scans the package containing the main class named in the descriptor and its
+subpackages. Use `configure` for more packages or individual classes.
+
+```java
+@Override
+protected void configure(ZeroBuilder builder) {
+    builder.scan("com.example.shared")
+           .component(ShopService.class)
+           .command(ShopCommand.class)
+           .config(ShopConfig.class);
+}
+```
+
+A plain `JavaPlugin` can make the same declarations on
+`Zero.builder(this, PaperPlatform.create(this))` before `enable()`, or on `Zero.builder(this)` when
+the plugin implements `PlatformFactory`. The rules that matter:
+
+- Scanning reads the plugin JAR or its class directory and matches top-level classes under the
+  declared prefixes. A dependency shaded into that JAR under a matching prefix can be scanned too;
+  prefer a narrow prefix.
+- Explicit declarations and scanned classes are merged by class name. Repeating a class in the same
+  role installs it once.
+- Components, commands and configurations must be concrete top-level classes. Scanning skips nested
+  classes; an explicit nested declaration is rejected at activation.
+- Annotations are matched by type, so a third-party annotation that happens to be named `@Command`
+  is ignored.
+- A component needs at least one non-private constructor. Abstract classes, interfaces, enums and
+  classes with only private constructors fail validation.
+- Declaring a class with the wrong annotation fails immediately in `builder.component(...)`,
+  `command(...)` or `config(...)`. Full declaration validation still happens at activation.
+- A class cannot be both `@Component` and `@ConfigFile`; keep configuration models separate.
+- Activation command classes are managed by the container too. They receive constructor and member
+  injection, `@PostConstruct`, `@PreDestroy`, and are scanned for `@PlayerCache`, `@Scheduled` and
+  `Listener` like components. A command instance you pass to `scope.command(...)` is built by you
+  and gets no container injection or lifecycle callbacks.
+
+## How an injection point is resolved
+
+<Steps>
+  <Step>
+    **Choose a constructor.** Annotate at most one with `@Autowired`. Otherwise Zero selects the
+    sole constructor or, if there are several, the no-argument constructor. Two annotated
+    constructors fail with `ZERO-4102`; a private selected constructor, or several constructors with
+    no no-argument fallback, fails with `ZERO-4103`. Constructor parameters are required, and
+    primitive parameters cannot be injected.
+  </Step>
+  <Step>
+    **Resolve by type.** For a component, Zero searches assignable component classes and registered
+    external services. Every component defaults to priority zero; the unique highest `@Priority`
+    wins. A tie, multiple matching external services, or a mixture of components and external
+    services produces `ZERO-4102`. No match produces `ZERO-4103`.
+  </Step>
+  <Step>
+    **Select by name when needed.** Annotate the component class with `@Name("primary")` and use the
+    same annotation on a constructor parameter, method parameter or field. Duplicate component names
+    and a missing name both fail with `ZERO-4102`. Names select components; external services such as
+    `DataStore` are matched by type only.
+  </Step>
+  <Step>
+    **Inject members.** After construction, Zero sets `@Autowired` fields and then calls
+    `@Autowired` methods. Fields must be non-static and non-final, and methods must be non-static.
+    `@Autowired(required = false)` is honored only on fields: a missing unnamed field dependency
+    leaves the field at its initial value, while a missing method argument, constructor argument or
+    named dependency is still a failure. A method declared in a superclass and again in a subclass
+    with the same signature runs once (virtual dispatch executes the override).
+  </Step>
+  <Step>
+    **Run lifecycle hooks.** `@PostConstruct` runs after injection; a failure rolls back activation.
+    `@PreDestroy` runs in reverse creation order at close. Both must be no-argument instance methods,
+    and an overridden callback declared in both a superclass and a subclass runs once. A
+    `@PostConstruct` violation fails activation, while an invalid `@PreDestroy` is reported as a
+    `ZERO-5007` cleanup failure during close.
+  </Step>
+</Steps>
+
+A circular dependency raises `ZERO-4101`. Field or method injection does not break it: the container
+resolves members while the instance is still being constructed. Move the shared operation into a
+third service that both constructors can depend on. For a missing bean (`ZERO-4103`), check the scan
+prefix, annotation, explicit declaration and whether the type is declared before startup. A
+configuration model bound later with `zero.config(...)` is not available to a startup constructor.
+
+## Built-in dependencies
+
+| Registration | Injectable types |
+| --- | --- |
+| Host and runtime, available before components | `JavaPlugin`, `Logger`, `Zero`, `RuntimeBackend`, `Scheduler` |
+| Lazily initialized services | `Messages`, `TextBackend`, `ItemRenderer`, `UiService`, `ExecutionService`, `SelectionService`, `SignalScope`, `DataStore` |
+| Bound configuration | The concrete `@ConfigFile` class declared or scanned before startup |
+
+Inject `JavaPlugin` for the host plugin; the concrete plugin subclass is not a registered injection
+type. Injecting `Messages` alone leaves the UI and data store unopened; ask for `DataStore` or
+`Zero` when you need a repository. Keep `@ConfigFile` models separate from components: their
+`@PostConstruct` runs before binding, so use `onBound()` for the first bound values and `onReload()`
+for later updates.
+
+<Callout type="warn" title="Repositories are not injected by generic type">
+The container resolves by raw type and ignores generic arguments. `Repository<Order, String>` is
+not an injection point: inject `DataStore` (or `Zero`) and call `store.repository(Order.class)`.
+The same applies to any type that only differs by its type parameters.
+</Callout>
+
+<Callout type="info" title="Inject only what activation should open">
+A constructor that asks for `DataStore` or `UiService` creates that service during activation on
+the global thread; a failure aborts startup. If the service is only needed on some paths, inject
+`Zero` or the narrower facade and request it at first use.
+</Callout>
+
+## State and scheduled work
+
+A singleton can own per-player state. Keep the collection initialized and stable for the lifetime of
+the component: the runtime captures the field's collection at activation and removes entries when
+the player quits.
+
+```java
+@Component
+public final class ShopSessions {
+    @PlayerCache private final Map<UUID, SignalScope> sessions = new ConcurrentHashMap<>();
+    private final SignalScope root;
+
+    public ShopSessions(SignalScope root) {
+        this.root = root;
+    }
+
+    public SignalScope session(UUID playerId) {
+        return sessions.computeIfAbsent(playerId, id -> root.fork("shop-" + id));
+    }
+}
+```
+
+Call `session` on the global thread because `SignalScope.fork` is a graph operation. On player quit,
+`@PlayerCache` removes matching entries:
+
+- In `Map<UUID, ?>`, it removes the entry whose key is the quitting player and closes a removed
+  `AutoCloseable` value. In `Map<?, UUID>`, it removes every entry whose value is the player and
+  closes the removed keys. `Set<UUID>` removes the identifier.
+- A failing `close()` is logged with `ZERO-4105`; the remaining entries still purge.
+- Supported shapes are `Map<UUID, ?>`, `Set<UUID>` and `Map<?, UUID>`; the field must be initialized
+  to a mutable collection. Static fields, fields also annotated `@Autowired`, uninitialized (`null`)
+  fields and unsupported shapes fail activation with `ZERO-4104`.
+- Close a session yourself if you remove an entry manually. The purge only sees the collection
+  instance captured at activation.
+
+On Folia, quit events can arrive on a region thread. The runtime hands the whole purge, including
+`AutoCloseable.close()`, to the global thread with `scheduler.sync(...)`, falling back to the event
+thread only when the scheduler is already closed during shutdown. Hand-written quit listeners must
+make the same hand-off with `zero.executors().global()`.
+
+A managed component can also own a periodic callback:
+
+```java
+@Component
+public final class Heartbeat {
+    @Scheduled(delay = 20, period = 200)
+    void tick() {
+        // Runs on the global thread every 200 ticks.
+    }
+}
+```
+
+- The method must be a no-argument `void` instance method; any visibility, including `private`, is
+  allowed. Exactly one of `period` and `periodKey` is required; `delay` is non-negative and a
+  non-zero `delay` cannot be combined with `delayKey`.
+- Scheduling is global by default; `async = true` runs the method on a worker thread.
+- `periodKey` and `delayKey` resolve through `ZeroBuilder.scheduleTicks(...)` at activation and
+  again on `Zero.reload()`. A provider failure at activation fails activation; during reload it
+  keeps the previous schedule and adds a diagnostic to the report.
+- An invalid declaration fails activation with `ZERO-4103`. A throwing task body is logged and does
+  not cancel the schedule.
+
+See [scheduling](../guides/scheduling.mdx) for provider-backed intervals, [reactive state](../guides/signals.mdx)
+for child scope lifetimes, and [resource scopes](../guides/scopes.mdx) for grouped cleanup and
+[player caches](../guides/scopes.mdx#player-caches).

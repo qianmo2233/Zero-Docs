@@ -1,0 +1,76 @@
+---
+title: "Guides"
+description: "Find a guide by task, follow its examples and check the result."
+---
+
+The guides use a fictional UltiShop plugin for their examples. Each chapter pairs a task-oriented
+walkthrough with the [API reference](../api-reference/index.mdx) for the slice it uses. Snippets are
+fragments: they show the class and imports that matter for the feature. For a complete project with
+a build and plugin resources, start from the [demo plugin](../cookbook/sample-plugin.md).
+
+<Cards>
+  <Card title="New plugin" href="../getting-started/first-plugin.md" description="Scaffold, enable and run /hello Alex from a fresh Paper project." />
+  <Card title="Existing JavaPlugin" href="../getting-started/progressive-adoption.mdx" description="Keep your lifecycle and add one command, config or catalog." />
+  <Card title="Existing UltiTools module" href="./migration-from-ultitools.md" description="Map annotations and APIs and plan the data move." />
+  <Card title="Runnable examples" href="../cookbook/sample-plugin.md" description="Build Zero Demo with homes, paged menus and item persistence." />
+</Cards>
+
+If setup is the problem rather than a feature, start with
+[installation](../getting-started/installation.md), [requirements](../getting-started/requirements.mdx)
+or [first-run troubleshooting](../getting-started/troubleshooting.mdx).
+
+## Build features
+
+| Task | Guide | API |
+| --- | --- | --- |
+| Add `/shop` routes, permissions, completions, cooldowns and async work | [Commands](./commands.mdx) | [Annotations and parsers](../api-reference/commands.mdx) |
+| Validate YAML, apply operator edits and save safely | [Configuration](./configuration.mdx) | [ConfigModel](../api-reference/configuration.mdx) |
+| Translate receipts, titles and item labels; follow locale fallback | [Messages and locales](./messages.mdx) | [Messages and Text](../api-reference/messages.mdx) |
+| Render icons, add components and persist item stacks | [Items](./items.mdx) | [ItemSpec and Items](../api-reference/items.mdx) |
+| Present a menu, page through entries and collect input | [Menus and dialogs](./menus-and-dialogs.mdx) | [UiService](../api-reference/ui.mdx) |
+| React to join, quit, interact and custom events | [Listeners](./listeners.mdx) | [Runtime](../api-reference/runtime.mdx) |
+| Wait for a player's next click with a filter and expiry | [Listeners](./listeners.mdx#temporary-listeners) | [Temporary listeners](../api-reference/runtime.mdx#temporary-listeners) |
+
+## Data and storage
+
+| Task | Guide | API |
+| --- | --- | --- |
+| Save orders and debit a wallet together | [Data](./data.mdx) | [Repository and Query](../api-reference/data.mdx) |
+| Filter, sort and page with the immutable query builder | [Fluent queries](./query-dsl.md) | [QueryBuilder](../api-reference/data.mdx) |
+
+## Runtime and state
+
+| Task | Guide | API |
+| --- | --- | --- |
+| Run a restock timer and reload its interval | [Scheduling](./scheduling.mdx) | [Runtime](../api-reference/runtime.mdx) |
+| Keep per-player state and release it on quit | [Resource scopes](./scopes.mdx#player-caches) | [Runtime](../api-reference/runtime.mdx) |
+| Refresh an open menu when stock changes | [Reactive state](./signals.mdx) | [SignalScope](../api-reference/signals.mdx) |
+| Broadcast within a radius or look up a player | [Selection](./selection.mdx) | [SelectionService](../api-reference/selection.mdx) |
+| End a match or session and release everything it registered | [Resource scopes](./scopes.mdx) | [ZeroScope](../api-reference/runtime.mdx#resource-scopes) |
+
+## Testing and troubleshooting
+
+| Task | Guide | API / related |
+| --- | --- | --- |
+| Test pure services, lifecycle, commands and events | [Test a plugin](./testing.mdx) | [Runtime](../api-reference/runtime.mdx) |
+| Read `ZERO-*` codes and recover from a failed activation or reload | [Error handling](./errors.mdx) | [Error codes](../development/error-codes.md) |
+
+## Migrating
+
+| Task | Guide | Related |
+| --- | --- | --- |
+| Move an existing UltiTools module to Zero | [Migrating from UltiTools](./migration-from-ultitools.md) | [Compatibility policy](../advanced/compatibility.md) |
+
+## Wire the examples into a plugin
+
+- With `ZeroPlugin`, put declarations in the package of the main class from `plugin.yml` or a
+  subpackage. Use `configure(ZeroBuilder)` for extra packages, converters and providers.
+- With a manual lifecycle, pass the example classes to `builder.command(...)`,
+  `builder.component(...)` or `builder.config(...)` before `enable()`. A bare builder scans nothing.
+  Close the returned instance in `onDisable()`.
+- Inject services through constructors. See [dependency injection](../core-concepts/dependency-injection.mdx)
+  for available types. The command annotation `kernel.command.annotation.Arg` and the message
+  placeholder `kernel.text.Arg` share a name. Qualify one when using both in a class.
+- Examples involving players, inventories and worlds assume Paper. Read
+  [Folia and regions](../advanced/folia-and-regions.mdx) before using them on a regionized server, and
+  check [Test a plugin](./testing.mdx) for what MockBukkit can and cannot exercise.

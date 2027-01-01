@@ -1,0 +1,138 @@
+---
+title: 入门
+description: 了解 Zero 能为 Paper 与 Folia 插件提供什么，以及如何按新插件、现有 JavaPlugin、UltiTools 迁移或升级选择起点。
+---
+
+Zero 是面向 Paper 与 Folia 插件的 Java 库。一个发行包即可为插件提供类型安全的命令、依赖注入、带校验的配置、
+本地化消息、持久化数据、物品、菜单、对话框，以及明确区分 Folia 线程归属的运行时模型。
+
+每个插件都拥有自己的 `Zero` 实例。它不需要配套插件、全局注册表，也不引入 Paper 与 Adventure 之外的运行时依赖。
+需要 SQL 或 MongoDB 存储与显式迁移时，再添加可选的 `zero-database` 发行包。
+
+## 你能获得什么
+
+<Cards>
+  <Card title="命令" href="../guides/commands.mdx" description="用注解声明路由，支持类型化参数、输入建议、权限、冷却、使用限制、异步处理，并自动生成帮助。" />
+  <Card title="依赖注入与生命周期" href="../core-concepts/dependency-injection.mdx" description="为组件、服务与命令提供构造器和成员注入、生命周期钩子，并在装配有误时尽早报错。" />
+  <Card title="配置" href="../guides/configuration.mdx" description="带字段路径校验的 YAML 模型、类型转换器、原地保存，以及失败时保留旧值的重载。" />
+  <Card title="消息与本地化" href="../guides/messages.mdx" description="按语言组织的 MiniMessage 目录、按接收者渲染、转义占位符，以及标题和动作栏。" />
+  <Card title="物品" href="../guides/items.mdx" description="不可变的 ItemSpec、类型化数据组件、本地化名称，以及可往返读写的 JSON 快照。" />
+  <Card title="菜单与对话框" href="../guides/menus-and-dialogs.mdx" description="箱子菜单、分页菜单、确认框与 Paper 对话框，包含点击处理、关闭钩子和会话状态。" />
+  <Card title="监听器与事件" href="../guides/listeners.mdx" description="自动注册并支持取消的监听器组件，以及带过滤器和过期时间的一次性临时监听器。" />
+  <Card title="数据与数据库" href="../guides/data.mdx" description="JSON 仓储、事务、刷写控制与流式查询构建器；需要时接入 SQL 或 MongoDB 后端。" />
+  <Card title="调度、执行与 Folia" href="../guides/scheduling.mdx" description="延迟与重复任务、周期重载、异步转交，以及同时适用于 Paper 与 Folia 的全局、异步、区域与实体上下文。" />
+  <Card title="信号与资源作用域" href="../guides/signals.mdx" description="派生状态、副作用与异步值，并用 ZeroScope 按会话管理监听器、任务、命令与可关闭资源。" />
+</Cards>
+
+可选的 [Zero Database](../../zero-database/index.mdx) 模块增加 SQLite、MySQL、PostgreSQL 与 MongoDB 存储，提供
+显式迁移和真实事务。每项能力都有对应的任务指南（[开发指南](../guides/index.mdx)）、契约说明
+（[核心概念](../core-concepts/index.mdx)或[进阶主题](../advanced/index.mdx)）以及签名列表
+（[API 参考](../api-reference/index.mdx)）。
+
+## 选择起点
+
+<Tabs items={['新建插件', '现有 JavaPlugin', '从 UltiTools 迁移', '升级']}>
+  <Tab value="新建插件">
+    <Steps>
+      <Step>
+        **[检查环境要求](./requirements.mdx)**
+
+        安装 JDK 25 与 Maven，准备一台 Paper `26.3.build.258-stable` 或 Folia 测试服务器，并决定由服务端以哪种
+        方式加载 Zero。
+      </Step>
+      <Step>
+        **[安装 Zero](./installation.md)**
+
+        用 Shade、Paper 的 `libraries` 或插件加载器构建 `hello-zero` Maven 工程。也可以用 Python 3 直接从当前
+        检出生成 Shade 工程。
+      </Step>
+      <Step>
+        **[创建第一个插件](./first-plugin.md)**
+
+        添加入口类、一条带注解的命令和 `messages/en.yml` 消息目录。默认扫描会发现命令，无需手动注册调用。
+      </Step>
+      <Step>
+        **[构建并验证](./first-plugin.md#build-and-verify)**
+
+        只部署插件 JAR，执行 `/hello Alex`，确认收到 **Hello, Alex!**。之后可按[下一步](./next-steps.mdx)挑选要
+        添加的功能。
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab value="现有 JavaPlugin">
+    保留 `extends JavaPlugin`，每次只接入一项能力：先加一条命令、一个配置模型，或只使用值类型，之后再扩展为包扫描。
+    插件继续自己调用 `enable()` 与 `close()`；准备好后，可以在不改声明的前提下把生命周期交给 `ZeroPlugin`。
+
+    接入矩阵、生命周期归属和线程规则见[渐进式接入](./progressive-adoption.mdx)，完整的手动生命周期工程见
+    [普通 JavaPlugin 示例](../cookbook/plain-plugin-sample.mdx)。
+  </Tab>
+  <Tab value="从 UltiTools 迁移">
+    先对照注解并替换宿主服务，再迁移业务代码：[UltiTools 迁移指南](../guides/migration-from-ultitools.mdx)提供映射表和
+    完整移植示例。切换线上服务器前，请用数据副本测试导入；所有宿主调用迁移完成前，不要移除宿主依赖。
+
+    如果迁移期间保留原有主类，可结合[渐进式接入](./progressive-adoption.mdx)一起阅读。
+  </Tab>
+  <Tab value="升级">
+    先读[发布记录](../development/releases/index.mdx)和[更新日志](../development/changelog.md)，两者记录了值得检查的行为
+    变化。[兼容性策略](../advanced/compatibility.mdx)说明支持的服务端基线与重载语义，
+    [弃用与升级记录](../development/deprecation.md)跟踪 API 变化。修改持久化结构前，请备份插件数据目录。
+
+    公共 API 在 `0.x` 期间处于实验阶段，升级后请在副本服务器上重新执行[首次运行检查](./troubleshooting.mdx)。
+  </Tab>
+</Tabs>
+
+## 一条完整命令
+
+下面就是[第一个插件](./first-plugin.md)中的命令类（省略 import）。它不需要注册调用，`plugin.yml` 里也没有 `commands` 条目：
+`ZeroPlugin` 扫描主类所在包，容器构造该类并注入 `Messages`，路由连同自动生成的帮助一起安装。
+
+```java
+@Command(name = "hello", description = "Greet someone")
+public final class HelloCommand {
+    private final Messages messages;
+
+    public HelloCommand(Messages messages) {
+        this.messages = messages;
+    }
+
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        messages.send(sender, "hello.greeting",
+                dev.akinova.zero.kernel.text.Arg.string("name", name));
+    }
+}
+```
+
+- `@Command` 与 `@Subcommand` 编译出路由 `hello <name>`。`CommandSender` 是发送者，`@Arg("name")` 绑定必填参数；
+  若参数类型为 `Player`，路由就只允许玩家执行。
+- `Messages` 由容器注入。`hello.greeting` 从插件数据目录 `plugins/HelloZero/messages/` 下的消息目录解析，因此管理员
+  无需重新构建 JAR 就能修改文本。
+- `Arg.string` 按字面值插入玩家输入。名字和任何不可信文本都应使用它；解析型占位符只用于你自己控制的模板。
+- `/hello help` 与 `/hello` 会列出自动生成的用法，`/hello <name>` 可在控制台或游戏内执行。
+
+[命令](../guides/commands.mdx)指南继续介绍权限、冷却、输入建议与异步处理；[消息](../guides/messages.mdx)涵盖多语言、
+占位符和标题。
+
+## 支持的技术栈
+
+| 要求 | 基线 |
+| --- | --- |
+| Java | 编译使用 JDK 25；运行服务端使用 Java 25 |
+| 服务端 | Paper `26.3.build.258-stable`，或提供相同 Paper API 的 Folia 构建 |
+| 插件描述文件 | `plugin.yml` 或 `paper-plugin.yml` 中声明 `api-version: '1.21'` |
+| 发行包 | Paper 与 Folia 使用 `dev.akinova:zero-paper`；可选 `dev.akinova:zero-database` |
+| 加载方式 | Maven Shade、Paper `libraries` 或 Paper `PluginLoader`，三选一 |
+
+[环境要求](./requirements.mdx)说明工具链检查、Maven Wrapper、网络前提与部署方式；
+[兼容性策略](../advanced/compatibility.mdx)定义支持边界、类加载与重定位规则、重载行为和持久化承诺。Spigot 与仅提供
+Bukkit API 的服务端，以及不在此 Paper API 基线内的服务端版本，都不在支持范围内。
+
+<Callout type="warn" title="依赖它之前">
+  `0.x` 期间的公共 API 处于实验阶段，切换版本前请阅读[发布记录](../development/releases/index.mdx)。Folia 使用相同
+  的发行包和导入语句，但插件仍需自行保证区域线程归属：[Folia 指南](../advanced/folia-and-regions.mdx)说明全局回调
+  可以安全访问哪些内容，之后才能在描述文件中声明 `folia-supported: true`。
+</Callout>
+
+准备开始？请先阅读[环境要求](./requirements.mdx)和[安装 Zero](./installation.md)，然后创建
+[HelloZero](./first-plugin.md)。如果首次运行失败，[故障排查](./troubleshooting.mdx)会按依赖解析、激活、路由和消息的
+顺序逐项检查。

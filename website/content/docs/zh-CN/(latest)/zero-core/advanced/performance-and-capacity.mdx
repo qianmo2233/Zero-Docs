@@ -11,7 +11,7 @@ description: "构建实际测量什么、激活与查询时间花在哪里，以
 | --- | --- | --- |
 | `StartupScanBudgetTest`（`zero-qa`） | 合成插件中 100 个组件与 20 条命令的发现、类加载、注解匹配与声明校验；CI 阈值 1500 ms，预热后目标 100 ms | 组件实例化、配置绑定、命令安装、监听器、JAR 扫描、服务端启动与数据访问 |
 | `StartupBenchmark.resolveAndClose`（JMH 冒烟基准） | 容器构造、解析三个组件与关闭 | 扫描、激活、服务端启动、消息目录读取与数据访问 |
-| `PublishArtifactIT` | 已发布的 `zero-paper` shaded 发行包 JAR 保持在其 1 MiB 预算内（0.10.0 约为 0.55 MiB），且只包含 Zero 类 | 使用方插件代码、Paper/Adventure 以及 JDBC/Mongo 驱动；可选的 `zero-database` 产物单独发布，不在此预算内 |
+| `PublishArtifactIT` | 已发布的 `zero-paper` shaded 发行包 JAR 保持在其 1 MiB 预算内（0.11.0 约为 0.58 MiB），且只包含 Zero 类 | 使用方插件代码、Paper/Adventure 以及 JDBC/Mongo 驱动；可选的 `zero-database` 产物单独发布，不在此预算内 |
 
 “100 个组件与 20 条命令在 100 ms 内完成”是预热后的服务端目标。扫描测试在共享 CI 机器上使用刻意宽松的
 1500 ms 阈值以避免波动，并且只计时发现与类加载，而非完整插件激活。JMH 冒烟基准测量的是容器解析/关闭

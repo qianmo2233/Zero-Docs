@@ -1,0 +1,183 @@
+---
+title: "测试插件"
+description: "先对纯值和领域服务做单元测试，再用 MockBukkit 验证生命周期、命令和事件。"
+---
+
+把业务逻辑放在普通 Java 类中直接测试。生命周期、命令路由、监听器和定时任务可以使用
+MockBukkit 之类的插件宿主验证。对话框和 Folia 区域行为需要在真实服务器上检查，因为测试宿主
+无法完整复现它们。
+
+## 单元测试纯值与服务
+
+许多 Zero 值不需要服务器或插件实例即可构造和断言：`Text`、`Ticks`、`Query`、`ItemSpec`
+构建器以及转换器都可以在普通 JUnit 测试中验证。`SignalScope` 也可以用宽松的线程守卫和失败
+处理器创建：
+
+```java
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.akinova.zero.api.runtime.signal.ReadOnlySignal;
+import dev.akinova.zero.api.runtime.signal.Signal;
+import dev.akinova.zero.api.runtime.signal.SignalScope;
+
+class StockSignalTest {
+    @Test
+    void labelFollowsTheStockValue() {
+        SignalScope signals = SignalScope.create(
+                () -> true,
+                failure -> { throw new AssertionError("signal failed", failure); });
+        try {
+            Signal<Integer> stock = signals.state(2);
+            ReadOnlySignal<String> label =
+                    signals.computed(ref -> ref.watch(stock) + " left");
+
+            assertThat(label.get()).isEqualTo("2 left");
+            stock.set(0);
+            assertThat(label.get()).isEqualTo("0 left");
+        } finally {
+            signals.close();
+        }
+    }
+}
+```
+
+通过构造函数注入依赖，测试就能传入假的仓储或消息门面。Zero 不需要静态注册表，只持有普通
+Java 状态的组件很容易脱离 MockBukkit 测试。当测试需要替换平台端口时，可以使用
+[自定义平台](../advanced/custom-platform.mdx)或委托式 `UiBackend`/`ItemRenderer`。
+
+## 用 MockBukkit 加载插件
+
+MockBukkit 在进程内提供 Paper API 实现。添加与 Paper 基线匹配的测试依赖（见[环境要求](../getting-started/requirements.mdx)）：
+
+```xml
+<dependency>
+  <groupId>org.mockbukkit.mockbukkit</groupId>
+  <artifactId>mockbukkit-v26.3</artifactId>
+  <version>4.134.0</version>
+  <scope>test</scope>
+</dependency>
+```
+
+测试插件类继承 `ZeroPlugin`。请保持类为非 `final` 且可公开访问，方便测试宿主加载；当测试类不在
+扫描包内时，覆盖 `configure` 显式声明。默认扫描会读取插件的类目录，因此测试包中的组件也像生产
+组件一样被发现。
+
+```java
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.akinova.zero.ZeroBuilder;
+import dev.akinova.zero.platform.paper.ZeroPlugin;
+import org.bukkit.command.Command;
+import org.bukkit.plugin.PluginDescriptionFile;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.MockBukkit;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+
+class ShopCommandTest {
+    private ServerMock server;
+    private TestPlugin plugin;
+
+    @BeforeEach
+    void setUp() {
+        ShopService.BUYS.clear();
+        server = MockBukkit.mock();
+        plugin = MockBukkit.loadWith(
+                TestPlugin.class,
+                new PluginDescriptionFile("ZeroShopTest", "1.0.0", TestPlugin.class.getName()));
+    }
+
+    @AfterEach
+    void tearDown() {
+        server.getPluginManager().disablePlugin(plugin);
+        MockBukkit.unmock();
+    }
+
+    @Test
+    void buyRouteBindsThePlayerAndAmount() {
+        PlayerMock alex = server.addPlayer("Alex");
+        Command shop = server.getCommandMap().getCommand("shop");
+        assertThat(shop).isNotNull();
+
+        shop.execute(alex, "shop", new String[] {"buy", "DIAMOND", "2"});
+
+        assertThat(ShopService.BUYS).containsExactly("Alex:DIAMOND:2");
+    }
+
+    public static class TestPlugin extends ZeroPlugin {
+        @Override
+        protected void configure(ZeroBuilder builder) {
+            builder.scan("com.example.shop");
+        }
+    }
+}
+```
+
+测试包中包含 `ShopCommand` 和 `ShopService`，与扫描前缀一致。`TestPlugin` 为公开且非 `final`；
+`@BeforeEach` 创建新的 mock 服务器并启用插件，`@AfterEach` 先禁用插件让 `Zero.close()` 执行，
+再调用 `MockBukkit.unmock()`。`ShopService.BUYS` 是仅供测试使用的记录器；`ShopCommand` 与
+`ShopService` 则是插件中普通的业务类。
+
+<Files>
+  <Folder name="src/test/java/com/example/shop" defaultOpen>
+    <File name="ShopCommand.java" />
+    <File name="ShopService.java" />
+    <File name="ShopCommandTest.java" />
+  </Folder>
+</Files>
+
+### 驱动生命周期
+
+同一套宿主也可以验证启动、重载和关闭：
+
+- **命令**：`server.executeConsole("shop", "buy", "DIAMOND")` 返回带 `hasSucceeded()` 的结果。
+  玩家发送者先从 `server.getCommandMap()` 取得命令，再调用 `execute(player, label, args)`，
+  如上例所示。Tab 补全可通过 `Command#tabComplete` 验证。
+- **事件**：用 `server.addPlayer("Alex")` 创建玩家，再用
+  `server.getPluginManager().callEvent(new PlayerJoinEvent(player, Component.text("joined")))`
+  触发事件。
+- **定时任务**：用 `server.getScheduler().performTicks(20)` 推进 mock 调度器。`@Scheduled`
+  和信号 effect 只有在宿主推进 tick 时才会运行。
+- **玩家缓存与退出**：触发 `PlayerQuitEvent` 或禁用插件，断言 `@PreDestroy`、`@PlayerCache`
+  清理和作用域清理已经执行。
+- **重载与配置**：在 `plugin.getDataFolder()` 下写入临时文件，调用 `zero.reload()` 或
+  `model.reload()`，断言报告、校验失败后保留的旧值以及 `save()` 后的文件内容。
+- **文本渲染**：用 `PlainTextComponentSerializer.plainText().serialize(...)` 断言纯
+  `Text`/`Messages` 渲染结果；目录配置见[消息指南](./messages.mdx)。
+
+> 一个 `Zero` 实例只能启用一次，并独占数据目录锁。同一测试中加载下一个插件前，请先关闭或禁用
+> 上一个；每个测试使用独立的 mock 服务器。
+
+## 测试宿主无法覆盖的部分
+
+- **Paper 对话框**：`Notice`、`Confirm` 与 `Form` 需要 Paper 的对话框注册表。在 MockBukkit
+  或缺少该能力的宿主上，对话框调用会以 `ZERO-5008` 失败。可以单元测试表单的值与回调逻辑，
+  使用注入假 `UiBackend` 的自定义 `Platform` 测试会话，或在真实 Paper 服务器上验证对话框。
+  见[自定义平台](../advanced/custom-platform.mdx)。
+- **Folia 区域**：mock 服务器只有一个线程，不会模拟区域归属、实体退休或关服线程。请在真实
+  Folia 构建上验证区域与实体工作，并遵循 [Folia 与区域调度](../advanced/folia-and-regions.mdx)。
+- **客户端渲染**：菜单点击、物品提示和表单输入来自真实客户端。自动测试可以验证服务端状态和
+  回调，但无法验证客户端画面。
+- **类加载**：Shade 重定位、Paper `libraries` 解析和插件加载器行为只有在真实服务器启动时才会
+  出现。请使用[真实服务器冒烟检查](../advanced/performance-and-capacity.mdx)和
+  [首次运行排错](../getting-started/troubleshooting.mdx)清单。
+
+## 同时测试失败路径
+
+启动失败、重载失败和关闭后的调用都是正常路径：
+
+- 用非法声明启用 builder，断言聚合的 `ZeroException` 带有诊断码与位置。
+- 在某个组件创建后让构造函数或 `@PostConstruct` 失败，验证先前组件的 `@PreDestroy` 已执行，
+  且数据目录锁已释放。
+- 连续调用两次 `zero.close()`，然后再使用实例；操作应以 `ZERO-5002` 失败，而第二次关闭保持
+  幂等。
+- 在非全局线程调用全局线程操作应报告 `ZERO-5001`；可用普通工作线程或自定义运行时的线程守卫
+  测试。
+
+错误码目录与恢复方式见[错误处理](./errors.mdx)；启动与回滚顺序见[生命周期](../core-concepts/lifecycle.mdx)。
+
+[命令](./commands.mdx) · [配置](./configuration.mdx) · [调度](./scheduling.mdx) ·
+[监听器](./listeners.mdx) ·
+[测试适配器](../advanced/custom-platform.mdx#test-the-adapter)

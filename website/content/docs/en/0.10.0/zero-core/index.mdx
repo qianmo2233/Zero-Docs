@@ -1,0 +1,52 @@
+---
+title: "Zero Core"
+description: "Build plugins with Zero, read the runtime contracts and check the public API."
+---
+
+Zero Core is the developer documentation for the Zero library: install it, build plugin features, learn the runtime contracts, look up the public API and see complete examples. The optional SQL and MongoDB backends live in [Zero Database](../zero-database/index.mdx).
+
+## Start here
+
+<Cards>
+  <Card title="Build your first plugin" href="./getting-started/index.mdx" description="Install Zero with Maven Shade or Paper libraries and run /hello Alex." />
+  <Card title="Adopt Zero incrementally" href="./getting-started/progressive-adoption.mdx" description="Keep your JavaPlugin lifecycle and register one command or configuration." />
+  <Card title="Migrate from UltiTools" href="./guides/migration-from-ultitools.md" description="Map annotations and APIs, then plan a safe data migration." />
+  <Card title="Diagnose a startup failure" href="./getting-started/troubleshooting.mdx" description="Check dependency resolution, activation, command routing and messages in order." />
+</Cards>
+
+New to the library? Read the [introduction](./getting-started/index.mdx) and [requirements](./getting-started/requirements.mdx) first.
+
+## Documentation map
+
+| Section | What you will find |
+| --- | --- |
+| [Getting Started](./getting-started/index.mdx) | Requirements, installation, the first plugin, incremental adoption and first-run troubleshooting. |
+| [Guides](./guides/index.mdx) | Task-oriented chapters for commands, configuration, messages, items, menus and dialogs, listeners, data, scheduling, signals, selection and resource scopes. |
+| [Core Concepts](./core-concepts/index.mdx) | Lifecycle, dependency injection, thread ownership, platform access modes, error handling and the architecture behind the API. |
+| [Examples and recipes](./cookbook/index.md) | Complete sample plugins and copyable recipes that combine several features. |
+| [Advanced](./advanced/index.mdx) | Folia region scheduling, SPI adapters, custom platforms, capacity planning and the compatibility policy. |
+| [API Reference](./api-reference/index.mdx) | Public types by slice, with signatures, thread contracts and links to the exact source declarations. |
+| [Contributing and project](./development/index.mdx) | Build gates, architecture rules, repository layout, decision records, releases and the error catalog. |
+
+## Build a feature
+
+Each guide pairs a worked example with the API reference for that slice:
+
+- [Commands](./guides/commands.mdx) — routes, typed arguments, suggestions, permissions, cooldowns, usage limits and async handlers.
+- [Configuration](./guides/configuration.mdx) — validated YAML models, converters and reload/save behavior.
+- [Messages](./guides/messages.mdx) — MiniMessage catalogs, per-player locales, placeholders, titles and item text.
+- [Items](./guides/items.mdx), [menus and dialogs](./guides/menus-and-dialogs.mdx) — immutable item specs, data components, typed PDC, paged menus and forms.
+- [Listeners](./guides/listeners.mdx) — component event handlers, automatic registration and one-shot temporary listeners.
+- [Data](./guides/data.mdx) and [fluent queries](./guides/query-dsl.md) — repositories, transactions and the query DSL.
+- [Scheduling](./guides/scheduling.mdx), [signals](./guides/signals.mdx), [selection](./guides/selection.mdx), [resource scopes and player caches](./guides/scopes.mdx) — timers, reactive state, cleanup and per-player state released on quit.
+
+For a runnable project, start with the [plain JavaPlugin](./cookbook/plain-plugin-sample.md) or the [Zero Demo](./cookbook/sample-plugin.md) plugin.
+
+## Check a contract
+
+- [Core concepts](./core-concepts/index.mdx) explains the container, resource ownership and threads.
+- [Advanced](./advanced/index.mdx) covers platform adapters, custom platforms, storage limits and Folia.
+- [Errors and diagnostics](./guides/errors.mdx) explains what a failure means; use the [error catalog](./development/error-codes.md) to look up a specific `ZERO-*` code.
+- [Compatibility policy](./advanced/compatibility.md) defines the supported server, class loading, reload and persistence promises.
+
+Upgrading Zero? Compare the [release notes](./development/releases/index.mdx) with the [upgrade ledger](./development/deprecation.md) and the [compatibility policy](./advanced/compatibility.md). To change Zero itself, start with [Contributing](./development/contributing.md) and [Build and gates](./development/build-and-gates.md).

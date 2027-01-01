@@ -49,9 +49,9 @@ then run the full gate before review.
 | Format | `./mvnw spotless:apply` | Spotless 3.12.0 with google-java-format 1.32.0 AOSP (100 columns); inspect the diff |
 
 `verify` is required on a clean checkout. Earlier modules write JaCoCo execution data at `verify`,
-and `zero-qa` merges the **seven library modules** with `report-aggregate` before `CoverageGateTest`
+and `zero-qa` merges the **eight library modules** with `report-aggregate` before `CoverageGateTest`
 runs. That gate enforces aggregate line coverage ≥70% plus per-module floors: kernel 75%, api 75%,
-data 55%, database 55%, bukkit 65%, bootstrap 30%, paper-platform 50%. The merged report attributes
+data 55%, database 55%, ultraft 65%, bukkit 65%, bootstrap 30%, paper-platform 50%. The merged report attributes
 the integration tests in `zero-paper-platform` to `zero-bootstrap`. A root `test` run can miss
 these reports or reuse old ones. Add `-Dzero.coverage.skip=true` only when a standalone gate run
 must not evaluate coverage (for example the API-index refresh); do not use it as a substitute for
@@ -80,13 +80,13 @@ lifecycle and thread contract, and a place in a contract package.
 
    ```bash
    ./mvnw -B -ntp -pl zero-qa -am test -Dtest=ApiIndexTest \
-       -DfailIfNoTests=false -Dzero.api-index.write=true
+       -Dsurefire.failIfNoSpecifiedTests=false -Dzero.api-index.write=true
    git diff -- compatibility/api-index.json
    ```
 
-   `typeCount` is the sum of top-level and nested types. Budgets are **112 top-level types**
-   (ADR-0027 raised the original 100 from ADR-0025) and **40 nested public types** (ADR-0025); the
-   `0.10.0` index contains 110 top-level + 29 nested = 139 types. `ApiIndexTest` rejects public
+   `typeCount` is the sum of top-level and nested types. Budgets are **116 top-level types**
+   (ADR-0029 includes the optional Ultraft API) and **40 nested public types** (ADR-0025); the
+   `0.11.0` index contains 116 top-level + 38 nested = 154 types. `ApiIndexTest` rejects public
    types in unassigned packages and requires Javadoc and `@since` for nested types too.
 3. Assign any new type to exactly one catalog in `apiCatalogs` in
    [`website/docs.config.mjs`](https://github.com/qianmo2233/Zero-Docs/blob/main/website/docs.config.mjs). The sync script generates the catalog
@@ -94,14 +94,14 @@ lifecycle and thread contract, and a place in a contract package.
    pages, include the matching generated fragment for that catalog slug in the owning page and
    check the synchronization failure if the include is missing. Public database types live in the
    `data.database` extension package and belong to the `database` catalog under `zero-database`
-   (ADR-0027).
+   (ADR-0027). Ultraft types live in the optional `ultraft` extension package (ADR-0029).
 4. Update the hand-written API reference page, Javadoc, examples, the
    [migration guide](https://github.com/qianmo2233/Zero-Docs/blob/main/docs/migration/ultitools.md), the [deprecation ledger](docs/deprecation.md),
    the [changelog](CHANGELOG.md) and release notes together. Verify again without the write flag.
 
 ### Sample plugins and quick start
 
-The three standalone examples and the [benchmarks](https://github.com/qianmo2233/Zero/blob/main/zero-benchmarks/README.md) build separately
+The four standalone examples and the [benchmarks](https://github.com/qianmo2233/Zero/blob/main/zero-benchmarks/README.md) build separately
 against the installed artifact. This sequence mirrors the CI sample job:
 
 ```bash
@@ -109,6 +109,7 @@ against the installed artifact. This sequence mirrors the CI sample job:
 ./mvnw -B -ntp -f examples/zero-plain/pom.xml package
 ./mvnw -B -ntp -f examples/zero-demo/pom.xml package
 ./mvnw -B -ntp -f examples/zero-demo-libraries/pom.xml package
+./mvnw -B -ntp -f examples/zero-ultraft/pom.xml package
 python3 scripts/quickstart.py
 hello_dir="$(mktemp -d)"
 unzip -q target/hello-zero.zip -d "$hello_dir"
@@ -138,7 +139,7 @@ supply-chain job, resolve the test dependency graph and generate the SBOM plus O
 (`target/sbom/zero-sbom.cdx.json`, `target/sbom/osv-report.json`):
 
 ```bash
-./mvnw -B -ntp -DskipTests -Djacoco.skip=true dependency:list \
+./mvnw -B -ntp -DskipTests -Djacoco.skip=true package dependency:list \
     -DincludeScope=test -DoutputFile=target/dependencies.txt
 python3 scripts/supply-chain.py --scan
 ```
@@ -188,7 +189,7 @@ Fill in [`.github/pull_request_template.md`](https://github.com/qianmo2233/Zero/
 - confirm no `.internal` type entered a public signature;
 - confirm no new platform type, `Bukkit.*` call, static mutable state, `ThreadLocal`, package-name
   string, relative resource path or `ServiceLoader`;
-- confirm no new runtime dependency or published-POM change, and that both published coordinates
+- confirm no new runtime dependency or published-POM change, and that all three published coordinates
   (when affected) still build self-contained artifacts;
 - list the commands you ran and their actual results (counts, not "tests pass");
 - update the error catalog, docs, changelog and release notes when behaviour changes.

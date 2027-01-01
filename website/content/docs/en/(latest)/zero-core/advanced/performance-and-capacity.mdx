@@ -12,7 +12,7 @@ defer substantial work to the first command that opens a data table.
 | --- | --- | --- |
 | `StartupScanBudgetTest` (`zero-qa`) | Discovery, class loading, annotation matching and declaration validation for 100 components and 20 commands from a synthetic plugin; CI threshold 1500 ms, documented target 100 ms on a warm server | Component instantiation, configuration binding, command installation, listeners, JAR scanning, server startup and data access |
 | `StartupBenchmark.resolveAndClose` (JMH smoke) | Container construction, resolution of three components and close | Scanning, activation, server startup, catalog reads and data access |
-| `PublishArtifactIT` | The shaded `zero-paper` distribution JAR stays within its 1 MiB budget (about 0.55 MiB for 0.10.0) and contains only Zero classes | Consumer plugin code, Paper/Adventure and JDBC/Mongo drivers; the optional `zero-database` artifact is published separately and is not covered by this budget |
+| `PublishArtifactIT` | The shaded `zero-paper` distribution JAR stays within its 1 MiB budget (about 0.58 MiB for 0.11.0) and contains only Zero classes | Consumer plugin code, Paper/Adventure and JDBC/Mongo drivers; the optional `zero-database` artifact is published separately and is not covered by this budget |
 
 The design target of 100 components and 20 commands under 100 ms is a warm-server goal. The scan
 test enforces a deliberately generous 1500 ms CI threshold so shared runners do not make it flaky,
