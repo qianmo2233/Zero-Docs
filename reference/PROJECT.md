@@ -110,7 +110,7 @@ use ports 25577 (Paper) / 25578 (Folia) unless `SMOKE_PORT` overrides them. For 
 SBOM/OSV scan, resolve the test graph and then run the scanner:
 
 ```bash
-./mvnw -B -ntp -DskipTests -Djacoco.skip=true dependency:list \
+./mvnw -B -ntp -DskipTests -Djacoco.skip=true package dependency:list \
     -DincludeScope=test -DoutputFile=target/dependencies.txt
 python3 scripts/supply-chain.py --scan
 ```

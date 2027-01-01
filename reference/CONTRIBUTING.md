@@ -139,7 +139,7 @@ supply-chain job, resolve the test dependency graph and generate the SBOM plus O
 (`target/sbom/zero-sbom.cdx.json`, `target/sbom/osv-report.json`):
 
 ```bash
-./mvnw -B -ntp -DskipTests -Djacoco.skip=true dependency:list \
+./mvnw -B -ntp -DskipTests -Djacoco.skip=true package dependency:list \
     -DincludeScope=test -DoutputFile=target/dependencies.txt
 python3 scripts/supply-chain.py --scan
 ```
