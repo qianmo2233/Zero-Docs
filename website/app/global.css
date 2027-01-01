@@ -1,15 +1,69 @@
 @import 'tailwindcss';
-@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/lib/default-colors.css';
 @import 'fumadocs-ui/css/preset.css';
+@import '@fontsource-variable/space-grotesk';
+@import './landscape.css';
+@import './home.css';
+@import './reading.css';
 
 /* Generated articles are ignored by Tailwind's automatic discovery. */
 @source '../content/generated';
 
-html {
-  scrollbar-gutter: stable;
+:root {
+  --heading: 'Space Grotesk Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --color-fd-background: #f7f7ff;
+  --color-fd-foreground: #1b203e;
+  --color-fd-muted: #eeeffa;
+  --color-fd-muted-foreground: #545e7c;
+  --color-fd-popover: #fff;
+  --color-fd-popover-foreground: #252946;
+  --color-fd-card: #fff;
+  --color-fd-card-foreground: #1f2443;
+  --color-fd-border: #dce0f1;
+  --color-fd-primary: #5841b6;
+  --color-fd-primary-foreground: #fff;
+  --color-fd-secondary: #eeeffa;
+  --color-fd-secondary-foreground: #353c65;
+  --color-fd-accent: #e7e6fa;
+  --color-fd-accent-foreground: #362b68;
+  --color-fd-ring: #8768dc;
+  --color-fd-overlay: #10122866;
+  --gold: #aa510e;
+  --surface: #eff0fa;
+  --art-floor: #0b0e21;
 }
 
-html > body[data-scroll-locked] {
-  margin-right: 0px !important;
-  --removed-body-scroll-bar-size: 0px !important;
+:root.dark {
+  --color-fd-background: var(--art-floor);
+  --color-fd-foreground: #f2f1ff;
+  --color-fd-muted: #1a1e37;
+  --color-fd-muted-foreground: #aaafcb;
+  --color-fd-popover: #171b35;
+  --color-fd-popover-foreground: #f1f0ff;
+  --color-fd-card: #141832;
+  --color-fd-card-foreground: #f0efff;
+  --color-fd-border: #2b3153;
+  --color-fd-primary: #bbb1ff;
+  --color-fd-primary-foreground: #191435;
+  --color-fd-secondary: #1b203f;
+  --color-fd-secondary-foreground: #e1e2fc;
+  --color-fd-accent: #25294d;
+  --color-fd-accent-foreground: #f1efff;
+  --color-fd-ring: #a39af9;
+  --color-fd-overlay: #05071bcc;
+  --gold: #ffca82;
+  --surface: #10142b;
 }
+
+html {
+  scrollbar-color: var(--color-fd-border) var(--color-fd-background);
+  scroll-padding-top: 76px;
+}
+
+::selection { background-color: #9783f453; }
+:focus-visible { outline: 2px solid var(--color-fd-ring); outline-offset: 4px; }
+button:not(:disabled), summary { cursor: pointer; }
+.brand, .wordmark { display: block; }
+.wordmark { width: 100%; height: auto; shape-rendering: crispEdges; }
+.brand { width: 72px; }
+.spark { width: 18px; flex: none; shape-rendering: crispEdges; }

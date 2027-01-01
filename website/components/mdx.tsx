@@ -39,7 +39,7 @@ export function getMDXComponents(page: typeof source.$inferPage, locale: Locale)
       <RedirectPage href={href} locale={locale} />
     ),
     Card: ({ href, ...props }: React.ComponentProps<typeof defaults.Card>) => (
-      <defaults.Card {...props} href={resolve(href)} />
+      <defaults.Card {...props} href={resolve(href)} className={`guide-card ${props.className ?? ''}`} />
     ),
   } satisfies MDXComponents;
 }

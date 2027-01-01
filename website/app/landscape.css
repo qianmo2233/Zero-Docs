@@ -1,0 +1,174 @@
+/* Sky and shoreline scale independently to keep the valley open on narrow displays. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: clamp(460px, 35vw, 598px);
+  padding: 48px 18px 132px;
+  text-align: center;
+  color: #fff;
+  background: var(--art-floor);
+}
+.night-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 41% 49% at 50% 93%, #ffdb934d, transparent 80%),
+    linear-gradient(#111536, #23285f 32%, #514190 58%, #a265ae 72%, #ffac9c 83%, #ffd9ae 88%);
+}
+.valley {
+  display: block;
+  width: 100%;
+  height: 70.5%;
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  max-width: none;
+}
+.stars {
+  width: 100%;
+  height: 86%;
+  color: #b1bdf7;
+  shape-rendering: crispEdges;
+}
+.moon {
+  position: absolute;
+  width: clamp(46px, 4.6vw, 87px);
+  top: 21%;
+  left: 16.4%;
+  shape-rendering: crispEdges;
+  color: #fff5c6;
+  filter: drop-shadow(0 0 12px #ffe8a774) drop-shadow(0 0 36px #9ebdffb0);
+}
+.meteor {
+  position: absolute;
+  top: 11%;
+  left: 72%;
+  width: 9%;
+  color: #ffe6bc;
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 0 6px #ffa66b80);
+}
+.twinkles .spark {
+  color: #e4dcff;
+  position: absolute;
+  width: clamp(9px, 1.06vw, 18px);
+  filter: drop-shadow(0 0 6px #babadca1);
+}
+.twinkles :nth-child(1) { left: 9.8%; top: 19%; }
+.twinkles :nth-child(2) { left: 30%; top: 28%; color: #ffdda7; }
+.twinkles :nth-child(3) { left: 26%; top: 49%; width: 10px; }
+.twinkles :nth-child(4) { left: 59%; top: 10%; width: 9px; }
+.twinkles :nth-child(5) { left: 68%; top: 37%; color: #ffddaf; }
+.twinkles :nth-child(6) { left: 88%; top: 23%; }
+.twinkles :nth-child(7) { left: 80%; top: 45%; width: 11px; }
+@media (prefers-reduced-motion: no-preference) {
+  .twinkles .spark { animation: twinkle 4s ease-in-out infinite alternate; }
+  .twinkles :nth-child(2n) { animation-delay: -3.7s; animation-duration: 2.9s; }
+  .twinkles :nth-child(3n) { animation-delay: -1.6s; }
+  @keyframes twinkle {
+    from { opacity: .48; scale: .78; }
+    to { opacity: 1; scale: 1.05; }
+  }
+}
+.hero-copy { display: flex; flex-direction: column; align-items: center; }
+.hero .brand {
+  width: clamp(240px, 21vw, 354px);
+  filter: drop-shadow(0 6px #aba9ef) drop-shadow(0 7px #231e52);
+  margin-bottom: 12px;
+}
+.hero-copy p {
+  font: 500 clamp(19px, 1.55vw, 25px)/1.45 var(--heading);
+  letter-spacing: -.015em;
+  text-wrap: balance;
+  margin: 22px 0 26px;
+  text-shadow: 0 2px 8px #20193d9e;
+}
+.hero-actions { display: flex; gap: 16px; align-items: center; }
+.game-button {
+  --corner: 5px;
+  --cut: polygon(var(--corner) 0, calc(100% - var(--corner)) 0, calc(100% - var(--corner)) var(--corner), 100% var(--corner), 100% calc(100% - var(--corner)), calc(100% - var(--corner)) calc(100% - var(--corner)), calc(100% - var(--corner)) 100%, var(--corner) 100%, var(--corner) calc(100% - var(--corner)), 0 calc(100% - var(--corner)), 0 var(--corner), var(--corner) var(--corner));
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  gap: 10px;
+  padding: 0 24px 4px;
+  font: 700 16px var(--heading);
+  filter: drop-shadow(0 3px #25194e80);
+  transition: translate .16s, filter .16s;
+}
+.game-button::before, .game-button::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  clip-path: var(--cut);
+  background: var(--edge);
+}
+.game-button::after {
+  inset: 0 0 4px;
+  background: var(--button);
+  box-shadow: inset 0 3px #ffffff4d;
+}
+.game-button.primary { --button: #ffd088; --edge: #ba6847; color: #31203d; }
+.game-button.secondary { --button: #222346; --edge: #12142d; color: white; }
+.game-button.secondary::after { box-shadow: inset 0 2px #ffffff36; }
+.game-button:hover { translate: 0 -2px; filter: brightness(1.1) drop-shadow(0 5px #25194e80); }
+.game-button:active { translate: 0 2px; filter: none; }
+
+@media (max-width: 1000px) {
+  .valley { width: 118%; left: -11%; height: 61%; }
+  .hero { padding-bottom: 120px; min-height: 436px; }
+  .moon { left: 12%; }
+}
+@media (max-width: 680px) {
+  .hero { padding: 65px 14px 118px; min-height: 438px; }
+  .hero .brand { width: clamp(165px, 45vw, 223px); filter: drop-shadow(0 4px #aba9ef) drop-shadow(0 5px #231e52); }
+  .hero-copy p { font-size: 18px; max-width: 310px; margin: 15px 0 22px; }
+  .moon { top: 12%; left: 10%; width: 35px; }
+  .meteor { top: 7%; left: 77%; width: 17%; }
+  .valley { height: 47%; width: 137%; left: -25%; }
+  .game-button { min-height: 47px; padding-inline: 18px; font-size: 15px; gap: 7px; }
+  .hero-actions { gap: 10px; }
+  .night-sky { background: linear-gradient(#111536, #282b68 36%, #514190 63%, #b368ac 77%, #ffc097 91%); }
+  .stars { width: 185%; max-width: none; height: 80%; }
+  .twinkles :nth-child(2) { left: 18%; top: 33%; }
+  .twinkles :nth-child(3) { left: 6%; top: 53%; }
+  .twinkles :nth-child(5) { left: 92%; top: 43%; }
+  .twinkles :nth-child(7) { top: 28%; }
+}
+@media (max-width: 430px) {
+  .valley { height: 38%; width: 143%; left: -31%; }
+  .hero { min-height: 420px; padding-bottom: 92px; }
+}
+.hero-copy p span { white-space: nowrap; }
+.missing-page { min-height: 100svh; }
+.missing-page h1 svg {
+  width: clamp(160px, 18vw, 272px);
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 5px #aba9ef) drop-shadow(0 6px #231e52);
+  margin-bottom: 12px;
+}
+.missing-page .valley { height: min(61%, 34vw); }
+
+/* A little more daylight for the light reading theme. */
+.light .hero .night-sky {
+  background:
+    radial-gradient(ellipse 48% 35% at 50% 91%, #ffdf9e, transparent 78%),
+    linear-gradient(#303879, #454595 34%, #7b56ac 60%, #e892a5 75%, #ffc397 86%);
+}
+.light .hero .valley { filter: saturate(.9) brightness(1.15); }
+@media (max-width: 680px) {
+  .light .hero .night-sky { background: linear-gradient(#303879, #484696 40%, #6954a3 61%, #eb95a9 77%, #ffc397 90%); }
+  .hero-copy p span { display: block; }
+}
+@media (max-width: 680px) and (max-height: 650px) {
+  .hero { min-height: 366px; }
+}

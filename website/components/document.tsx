@@ -1,3 +1,4 @@
+import { Sprite, type SpriteName } from '@/components/sprites';
 import { getMDXComponents } from '@/components/mdx';
 import { RedirectPage } from '@/components/redirect-page';
 import {
@@ -95,12 +96,17 @@ export async function Document({ slug, locale }: { slug?: string[]; locale: Loca
     );
   }
   const { body: MDX, toc } = await page.data.load();
+  const section = pageSection(page);
+  let icon: SpriteName = 'book';
+  if (page.slugs.includes('zero-database')) icon = 'chest';
+  else if (section === 'api-reference') icon = 'crystal';
+  else if (!section || section === 'getting-started') icon = 'grass';
   const original = contentLanguage(page);
   const legacy = isLegacy(page);
   // Chinese ADRs are served by English fallback under /docs and by the same
   // Chinese content under /zh-CN. Only the English-locale URL needs a notice.
   const historical =
-    pageSection(page) === 'development'
+    section === 'development'
     && original === 'zh-CN'
     && locale !== 'zh-CN';
   const notice = historical
@@ -112,9 +118,14 @@ export async function Document({ slug, locale }: { slug?: string[]; locale: Loca
       : null;
 
   return (
-    <DocsPage toc={toc} full={page.data.full} footer={{ enabled: !legacy }}>
-      <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription>{page.data.description}</DocsDescription>
+    <DocsPage toc={toc} full={page.data.full} footer={{ enabled: !legacy, className: 'article-links' }}>
+      <header className="article-intro">
+        <div className="article-title">
+          <Sprite name={icon} />
+          <DocsTitle>{page.data.title}</DocsTitle>
+        </div>
+        <DocsDescription>{page.data.description}</DocsDescription>
+      </header>
       {notice && <Callout type="info">{notice}</Callout>}
       <DocsBody lang={legacy ? 'zh-CN' : original}>
         <MDX components={getMDXComponents(page, locale)} />

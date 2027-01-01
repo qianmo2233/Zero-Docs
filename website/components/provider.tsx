@@ -8,7 +8,11 @@ import type { ReactNode } from 'react';
 
 export function Provider({ children, locale }: { children: ReactNode; locale: Locale }) {
   return (
-    <RootProvider search={{ SearchDialog }} i18n={uiI18n.provider(locale)}>
+    <RootProvider
+      theme={{ defaultTheme: 'dark' }}
+      search={{ SearchDialog }}
+      i18n={uiI18n.provider(locale)}
+    >
       {children}
     </RootProvider>
   );

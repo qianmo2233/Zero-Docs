@@ -21,6 +21,11 @@ function inspect(node, page) {
     if (id) page.ids.add(id);
     if (node.tagName === 'html' && page.locale !== lang) errors.add(`${page.path}: unexpected lang="${lang}"`);
     if (node.tagName === 'a' && href) targets.push([page, href]);
+    if (node.tagName === 'img' && src?.startsWith('/')) {
+      if (!src.startsWith(prefix + '/') || !existsSync('out' + src.slice(prefix.length))) {
+        errors.add(`${page.path}: missing image ${src}`);
+      }
+    }
     if (node.tagName === 'script' && src && (!src.startsWith(prefix + '/_next/') || !existsSync('out' + src.slice(prefix.length)))) {
       errors.add(`Missing script ${src}`);
     }
@@ -96,6 +101,12 @@ for (const path of pages.keys()) {
 }
 if (errors.size) throw Error([...errors].join('\n'));
 const html = route => readFileSync('out/' + route + '/index.html', 'utf8');
+// The landscape is shared by the bilingual home pages and the reader. A bare
+// /valley.svg works locally but would escape the GitHub Pages project path.
+for (const route of ['index.html', 'zh-CN/index.html', 'docs/zero-core/index.html', '404.html']) {
+  const body = readFileSync('out/' + route, 'utf8');
+  assert(body.includes(`src="${prefix}/valley.svg"`), `${route}: missing landscape or base path`);
+}
 assert.match(html('docs/zero-core/getting-started/zh'), /zh-CN\/docs\/zero-core\/getting-started/);
 assert.match(html('zh-CN/docs/zero-core/development/contributing'), /本页保留英文原文/);
 assert.match(html('docs/zero-core/development/adrs/0019-progressive-adoption'), /This record is in Chinese/);

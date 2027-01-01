@@ -5,8 +5,8 @@ export type Locale = typeof siteI18n.languages[number];
 export const appName = 'Zero';
 
 export const siteDescription = {
-  en: 'A typed toolkit for Paper and Folia plugins: commands, configuration, messages, items, menus, data and runtime. Each plugin owns its own instance and deploys as one JAR.',
-  'zh-CN': '面向 Paper 与 Folia 插件的类型安全工具箱：命令、配置、消息、物品、菜单、数据与运行时。每个插件拥有独立实例，打包为单个 JAR 即可部署。',
+  en: 'Build Paper and Folia plugins with Zero. Explore the Java API, follow step-by-step guides and try complete example plugins.',
+  'zh-CN': '使用 Zero 开发 Paper 与 Folia 插件，查阅 Java API、开发指南和可运行的插件示例。',
 };
 
 export const docsRoute = '/docs';

@@ -1,11 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#111111" />
-  <path
-    d="M9 10h14l-9.5 12H23"
-    fill="none"
-    stroke="#fafafa"
-    stroke-width="3"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <path fill="#131732" d="M4 0h24v3h4v26h-4v3H4v-3H0V3h4z"/>
+  <path fill="#b7a5ff" d="M6 6h20v5h-3v3h-3v3h-3v3h-3v2h12v5H6v-5h3v-3h3v-3h3v-3h3v-2H6z"/>
+  <path fill="#fff" d="M6 6h20v3H6zM6 22h20v3H6z"/>
 </svg>
