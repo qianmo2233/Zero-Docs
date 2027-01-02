@@ -3,7 +3,7 @@ title: "Signals"
 description: "Inspect derived values, subscriptions and disposal."
 ---
 
-A computed value describes a dependency. An effect performs work. Keep those roles separate when a render callback changes state and check scope disposal before reusing a reference.
+A writable signal owns a value. A computed signal derives a value. An effect reacts by doing work. The owning scope sets the lifetime of the subscriptions between them.
 
 ## Minimal use
 
@@ -14,7 +14,18 @@ var stock = zero.signals().state(8);
 stock.update(n -> n - 1);
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/signals.md</include>
+## Signatures and behavior [#signatures]
+
+`SignalScope`
+
+```text
+<T> Signal<T> state(T initial)
+<T> Signal<T> state(T initial, BiPredicate<T, T> equality)
+```
+
+Pass the initial value and optionally a comparison function. Values that compare equal do not need another notification. Prefer immutable values so the old and new state can be compared before an update.
+
+[Keep a stock label up to date](/docs/guides/signals)
 
 ## `SignalScope`
 
@@ -142,5 +153,7 @@ subscribed.
 | `ZERO-4205` | Effect, cleanup, async load or first-run failure. |
 | `ZERO-4206` | Effect dispatch did not settle within 100 rounds. |
 | `ZERO-4207` | Signal scope disposal failure. |
+
+<include cwd>content/generated-assets/api-catalog/en/signals.md</include>
 
 **Related pages** · [Refresh a view when state changes](/docs/guides/signals)

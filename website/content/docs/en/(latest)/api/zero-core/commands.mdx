@@ -3,7 +3,7 @@ title: "Commands"
 description: "Resolve route syntax, argument defaults and execution policies."
 ---
 
-Use `@Command` for the root and `@Subcommand` for each route. A literal in `@Cooldown(3)` means seconds. A named provider defers that decision until execution. Read the execution policy before combining a cooldown with a usage limit.
+`@Command` identifies the root and `@Subcommand` matches the remainder of the input. Use `@Arg` when a parameter should come from that input, even when its type could also describe the sender.
 
 ## Minimal use
 
@@ -16,7 +16,19 @@ public void where(Player player) {
 }
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/commands.md</include>
+## Signatures and behavior [#signatures]
+
+`@Arg`
+
+```text
+String value() default "";
+String defaultValue() default "";
+String suggest() default "";
+```
+
+These are the three members of `@Arg`. For `buy <item> [amount]` use `@Arg(value = "amount", defaultValue = "1") int amount`. The parser converts the default using the parameter type. Suggestions do not restrict accepted values.
+
+[Build a command route](/docs/guides/commands)
 
 ## `@Command`
 
@@ -253,5 +265,7 @@ permission and sender failures send `command.error` with their code but are not 
 failures. Tab completion is capped at 50 candidates per invocation.
 
 [Build and test a command](/docs/guides/commands) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/commands.md</include>
 
 **Related pages** · [Register a command](/docs/guides/commands) · [Error codes](/docs/troubleshooting/codes)

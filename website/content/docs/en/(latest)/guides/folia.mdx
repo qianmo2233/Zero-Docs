@@ -1,9 +1,11 @@
 ---
 title: "Run work on Folia"
-description: "Move from a background result to the owner of a world location or entity."
+description: "Choose an entity, location or global context for a particular operation."
 ---
 
-Identify the object that will change. An entity can move while a lookup runs, so schedule against that entity when applying a result. A fixed block belongs to a location. A timer alone gives you neither guarantee.
+A player asks for a reward, teleports across the world and then receives it. A delayed task at the original location would run in the wrong place. Schedule the inventory change against the player. A change to a stationary chest should follow the chest’s location instead.
+
+Start with the [threading model](/docs/concepts/runtime-and-threading). Think about who owns the state **at the time of the change**. Delaying a task by a tick does not transfer ownership.
 
 ## Choose the execution context
 
@@ -27,6 +29,12 @@ Identify the object that will change. An entity can move while a lookup runs, so
   elsewhere. `zero.reload()` still needs the global thread, so schedule it with
   `executors().global().execute(zero::reload)` instead of calling it directly from a callback that
   may not own the global context.
+
+## Test across two regions [#try-it]
+
+Use two players far apart on a Folia test server. Trigger the lookup for the first player and move them before completion. Then repeat with a disconnect. Check that only the intended player receives the result and that an expired target produces no inventory change.
+
+Run the same scenario on Paper, but retain the Folia test. A single main thread cannot expose a stale region assumption.
 
 ## Hand off an event safely
 

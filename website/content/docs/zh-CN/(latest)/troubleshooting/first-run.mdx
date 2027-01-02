@@ -1,9 +1,11 @@
 ---
 title: "排查首次启动"
-description: "从 Maven 解析到收到问候，找出最早失败的一步。"
+description: "沿着构建、加载、注册和消息渲染的顺序定位首次启动失败。"
 ---
 
-先检查实际部署的 JAR 中是否有插件描述文件和主类。Paper 还没开始激活时，修改命令注解无济于事。命令已经能返回消息键时，优先看消息目录。
+玩家输入 `/hello Alex` 后没有收到问候。从最后一个成功的步骤入手。没有生成 JAR、命令不存在、回复里出现原始消息键，分别指向不同阶段。
+
+先查看 `plugins/` 下实际部署的 JAR。其他目录中的工程构建成功，无法证明服务器加载的是那份文件。
 
 ## 构建无法解析 Zero 或 Paper [#build-and-dependency]
 
@@ -17,6 +19,12 @@ description: "从 Maven 解析到收到问候，找出最早失败的一步。"
 
 Maven 解析依赖与 Paper 解析服务端库是两个独立检查。如果 `mvn package` 成功而服务端报告库解析失败，请查看
 [Paper 无法加载插件](#server-load)中的加载方式说明。
+
+## 确认部署的是哪一份 JAR [#try-it]
+
+用 Shade 构建 HelloZero 后，执行 `jar tf target/hello-zero-1.0.0.jar`。检查 `plugin.yml`、`HelloZero.class`、`HelloCommand.class`、`messages/en.yml` 和重定位后的 `Zero.class`。如果复制了带 `original-` 前缀的 JAR，请停服后替换。
+
+类已经加载、路由已经出现时，可以停止修改构建文件。直接显示 `hello.greeting` 说明应检查[消息文件](#message-key-greeting)。
 
 ## Paper 无法加载插件 [#server-load]
 

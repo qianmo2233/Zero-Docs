@@ -1,10 +1,12 @@
 ---
 title: "Connect a database"
-description: "Supply a JDBC data source or MongoDB client before activation."
+description: "Connect a disposable database and give the plugin its own namespace."
 extension: zero-database
 ---
 
-Start with a disposable database. First confirm that the driver can open it without Zero. Then give the plugin a namespace and attach the backend. Keep the source alive until Zero finishes closing. Changing the backend leaves existing JSON files where they are.
+Start with the connection your plugin can already open. Zero Database uses a JDBC data source or MongoDB client you supply. Check the driver outside Zero first so connection issues are easy to isolate.
+
+Use a disposable database. Keep the client or pool alive until Zero has finished closing. Choosing a different backend leaves existing JSON files untouched. Moving those records is a separate migration.
 
 ## Choose the connection owner
 
@@ -237,6 +239,12 @@ A few contracts this example relies on:
    left open.
 4. On a standalone MongoDB deployment, confirm `DataStore.transaction()` fails with `ZERO-3112`;
    that is the documented deployment limit, not a bug.
+
+## Follow the connection through shutdown [#try-it]
+
+Write down which object opens the pool and who closes it. Activate the plugin against an empty namespace, run a small query on a worker, then disable the plugin. Repeat with a new instance to expose a closed client being reused.
+
+For a missing table, move to [schema migrations](/docs/guides/data/migrations) before changing the URL or connection pool.
 
 ## Check namespace isolation
 

@@ -1,9 +1,11 @@
 ---
 title: "Register a command"
-description: "Route a player command, bind arguments and limit repeated calls."
+description: "Turn a player’s input into a method call, then add arguments, permissions and a cooldown."
 ---
 
-Give the root name to one registrar. If Zero registers `/shop`, leave that root out of `plugin.yml`. Place the class under the main plugin package for `ZeroPlugin` discovery, or declare it on the builder before activation. First test a no-argument call as a player. Add the permission before you expose a route that changes state.
+When a player enters `/shop buy diamond 3`, the words play different roles. `shop` chooses the command, `buy` selects a route, and `diamond` and `3` become Java values. Start with just `/shop` so you can tell a registration problem from a parsing problem.
+
+Use a running [Zero plugin](/docs/getting-started). For `ZeroPlugin`, place the class below the main package. In an existing `JavaPlugin`, call `builder.command(ShopCommand.class)` before `enable()`. Remove any previous registration of `shop` from `plugin.yml`. Only one registrar should own the root.
 
 ## The smallest useful command
 
@@ -29,6 +31,20 @@ Three things happen automatically:
 
 You do not need `@Component` on a command class. Declaring `@Command` is enough. The class still
 participates in constructor injection.
+
+## Read the input like a route [#try-it]
+
+Run `/shop` as a player. You should see `Welcome to the shop.`. The first parameter is a `Player`, so the server console cannot supply that sender. Change it to `CommandSender` if you also want to greet the console.
+
+For a purchase, replace the empty route with `buy <item> [amount]`. Angle brackets mark a required value. Square brackets allow an omission, which the method must handle with a default.
+
+| Input | Expected behavior in the next example |
+| --- | --- |
+| `/shop buy diamond` | The quantity defaults to one. |
+| `/shop buy diamond 3` | The method receives a material and the integer 3. |
+| `/shop buy` | The item is missing. Zero shows usage before your method runs. |
+
+Use a player with `shop.use` and wait three seconds between successful calls. The example previews an order without debiting the player.
 
 ## Bind arguments to a purchase preview
 
@@ -179,42 +195,9 @@ invocation of that route is running.
 
 ## Asynchronous commands
 
-On Paper, synchronous routes run on the server thread. For a blocking export, inject
-`Scheduler` and `Messages` and prepare immutable data on the server thread before starting work.
-An `@Async` route is dispatched on a worker thread. In this example `writeCsv()` operates only on
-an already prepared copy.
+When `/shop export` writes a file, waiting for the disk on the server thread can stall the next tick. An `@Async` route can do the file work on a worker. Accessing a player or the world still requires the correct server context.
 
-```java
-@Subcommand("export")
-@Async
-public void export(@Sender CommandSender sender) {
-    Path file = writeCsv();                        // safe: blocks; no server state
-    scheduler.sync(() -> messages.send(sender, Text.plain("Wrote " + file)));
-}
-```
-
-Facts that matter:
-
-- The sender receives `command.processing` before the async work starts. It is a normal catalog key,
-  so override it to localize or change the text.
-- Arguments are bound **before** the async task starts, so the method body already has typed values
-  and a binding failure returns immediately without starting a task. The `CommandContext` object
-  passed to the method reports `ASYNC` affinity while the body runs.
-- An `@UsageLimit` stays held until the asynchronous body finishes, not until the method returns to
-  the dispatcher.
-- Exceptions from the async body are caught, logged with `ZERO-1106`, and delivered as
-  `command.error` **back on the server thread** through `scheduler.sync(...)`. Catch expected
-  failures inside the body and send your own message on the server thread, for example through
-  `scheduler.sync(...)`.
-- Pending async tasks belong to the installed command root: uninstalling that command or closing
-  Zero cancels them.
-
-<Callout type="warn" title="The async body is off the server thread">
-Never call `world.setBlock`, `player.getInventory()`, UI or selection from the async body. Move
-Paper work, including player messages, through `scheduler.sync(...)`. On
-[Folia](/docs/guides/folia), that reaches the global thread only; player and region
-ownership still need their own hops.
-</Callout>
+Follow [an asynchronous command from input to reply](/docs/guides/scheduling#async-commands) for the export method, cancellation and error handling. For a first command the synchronous form above is sufficient.
 
 ## Apply it in a plugin
 
@@ -279,6 +262,6 @@ entries or move the map to a service with a retention policy.
 
 ## Check the result
 
-In [Zero Demo](/docs/examples/demo), run `/spawn` twice within three seconds as the same player. The first call teleports you. The second should return a cooldown message. Try `/hub` in the same window to check alias sharing. The example is in [SpawnCommand](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SpawnCommand.java).
+In [Zero Demo](/docs/examples/demo), run `/spawn` twice within three seconds as the same player. The first call teleports you. The second should return a cooldown message. Try `/hub` in the same window to check alias sharing. The example is in [SpawnCommand](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/SpawnCommand.java).
 
 **Related pages** · [Commands](/docs/api/zero-core/commands) · [Error codes](/docs/troubleshooting/codes) · [Zero Demo](/docs/examples/demo)

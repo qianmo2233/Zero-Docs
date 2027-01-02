@@ -1,9 +1,11 @@
 ---
 title: "Activation and shutdown"
-description: "Find where a registration becomes live and where cleanup belongs."
+description: "Find the moment a declaration becomes usable and what survives a reload."
 ---
 
-Think of a command that needs a database. You can describe the command before enabling the plugin, but activation may still fail. Defer work that depends on a successful start until the enabled hook. A reload updates supported state without recreating the container.
+A command can be declared before the database it needs is ready. A player must only be able to use it after the required services are available. Zero separates these moments into **declaration** and **activation**.
+
+Follow a plugin that has a configuration model, a service that reads it and a command that depends on the service. The order you call the builder methods describes what belongs in the plugin. Dependencies determine when objects can be created.
 
 ## Startup order
 
@@ -66,6 +68,15 @@ example, `zero.config(ExtraConfig.class)` can bind an undeclared model during pl
 future reloads. Declare it up front if a startup constructor needs it. A failed on-demand bind
 never joins the reload set, but the container still owns the model it constructed and can call its
 `@PreDestroy` during shutdown.
+
+## Where should this change go? [#try-it]
+
+| Change | When to apply it |
+| --- | --- |
+| Copy a bundled catalog for the first time | Before activation, so a service can read it during startup. |
+| Start work that needs the running instance | After successful activation. Use `onZeroEnabled` on a `ZeroPlugin`. |
+| Change a translated message | Reload the catalog and inspect the report. |
+| Add a new Java command | Build the new JAR and restart. Reloading leaves the command graph intact. |
 
 ## Rollback
 

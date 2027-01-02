@@ -1,22 +1,44 @@
 ---
-title: "Getting started"
-description: "Build HelloZero or integrate one feature into a plugin you already own."
+title: "Introduction"
+description: "Build a Paper or Folia plugin in Java, starting with a single command."
 ---
 
-Zero runs inside your plugin. For a first build, put Zero inside the plugin JAR using Maven Shade. If your project already has a JavaPlugin, keep its entry point and try one command first.
+Zero is a Java library that runs inside your Minecraft plugin. Each plugin owns its commands, services and data. The server owner installs your plugin JAR. There is no separate Zero plugin to keep in sync.
 
-## Create a plugin
+## What does Zero do?
 
-- [Check your environment](/docs/getting-started/requirements) — Verify the JDK, test server and availability of dependencies.
-- [Install and package Zero](/docs/getting-started/installation) — Use a local 0.13.0 dependency and include it in your plugin JAR.
-- [Build HelloZero](/docs/getting-started/first-plugin) — Run /hello Alex and verify a localized reply on Paper.
+Imagine a player types `/hello Alex`. You need to recognize the command, read a name and send a reply. Here is the whole command class, with imports omitted:
 
-## Bring your own project
+```java
+@Command(name = "hello")
+public final class HelloCommand {
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        sender.sendMessage("Hello, " + name + "!");
+    }
+}
+```
 
-- [Add Zero to a JavaPlugin](/docs/getting-started/progressive-adoption) — Keep the existing lifecycle while moving one feature at a time.
-- [Port an UltiTools module](/docs/migration/ultitools) — Replace one command and its dependencies before moving saved data.
+The player sees **Hello, Alex!**. The class names the command. The method declares a required argument, and Zero supplies the sender and the string `Alex`. The caller can be a player or the console. Alex does not need to be online.
 
-## After startup
+A class alone does nothing until your plugin registers it. How you register it depends on the project you have today.
 
-- [Diagnose startup](/docs/troubleshooting/first-run) — Find the first failure between Maven resolution and the greeting.
-- [After your first command](/docs/getting-started/next-steps) — Choose one change that gives a visible result.
+## Choose a starting point
+
+<Cards>
+  <Card title="Start a new plugin" id="create-a-plugin" href="/docs/getting-started/requirements">
+    Check Java and Maven, package HelloZero and let ZeroPlugin discover the command.
+  </Card>
+  <Card title="Use an existing plugin" id="bring-your-own-project" href="/docs/getting-started/progressive-adoption">
+    Keep JavaPlugin and its callbacks. Register a single command and test it alongside an existing one.
+  </Card>
+</Cards>
+
+Both paths assume basic Java and a test server. They meet at [your first change](/docs/getting-started/next-steps). If you already have a running Zero instance, go straight to [Essentials](/docs/guides).
+
+## How to use this site [#after-startup]
+
+- **Learn a feature.** Follow the [guide](/docs/guides) in order or open a single chapter. Check the examples against the expected result before adding another feature.
+- **Read a working plugin.** Open an [example project](/docs/examples) to see the files and build commands together.
+- **Look up a type.** Search the [API reference](/docs/api) by name, including nested types. Use the [error directory](/docs/troubleshooting/codes) for a `ZERO-` code.
+- **Upgrade a plugin.** Read the [migration notes](/docs/migration) for the versions you are crossing. For regional execution, check [Folia scheduling](/docs/guides/folia) before enabling support.

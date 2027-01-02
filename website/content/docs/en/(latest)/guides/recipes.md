@@ -1,6 +1,6 @@
 ---
 title: "Register crafting recipes"
-description: "Choose between native recipes and per-slot rules in Zero Ultraft."
+description: "Choose a native workstation recipe or customize ingredient use with Ultraft."
 advancedExtension: zero-ultraft
 sectionExtensions:
   ultraft: zero-ultraft
@@ -8,7 +8,9 @@ sectionExtensions:
   test-ultraft: zero-ultraft
 ---
 
-Use a native recipe when the station already knows how to consume each ingredient. Choose Ultraft if a tool should stay in a slot, lose durability or produce an item for a particular player. The two paths have different automation behavior. Check both manual crafting and the machine path.
+A recipe has two separate jobs. It decides whether the input matches, then determines what the workstation consumes and produces. If normal workstation rules give the right result, start with a native recipe in Core.
+
+Use Ultraft when a tool should survive crafting, lose durability or produce a result specific to the player. Establish a working manual recipe before allowing [machines](/docs/guides/machines) to use it.
 
 ## Start with a native recipe
 
@@ -41,6 +43,12 @@ Render the gem with `zero.items().render(gem)` to write your plugin's marker. A 
 `ItemSpec` matches that marker and material, even after renaming. Unmarked specs and explicit
 `ItemStack` samples match all attributes except stack size. A `Material` input accepts any item
 of that material. The stack size of a sample never sets the consumption cost.
+
+## Check the second craft [#try-it]
+
+Record the ingredient counts before crafting. Check the preview, take the result once and inspect every input slot. Try again without restocking. A correct preview alone cannot show whether the second craft should succeed.
+
+Repeat with one ingredient missing. If another recipe matches, isolate the test by using a distinct key and a combination that other plugins do not register.
 
 ## Registration and lifetime
 
@@ -140,4 +148,4 @@ Core uses the native station's ingredient spending and output rules.
 
 Use the [Ultraft project](/docs/examples/ultraft) to check a four-flint recipe. Verify both the arrow count and the stick left on the grid, then repeat after a reload.
 
-**Related pages** · [Items and recipes](/docs/api/zero-core/items) · [Zero Ultraft](/docs/examples/ultraft)
+**Related pages** · [Items and recipes](/docs/api/zero-core/items) · [Zero Ultraft API](/docs/api/zero-ultraft/recipes) · [Example plugin](/docs/examples/ultraft)

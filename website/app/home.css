@@ -134,6 +134,7 @@
 .home-footer .brand { width: 60px; }
 @media (max-width: 1120px) {
   .nav-inner, .home-content { width: calc(100% - 64px); }
+  #site-links { gap: 16px; margin-inline-start: 22px; }
   .route { padding: 20px 20px 25px; }
   .routes { gap: 14px; }
   .workbench { gap: 36px; grid-template-columns: 1fr 1.5fr; }

@@ -1,17 +1,21 @@
 ---
 title: "Example projects"
-description: "Choose an example by its entry point and packaging model."
+description: "Pick a runnable plugin by the behavior you want to observe."
 ---
 
-Build in a checkout of Zero matching your documentation version. Use a disposable test server, install only the described plugin and restore the original server directory after testing. Start with [HelloZero](/docs/getting-started/first-plugin) if you want the smallest shaded build.
+Use a checkout of the [matching Zero release](https://github.com/qianmo2233/Zero/tree/0.13.0/examples) and a separate Paper server. Build the selected project with JDK 25 and follow its packaging instructions. Install one test JAR at a time so another plugin cannot answer the same command.
 
 ## Try an interaction
 
-- [Zero Demo](/docs/examples/demo) — Exercise home storage, menus, commands and item persistence on Paper.
-- [Crafting costs and tool wear](/docs/examples/ultraft) — Test input costs and player-specific results.
-- [Run the particle demo](/docs/examples/particles) — Check playback from the console and see the ring and vortex in game.
+| Project | First check | What to change next |
+| --- | --- | --- |
+| [HelloZero](/docs/getting-started/first-plugin) | `/hello Alex` replies with a greeting | Edit the catalog in the data folder. |
+| [Zero Demo](/docs/examples/demo) | Open the shop with `/shop` | Save a home, restart and visit it again. |
+| [Ultraft](/docs/examples/ultraft) | Craft an item in a test inventory | Compare the remaining ingredients and tool damage. |
+| [Particle Demo](/docs/examples/particles) | Verify the console check, then join the server | Change a ring's radius and compare the result in game. |
 
 ## Compare loading models
 
-- [Zero Plain](/docs/examples/plain) — Bind a command and a YAML model without package scanning.
-- [Paper libraries](/docs/examples/libraries) — Check whether the server can resolve Zero before loading the main class.
+[Zero Plain](/docs/examples/plain) keeps `JavaPlugin` and registers a command and configuration explicitly. [Paper libraries](/docs/examples/libraries) tests server-side dependency resolution without a gameplay command. Confirm the repository serves the required version before choosing that path.
+
+Keep a clean copy of the server directory. Stop the server and restore the copy between experiments, especially when comparing data or dependency loading.

@@ -1,17 +1,21 @@
 ---
-title: "实战案例"
-description: "按入口类与打包方式选用可构建工程。"
+title: "完整示例"
+description: "根据你要观察的行为，选择一个能独立构建的插件。"
 ---
 
-在对应版本的 Zero 仓库里构建，准备独立的测试服，只安装对应插件，测试结束后还原原始目录。需要最小的 Shade 工程时从 [HelloZero](/docs/getting-started/first-plugin) 开始。
+检出[对应版本的 Zero 源码](https://github.com/qianmo2233/Zero/tree/0.13.0/examples)，准备独立的 Paper 测试服。使用 JDK 25 构建所选工程，按各自的说明打包。一次只安装一份测试插件，避免其他插件响应同一条命令。
 
 ## 试用游戏功能
 
-- [Zero Demo](/docs/examples/demo) — 在 Paper 上验证家园存储、菜单、命令和物品持久化。
-- [合成消耗与工具耐久](/docs/examples/ultraft) — 验证原料消耗和按玩家定制的产物。
-- [运行粒子示例](/docs/examples/particles) — 在控制台检查播放状态，进服查看火圈与旋涡。
+| 工程 | 先验证 | 接着试一试 |
+| --- | --- | --- |
+| [HelloZero](/docs/getting-started/first-plugin) | `/hello Alex` 返回问候语 | 编辑数据目录中的消息文件。 |
+| [Zero Demo](/docs/examples/demo) | 用 `/shop` 打开商店 | 保存家园，重启后再传送过去。 |
+| [Ultraft](/docs/examples/ultraft) | 在测试背包中合成物品 | 对比剩余材料和工具损耗。 |
+| [Particle Demo](/docs/examples/particles) | 先看控制台检查结果，再进入游戏 | 改变火圈半径，对比画面。 |
 
 ## 比较加载方式
 
-- [Zero Plain](/docs/examples/plain) — 显式注册命令和 YAML 配置，无需扫描包。
-- [Paper libraries](/docs/examples/libraries) — 确认服务端能在加载主类前解析 Zero。
+[Zero Plain](/docs/examples/plain) 保留 `JavaPlugin`，显式注册一条命令和一个配置模型。[Paper libraries](/docs/examples/libraries) 不提供游戏命令，专门验证服务端能否解析依赖。选择这种方式前，请确认服务器可以从仓库获取指定版本。
+
+提前保存干净的服务端目录副本。切换示例时先停服，再恢复副本，尤其是在比较数据或依赖加载行为时。

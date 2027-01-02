@@ -23,9 +23,10 @@ export function SiteNav({ locale, version, release }: SiteNavProps) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   const links = [
-    [zh ? '文档' : 'Docs', ''],
-    [zh ? '开发指南' : 'Guides', '/guides'],
-    [zh ? 'API 参考' : 'API Reference', '/api'],
+    [zh ? '简介' : 'Introduction', '/getting-started'],
+    [zh ? '指南' : 'Guide', '/guides'],
+    [zh ? '示例' : 'Examples', '/examples'],
+    [zh ? 'API 参考' : 'API', '/api'],
     [zh ? '更新日志' : 'Changelog', '/migration/changes'],
   ];
   const docs = localize('/docs', locale);

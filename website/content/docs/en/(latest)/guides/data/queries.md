@@ -1,11 +1,13 @@
 ---
 title: "Filter and page results"
-description: "Build a reusable filter and keep page boundaries predictable."
+description: "Build a reproducible leaderboard and understand which rows each operation sees."
 sectionExtensions:
   database-query: zero-database
 ---
 
-For a stable leaderboard, pick a sort key and check what happens to ties. The fluent builder adds a fallback order for you. For a raw `Query`, explicitly add a unique column. Inspect selected IDs on a copy before attempting deletion.
+Two players have the same score. If their relative position changes between reads, a player can appear on two pages. Decide how to break ties before choosing a page size.
+
+The fluent builder adds a fallback ordering. For a raw `Query`, specify a unique final column yourself. Work against a copy if you plan to turn a filter into a delete.
 
 ## Build a fluent query
 
@@ -114,6 +116,12 @@ List<Home> window = homes.query()
 - `delete()` deletes the rows selected by the conditions **and** the window. For example,
   `homes.query().where("player_id").eq(playerId).orderBy("level").limit(5).delete()` removes the
   five lowest-level rows for that player.
+
+## Try a partial last page [#try-it]
+
+With five matching rows and a page size of two, compare page indices 1 and 2. The second page has two rows. The last page has just one. Now add `limit(4)` before paging and repeat. The last row is outside the window and page 2 is empty.
+
+Repeat the read without changing the dataset. If the IDs move, check the ordering before investigating the page controls.
 
 ## The immutable `Query` value
 

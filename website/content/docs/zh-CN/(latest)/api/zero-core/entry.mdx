@@ -5,7 +5,7 @@ sectionExtensions:
   database-backends: zero-database
 ---
 
-`ZeroPlugin` 管理自己的生命周期。接入已有 JavaPlugin 时，请保存 `enable()` 返回的实例，在禁用时关闭。依赖必须在激活前交给构建器。
+一个构建器收集一次激活所需的声明。可以逐个指定命令类，或扫描插件 JAR 中的一个包。激活成功后，保存返回的 `Zero` 实例直到停用。
 
 ## 最小用法
 
@@ -15,7 +15,20 @@ sectionExtensions:
 Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/entry.md</include>
+## 签名与行为 [#signatures]
+
+`ZeroBuilder / Zero`
+
+```text
+ZeroBuilder command(Class<?> commandType)
+ZeroBuilder scan(String packagePrefix)
+Zero enable()
+void close()
+```
+
+请在调用 `enable()` 前完成声明。构建器只能激活一次，失败后也要重新创建。`ZeroPlugin` 负责自动关闭，普通 `JavaPlugin` 则需要在停用回调里关闭实例。
+
+[在 JavaPlugin 中注册命令](/docs/getting-started/progressive-adoption)
 
 ## `ZeroBuilder`
 
@@ -33,8 +46,8 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 | `dataFlushTimeout(Duration)` | 为 `flush()` 和事务提交设置正数超时时间。默认为 5 秒；关闭时同步写入，不受该超时限制。 |
 | `scopedInventories()` / `scopedInventories(InventoryStore)` | 激活前调用一次以开启[背包会话](/docs/guides/scoped-inventories)。存储由 Zero 管理。 |
 | `onInventoryRecoveryFailure(handler)` | 需要先启用背包功能。回调在玩家所属线程运行。 |
-| `recipeExtension(Recipes.Extension)` | 激活前安装配方扩展，例如 `Ultraft.extension()`。 |
-| `particleExtension(Particles.Extension)` | 激活前注册 [Zero Particle](/docs/guides/particles#animated) 引擎工厂，首次播放动画时创建实例。 |
+| `recipeExtension(Recipes.Extension)` | 激活前安装配方扩展，例如 [`Ultraft.extension()`](/docs/api/zero-ultraft/recipes#ultraft)。 |
+| `particleExtension(Particles.Extension)` | 激活前注册 [Zero Particle](/docs/api/zero-particle/animations#zeroparticle) 引擎工厂，首次播放动画时创建实例。 |
 | `dataBackend(DataBackend)` | 选择显式的数据存储工厂，替代平台自带的 JSON 存储（`@since 0.10.0`）。工厂会在激活前收到上下文，在首次访问数据时打开，其存储随实例一起关闭；执行阻塞 I/O 的后端需自行落实线程约定。 |
 | `argument(Class<T>, ArgumentType<T>)` | 注册命令参数类型。 |
 | `suggestion(String, SuggestionProvider)` | 注册 Tab 补全键。 |
@@ -125,5 +138,7 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 `Zero.close()` 的释放顺序为：顶层 `ZeroScope`、登记台账（临时监听器、定时任务、玩家缓存清理、已注册监听器、命令、UI 关闭）、`@PreDestroy` 组件钩子、根信号作用域、执行服务、数据存储，最后是 `Platform.close()`。作用域规则见[运行时](/docs/api/zero-core/runtime)。
 
 [向现有插件添加 Zero](/docs/getting-started/progressive-adoption) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/entry.md</include>
 
 **相关文档** · [接入已有 JavaPlugin](/docs/getting-started/progressive-adoption) · [激活与关闭](/docs/concepts/lifecycle)

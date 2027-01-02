@@ -1,17 +1,18 @@
 ---
 title: "Upgrades and migration"
-description: "Identify the source version or framework before changing code."
+description: "Choose the instructions for your existing plugin and data."
 ---
 
-Moving between Zero releases, replacing UltiTools and changing a database schema are three different operations. Start by naming the one you need. Before any data change, restore a backup into a separate test instance.
+Before the first change, record a command result and a saved record you can reproduce. Stop writes and restore a backup into an isolated test instance. These two observations let you compare the behavior before and after the move.
 
 ## Upgrade a plugin
 
-- [Version history](/docs/migration/changes) — Find a change by release and identify the affected plugins.
-- [Upgrade Zero](/docs/migration/upgrade) — Plan an upgrade, test it on a copy and keep a rollback path.
-- [Port an UltiTools module](/docs/migration/ultitools) — Replace one command and its dependencies before moving saved data.
+- **Already using Zero.** Find the installed version in the [release history](/docs/migration/changes). Apply the [upgrade checks](/docs/migration/upgrade) for each intervening version, starting with the oldest change.
+- **Coming from UltiTools.** [Port one module](/docs/migration/ultitools) and compare its command output and permissions before changing the owner of existing data.
+- **Keeping your current JavaPlugin.** [Add one command](/docs/getting-started/progressive-adoption). You can keep the remaining features untouched.
 
 ## Change storage
 
-- [Apply a schema migration](/docs/guides/data/migrations) — Create a table on first use and verify that a second run leaves it alone.
-- [Transactions and durability](/docs/guides/data/limits) — Check failure behavior before promising atomic writes.
+[Schema migrations](/docs/guides/data/migrations) change the database structure. Moving existing JSON records into a new backend requires a separate import. Check [transaction boundaries](/docs/guides/data/limits) and compare record IDs, counts and sample values before switching writers.
+
+If a check fails, stop the new writer. Restore matching versions of the plugin, configuration and data together before restarting.

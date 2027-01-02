@@ -1,9 +1,11 @@
 ---
 title: "Switch player inventories"
-description: "Give a player a temporary kit, save a dungeon loadout and verify what returns on exit."
+description: "Give a player a temporary kit and restore the right inventory even when activities overlap."
 ---
 
-A player brings a sword into a dungeon, then borrows a shield for a duel. End the dungeon first. The shield should stay in the player's hand until the duel ends. You can test that sequence with two independent scopes in Zero 0.13.0.
+A player enters a dungeon with a sword and then starts a duel with a shield. If the dungeon ends first, the duel should continue. Restoring the dungeon inventory immediately would take the shield away.
+
+In Zero 0.13.0, tie the two sessions to separate [scopes](/docs/guides/scopes). Use a named inventory for equipment you want to revisit and a temporary inventory for a fresh kit. Test with a disposable player and a backup before touching valuable items.
 
 ## Prepare a test player
 
@@ -50,6 +52,12 @@ duel.closed().thenOn(player, ended -> refreshHud(player))
 3. To end both sessions together, use `game.child("duel")` instead of an independent scope. To remove only one player from a shared match, call `duel.close()`.
 
 Observe completion asynchronously. Never wait on a tick thread. Cancelling an observer leaves cleanup running. Close sessions and wait for completion while the scheduler still runs before a planned plugin unload.
+
+## Predict the active inventory [#try-it]
+
+Write down the contents before entering. After the dungeon opens, expect the sword. After the duel opens, expect the shield. Close the dungeon first. The shield should remain. Close the duel last and compare the result with the original inventory.
+
+A successful `ready()` signal tells you the session became active once. Check `isCurrent()` again before applying a delayed update.
 
 ## Recover after a disconnect [#recovery]
 

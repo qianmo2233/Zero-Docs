@@ -1,3 +1,6 @@
+import { TypeIndex } from './type-index';
+import englishModules from '@/content/generated-assets/api-catalog/en/topics.json';
+import chineseModules from '@/content/generated-assets/api-catalog/zh-CN/topics.json';
 import { Sprite, type SpriteName } from '@/components/sprites';
 import { getMDXComponents } from '@/components/mdx';
 import { RedirectPage } from '@/components/redirect-page';
@@ -48,6 +51,22 @@ export function docMetadata(slug: string[] | undefined, locale: Locale): Metadat
   };
 }
 
+// The two introductions are alternatives. The default linear footer would
+// send a new plugin author through the existing-plugin tutorial as well.
+function tutorialLinks(slugs: string[], locale: Locale) {
+  const [section, lesson] = slugs;
+  if (section !== 'getting-started' || !['first-plugin', 'progressive-adoption', 'next-steps'].includes(lesson)) return;
+  function link(path: string) {
+    const target = source.getPage(path.split('/'), locale);
+    if (!target) throw new Error(`Missing ${locale} lesson: ${path}`);
+    return { name: target.data.title, description: target.data.description, url: target.url };
+  }
+  return {
+    previous: link(lesson === 'first-plugin' ? 'getting-started/installation' : 'getting-started'),
+    next: link(lesson === 'next-steps' ? 'guides' : 'getting-started/next-steps'),
+  };
+}
+
 export async function Document({ slug, locale }: { slug?: string[]; locale: Locale }) {
   const page = source.getPage(slug, locale);
   if (!page) notFound();
@@ -84,7 +103,11 @@ export async function Document({ slug, locale }: { slug?: string[]; locale: Loca
       : null;
 
   return (
-    <DocsPage toc={toc} full={page.data.full} footer={{ enabled: !legacy, className: 'article-links' }}>
+    <DocsPage
+      toc={toc}
+      full={page.data.full}
+      footer={{ enabled: !legacy, className: 'article-links', items: tutorialLinks(page.slugs, locale) }}
+    >
       <header className="article-intro">
         <div className="article-title">
           <Sprite name={icon} />
@@ -97,6 +120,9 @@ export async function Document({ slug, locale }: { slug?: string[]; locale: Loca
       </header>
       {notice && <Callout type="info">{notice}</Callout>}
       <DocsBody lang={legacy ? 'zh-CN' : original}>
+        {page.slugs.length === 1 && section === 'api' && (
+          <TypeIndex locale={locale} modules={locale === 'zh-CN' ? chineseModules : englishModules} />
+        )}
         <MDX components={getMDXComponents(page, locale)} />
       </DocsBody>
     </DocsPage>

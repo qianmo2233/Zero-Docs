@@ -1,9 +1,11 @@
 ---
 title: "Wrap a platform"
-description: "Override one port without taking ownership of the whole server adapter."
+description: "Wrap the Paper platform and keep ownership of replacement services explicit."
 ---
 
-Start from the supplied Paper platform when the change affects one service. Check which object creates the replacement and which one closes it. A missing close path often surfaces on the second enable.
+A custom platform is useful when you need to change how a server capability is implemented. For one service, delegate the other operations to the supplied Paper platform. That keeps the built-in choice between Paper and Folia intact.
+
+Check the [builder extensions](/docs/guides/adapters) first. If a single hook covers the requirement, a platform wrapper would add lifecycle work with no benefit.
 
 ## Choose where to supply the platform
 
@@ -31,6 +33,12 @@ per plugin instance and let Zero close it.
     `RuntimeBackend`. This is the smallest way to change scheduling or logging behavior on Paper.
   </Tab>
 </Tabs>
+
+## Count creation and cleanup [#try-it]
+
+Record when the factory creates your service and when the owner closes it. Exercise a clean enable and disable, then a failed activation. Retry with a fresh builder. A second run should not hold a reference to the previous instance.
+
+Repeat on the intended backend. A wrapper that forwards callbacks to the wrong executor can pass a simple startup test.
 
 ## Lifecycle and factory timing
 

@@ -3,7 +3,7 @@ title: "运行时服务"
 description: "查阅调度、注册寿命与清理顺序。"
 ---
 
-先找资源的所有者。注解方法跟随受管实例，临时注册可以提前结束。多项资源要共同关闭时，用作用域管理。
+受管组件会一直运行到所属实例关闭。预览或比赛的生命周期更短，可以为它们创建 `ZeroScope`，把相关工作登记到同一个作用域，在结束时统一关闭。
 
 ## 最小用法
 
@@ -16,7 +16,18 @@ try (var session = zero.scope("preview")) {
 }
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/runtime.md</include>
+## 签名与行为 [#signatures]
+
+`Zero / ZeroScope`
+
+```text
+ZeroScope scope(String name)
+void close()
+```
+
+在全局线程调用 `zero.scope(name)`。同步预览适合使用 try-with-resources。跨回调的会话则需要保存作用域，在会话结束时调用 `scope.close()`。
+
+[随比赛结束释放资源](/docs/guides/scopes)
 
 ## 资源作用域
 
@@ -255,5 +266,7 @@ public record ReloadReport(int configs, int messageEntries, List<Diagnostic> fai
 7. 调用 `Platform.close()`（选择服务、执行服务兜底、调度器）。
 
 [调度任务](/docs/guides/scheduling) · [监听事件](/docs/guides/listeners) · [管理玩家状态](/docs/guides/scopes#player-caches) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/runtime.md</include>
 
 **相关文档** · [结束会话并释放资源](/docs/guides/scopes) · [监听一次或持续响应事件](/docs/guides/listeners) · [安排周期任务](/docs/guides/scheduling)

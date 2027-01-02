@@ -3,7 +3,11 @@ title: "Error codes"
 description: "Match a ZERO code to its trigger and remedy."
 ---
 
-Search for the full number from the exception or server log. `active` means the code is in use. A `planned` entry is reserved. A single activation attempt can report several codes. Address each cause and repeat the failing operation on a test instance.
+Find the complete number in the log. For example, [ZERO-3107](#zero-3107) means a blocking database operation ran on the global thread. Check which backend is in use before moving code. The built-in JSON store has different [thread rules](/docs/guides/data/limits).
+
+`active` marks a diagnostic that can be raised now. `planned` reserves a number. One failed activation can report several active codes. Fix each cause and rerun the original action on a test instance.
+
+[Commands](#group-1) · [Configuration](#group-2) · [Persistence](#group-3) · [Components and signals](#group-4) · [Inventories](#inventories) · [Runtime and UI](#group-5)
 
 ## Commands and registration [#group-1]
 

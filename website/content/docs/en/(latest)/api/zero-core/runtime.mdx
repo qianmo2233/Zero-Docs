@@ -3,7 +3,7 @@ title: "Runtime services"
 description: "Check scheduling, registration lifetime and cleanup order."
 ---
 
-Look up the resource owner first. An annotated method follows its managed instance. A temporary registration can end earlier. Use a scope when several resources need to close together.
+A managed component lives until its owning instance shuts down. Create a `ZeroScope` for a shorter lifetime, such as a preview or match. Register related work with that scope so a single close ends it together.
 
 ## Minimal use
 
@@ -16,7 +16,18 @@ try (var session = zero.scope("preview")) {
 }
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/runtime.md</include>
+## Signatures and behavior [#signatures]
+
+`Zero / ZeroScope`
+
+```text
+ZeroScope scope(String name)
+void close()
+```
+
+Call `zero.scope(name)` on the global thread. Use try-with-resources for a synchronous preview. For a session that spans callbacks, retain the scope and call `scope.close()` when the session ends.
+
+[End work with a match](/docs/guides/scopes)
 
 ## Resource scopes
 
@@ -330,5 +341,7 @@ failure after the rest completes:
 7. `Platform.close()` (selection service, execution safety net, scheduler).
 
 [Schedule work](/docs/guides/scheduling) · [Listen to events](/docs/guides/listeners) · [Manage player state](/docs/guides/scopes#player-caches) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/runtime.md</include>
 
 **Related pages** · [Close a session cleanly](/docs/guides/scopes) · [Handle an event once or repeatedly](/docs/guides/listeners) · [Schedule recurring work](/docs/guides/scheduling)

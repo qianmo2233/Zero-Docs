@@ -3,7 +3,7 @@ title: "配置接口"
 description: "查找支持的类型、校验顺序与重载行为。"
 ---
 
-`@ConfigFile` 定位文件，`@Entry` 定位其中的值。缺少键时使用字段初始值，已有值不合法则进入校验流程。业务类型还要核对转换器。
+两个入口都叫 `config`。`ZeroBuilder.config` 在启动前声明模型。`Zero.config` 返回绑定后的实例，也可以在首次访问时绑定尚未声明的模型。
 
 ## 最小用法
 
@@ -13,7 +13,18 @@ ShopConfig 来自配置指南。先在全局线程获取模型，再把需要的
 ShopConfig shop = zero.config(ShopConfig.class);
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/configuration.md</include>
+## 签名与行为 [#signatures]
+
+`Zero / ZeroBuilder`
+
+```text
+<T extends ConfigModel> T config(Class<T> type)
+ZeroBuilder config(Class<? extends ConfigModel> configType)
+```
+
+构造器依赖的模型要在激活前声明。延迟绑定时，在全局线程调用实例访问器。后续查询会复用已绑定的模型。缺少键时使用字段默认值，非法修改则触发校验。
+
+[验证无效配置](/docs/guides/configuration)
 
 ## `@ConfigFile`
 
@@ -116,5 +127,7 @@ if (!report.successful()) {
 | `ZERO-2103` | 配置文件无法写入。 |
 
 [绑定并重载 YAML](/docs/guides/configuration) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/configuration.md</include>
 
 **相关文档** · [校验并重载 YAML](/docs/guides/configuration)

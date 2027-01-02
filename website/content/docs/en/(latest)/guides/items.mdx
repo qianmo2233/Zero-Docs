@@ -1,9 +1,11 @@
 ---
 title: "Render and persist items"
-description: "Reuse a description without sharing mutable stacks between players."
+description: "Create a reusable item description and give each player a separate stack."
 ---
 
-Build one immutable `ItemSpec` and render a fresh stack for each recipient. Keep the original description if the plugin owns the item. For an arbitrary stack from a player, decide which components must survive a round trip before picking the storage format.
+Suppose two players buy the same sword. Its name and lore are the same, but damaging one sword must leave the other alone. Describe the sword once with `ItemSpec` and render a new `ItemStack` for each player.
+
+A description is useful when your plugin controls the item. A player’s existing sword may carry extra components. Check the persistence section before replacing it with a newly rendered copy.
 
 ## Build an item
 
@@ -69,6 +71,12 @@ because resolving registry-backed components reads server registries.
 `Messages` or through `zero.items()`; otherwise the player sees the raw key text. A catalog key that
 is missing from every catalog locale also renders as the key text and logs one warning, so choose
 `zero.items().render(spec, viewer)` in player-facing code and check your catalogs on reload.
+
+## Check for shared state [#try-it]
+
+On the appropriate server thread, render the same description twice. Change the first stack’s amount and inspect the second. If both change, check whether you cached the rendered stack instead of the description.
+
+This distinction matters in [menus](/docs/guides/menus-and-dialogs) too. A cached icon may otherwise carry an edit from one viewer to the next.
 
 ## Markers and reading an item back
 

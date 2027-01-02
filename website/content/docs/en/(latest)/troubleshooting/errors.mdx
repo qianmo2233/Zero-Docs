@@ -1,9 +1,11 @@
 ---
 title: "Recover from a failure"
-description: "Interpret aggregated diagnostics and decide whether a retry is safe."
+description: "Read a diagnostic group, protect the last good state and test a repair."
 ---
 
-The first code is a starting point. Inspect the full set of diagnostics from that attempt before restarting. If a reload failed, check which values remained active before saving anything back to disk.
+A single operation can report several failures. Save the whole group before changing anything. Record which stage failed and what the user observed. The first printed code may describe a consequence of an earlier problem.
+
+If a write failed, pause further writes and preserve a copy. For a rejected reload, check what remains active before saving the in-memory state over the edited file.
 
 ## Reading an aggregated exception
 
@@ -48,6 +50,10 @@ Read it as a work list:
 - `Diagnostic.format()` renders `CODE location: message`; the human message is not a stable API.
 - A single failure's `getMessage()` is `CODE message` with no location. Aggregates put the location
   on each diagnostic line instead.
+
+## Verify one repair [#try-it]
+
+For [ZERO-1101](/docs/troubleshooting/codes#zero-1101), check every registrar of the command name and its aliases. Remove one duplicate and restart a test instance. Verify the route runs exactly once and read the full diagnostic group again. An unrelated configuration error may still prevent startup.
 
 ## A diagnosis walkthrough
 

@@ -1,15 +1,23 @@
 ---
 title: "Store plugin data"
-description: "Choose JSON or a database, then open a typed repository."
+description: "Pick a storage backend and follow a record from its first save to the next restart."
 sectionExtensions:
   shared-databases: zero-database
 ---
 
-A single server saving a few homes can start with JSON. If another server must read those homes, settle who owns the data before you write the first entity. Both choices expose `Repository`. They differ in when writes become durable and where you can call them.
+A player saves a home and leaves. Will the home still exist after a restart? Can a second server see it? Those questions determine both your storage backend and where your plugin may run the code.
+
+For a few homes on one server, start with the JSON store bundled in Core. Shared data may need a database. Both expose `Repository`, but a returned value does not carry the same durability guarantee on every backend.
 
 ## Shared databases [#shared-databases]
 
 For one server, start with JSON. When several servers must modify the same records, [connect a database](/docs/guides/data/backends) and [apply the schema](/docs/guides/data/migrations) first. Switching stores does not copy old records.
+
+## Plan the read after the write [#try-it]
+
+Save one record under a known ID, read it back and restart cleanly. Read it again from a new instance. The first read checks visibility, the second checks persistence across a clean restart. Neither proves survival after an abrupt process crash.
+
+Before using real player data, read the [transaction and durability limits](/docs/guides/data/limits).
 
 ## Match the thread to the backend
 

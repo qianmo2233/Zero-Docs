@@ -5,7 +5,7 @@ sectionExtensions:
   database-backends: zero-database
 ---
 
-`ZeroPlugin` owns its lifecycle. In an existing JavaPlugin, keep the instance returned by `enable()` and close it during disable. Register dependencies on the builder before that boundary.
+A builder collects declarations for a single activation. Add a command for an explicit class or scan a package in the plugin JAR. Keep the returned `Zero` until shutdown.
 
 ## Minimal use
 
@@ -15,7 +15,20 @@ Use a JavaPlugin during enable. Save this instance and close it once on disable.
 Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/entry.md</include>
+## Signatures and behavior [#signatures]
+
+`ZeroBuilder / Zero`
+
+```text
+ZeroBuilder command(Class<?> commandType)
+ZeroBuilder scan(String packagePrefix)
+Zero enable()
+void close()
+```
+
+Register classes before calling `enable()`. A builder cannot be activated twice, even after a failed attempt. A `ZeroPlugin` owns shutdown. A plain `JavaPlugin` closes the instance from its disable callback.
+
+[Register a command in JavaPlugin](/docs/getting-started/progressive-adoption)
 
 ## `ZeroBuilder`
 
@@ -35,8 +48,8 @@ plugin implements `PlatformFactory`.
 | `dataFlushTimeout(Duration)` | Positive time limit for `flush()` and transaction commit. Defaults to five seconds; shutdown writes synchronously without the timeout. |
 | `scopedInventories()` / `scopedInventories(InventoryStore)` | Enable [inventory sessions](/docs/guides/scoped-inventories) once before activation. Zero owns the store. |
 | `onInventoryRecoveryFailure(handler)` | Requires inventory support. The handler runs on the player thread. |
-| `recipeExtension(Recipes.Extension)` | Install a recipe provider such as `Ultraft.extension()` before activation. |
-| `particleExtension(Particles.Extension)` | Register the [Zero Particle](/docs/guides/particles#animated) factory before activation. The first animated play opens the engine. |
+| `recipeExtension(Recipes.Extension)` | Install a recipe provider such as [`Ultraft.extension()`](/docs/api/zero-ultraft/recipes#ultraft) before activation. |
+| `particleExtension(Particles.Extension)` | Register the [Zero Particle](/docs/api/zero-particle/animations#zeroparticle) factory before activation. The first animated play opens the engine. |
 | `dataBackend(DataBackend)` | Selects an explicit data-store factory instead of the platform JSON store (`@since 0.10.0`). The factory receives its context before activation, is opened on the first data access, and its store is closed with this instance; a backend that performs blocking I/O enforces the off-thread contract itself. |
 | `argument(Class<T>, ArgumentType<T>)` | Registers a command argument type. |
 | `suggestion(String, SuggestionProvider)` | Registers a tab-completion key. |
@@ -160,5 +173,7 @@ shutdown), `@PreDestroy` component hooks, the root signal scope, the execution s
 store, then `Platform.close()`. [Runtime](/docs/api/zero-core/runtime) documents the scope rules.
 
 [Add Zero to an existing plugin](/docs/getting-started/progressive-adoption) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/entry.md</include>
 
 **Related pages** · [Add Zero to a JavaPlugin](/docs/getting-started/progressive-adoption) · [Activation and shutdown](/docs/concepts/lifecycle)

@@ -1,9 +1,11 @@
 ---
 title: "Select nearby players"
-description: "Decide when a live selection should become a snapshot."
+description: "Decide whether a group should change as players move."
 ---
 
-A proximity announcement should use whoever is nearby at send time. A reward for finishing a race should use the set recorded at the finish. Capture membership at the moment that matches the game rule.
+A restock announcement belongs to players near the shop when it is sent. A race reward belongs to players who crossed the finish line earlier. The first operation needs a live selection. The second needs a snapshot.
+
+A snapshot fixes **membership**. A player can still disconnect. Resolve handles in the appropriate context before applying the result and decide what your plugin should do for missing recipients.
 
 ## A nearby broadcast
 
@@ -18,6 +20,12 @@ selection.playersNear(spawn, 10)
 
 `playersNear` sorts by distance; equal distances break ties by UUID, so the order is deterministic.
 The two filters run in call order, on the live result. The query runs once for this `forEach`.
+
+## Move one player across the boundary [#try-it]
+
+With two eligible players inside the radius, take a snapshot. Move one outside the radius and evaluate the live selection again. The snapshot still identifies both original players. The new query should select only the one inside.
+
+Now revoke the nearest player’s permission. Compare filtering before taking the first result with filtering after it. These operations can return different groups.
 
 ## Stages run in call order
 

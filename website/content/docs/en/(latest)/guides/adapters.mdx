@@ -1,9 +1,11 @@
 ---
 title: "Connect an adapter"
-description: "Choose a builder extension or an explicit platform port."
+description: "Change one policy at startup without taking over an entire platform."
 ---
 
-A custom argument parser needs a registration. Replacing event delivery needs a platform contract. Find the smallest integration surface before introducing another implementation.
+Your plugin already knows how to resolve a guild name. A command such as `/guild info Blue` should be able to use that resolver. Register an argument parser on the builder before activation. This leaves command installation, event delivery and scheduling with the existing platform.
+
+If you need to replace the way the server installs a command, the platform boundary is relevant. Start by identifying exactly which behavior must change.
 
 ## Builder extensions
 
@@ -40,6 +42,12 @@ The handler must still check access for a typed category. Suggestions only affec
 For a custom item renderer, override both `render(spec)` and `render(spec, viewer)` if it needs the
 viewer's locale; the default second overload delegates to the first. Keep the plugin's `ItemMarker`
 when you render through `Items` so `Items.read` and viewer renders can recover the snapshot.
+
+## Separate parsing from suggestions [#try-it]
+
+An argument type turns an input token into a value. A suggestion provider proposes text while the player types. Register and test them independently. Try a valid guild, an unknown guild, and a valid name that is absent from the current suggestions.
+
+Keep a slow remote lookup off the server thread. For asynchronous work after parsing, see [execution contexts](/docs/api/zero-core/execution).
 
 ## Platform ports
 

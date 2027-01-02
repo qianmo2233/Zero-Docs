@@ -1,17 +1,18 @@
 ---
 title: "升级与迁移"
-description: "按当前版本或原框架确定改动范围。"
+description: "根据原有插件和数据的情况，选择对应的操作步骤。"
 ---
 
-升级 Zero、替换 UltiTools 和变更业务表结构是三件事。先选定目标。凡是涉及写入数据的操作，先把备份恢复到单独的测试实例。
+改动前先选一条能重复执行的命令和一条已保存的记录，记下结果。停止写入，把备份恢复到独立测试实例。迁移后用相同的输入和编号进行对比。
 
 ## 升级插件
 
-- [版本与变更记录](/docs/migration/changes) — 按版本定位变化和受影响的插件。
-- [升级 Zero](/docs/migration/upgrade) — 先准备恢复方案，再用副本验证升级。
-- [迁移 UltiTools 模块](/docs/migration/ultitools) — 先迁移一条命令和依赖，再搬运存量数据。
+- **已经使用 Zero**。在[变更记录](/docs/migration/changes)中找到现有版本，从较早的变更开始，逐版核对[升级清单](/docs/migration/upgrade)。
+- **从 UltiTools 迁移**。先[迁移一个模块](/docs/migration/ultitools)，对比命令结果和权限，再交接已有数据。
+- **继续使用原来的 JavaPlugin**。可以只[接入一条命令](/docs/getting-started/progressive-adoption)，其他功能保持原样。
 
 ## 变更存储
 
-- [执行表结构迁移](/docs/guides/data/migrations) — 首次创建表，再执行一次以确认同一迁移不会重复应用。
-- [事务与持久性](/docs/guides/data/limits) — 先核对后端能力和失败行为，再决定能否使用原子写入。
+[表结构迁移](/docs/guides/data/migrations)负责调整数据库结构。把已有 JSON 记录放入新后端，还需要单独导入。结合[事务边界](/docs/guides/data/limits)设计导入过程，在切换写入者前核对编号、记录总数和样本值。
+
+若验证失败，请先停止新的写入者。把插件、配置和数据一起恢复到相互匹配的版本，再重新启动。

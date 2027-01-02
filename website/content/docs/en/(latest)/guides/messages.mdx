@@ -1,9 +1,11 @@
 ---
 title: "Send localized messages"
-description: "Resolve a key for each recipient and keep user input literal."
+description: "Use one message key to reply to players in different languages."
 ---
 
-Start with a single greeting key and two readers. Keep the format in the catalog and supply the player name as a literal argument. Rendering once before broadcasting would fix the language for the entire audience.
+Two players buy the same item. One should see “Bought”, the other “已购买”. Keep the event in Java and the wording in a catalog. A **message key** identifies the event. Arguments fill the values that vary with each purchase.
+
+Start with the [greeting from the quick start](/docs/getting-started/next-steps) or any plugin with `Messages` available. Send a key to each recipient so the service can choose a language for that recipient. Rendering once and broadcasting the result fixes the language too early.
 
 ## The catalog
 
@@ -71,6 +73,12 @@ the first
 before `builder.enable()` so that first load sees them. Later file changes need `zero.reload()` or
 `messages.reload()`.
 </Callout>
+
+## Trace one placeholder [#try-it]
+
+Compare `shop.bought` in the two catalogs. Both templates expect `item` and `price`, but the words around them differ. Keep the argument names identical across languages.
+
+Use the send example below with two clients. First change only the translation. Then use the literal item name `<red>Apple` with `Arg.string`. Players should see the angle brackets. Letting player input supply MiniMessage formatting would change the result.
 
 ## Sending
 

@@ -4,7 +4,7 @@ description: "Look up backend factories, migration contracts and operational lim
 extension: zero-database
 ---
 
-Add `dev.akinova:zero-database` at the same version as `zero-paper`. `database.migrations().scan(packageName)` discovers declarations. The explicit `run()` call applies pending changes. Establish the backend and choose a worker thread before making blocking calls.
+Use `dev.akinova:zero-database` at the same version as `zero-paper`. The backend owns the migration manager. A scan discovers declarations in the supplied packages. Calling `run()` applies pending changes.
 
 ## Minimal use
 
@@ -15,7 +15,19 @@ var pending = database.migrations().scan("com.example.homes.migrations");
 int applied = pending.run();
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/database.md</include>
+## Signatures and behavior [#signatures]
+
+`ZeroDatabase / MigrationManager`
+
+```text
+MigrationManager migrations()
+MigrationManager scan(String... packagePrefixes)
+int run()
+```
+
+`database.migrations()` returns the manager. Supply fully qualified package prefixes to `scan`. On a worker thread, `run()` returns the number of migrations applied. For an unchanged successful history, running again should return zero.
+
+[Run a migration twice](/docs/guides/data/migrations)
 
 ## Entry points
 
@@ -240,5 +252,7 @@ states and repair) is specified in [Explicit migrations](/docs/guides/data/migra
 Read [Backends and connections](/docs/guides/data/backends) for product setup,
 [Explicit migrations](/docs/guides/data/migrations) for the full history and repair procedure, and
 [Transactions and limits](/docs/guides/data/limits) for query, type, transaction and deployment limits.
+
+<include cwd>content/generated-assets/api-catalog/en/database.md</include>
 
 **Related pages** · [Connect a database](/docs/guides/data/backends) · [Apply a schema migration](/docs/guides/data/migrations) · [Repository and query](/docs/api/zero-core/data)

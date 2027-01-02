@@ -3,7 +3,7 @@ title: "仓储与查询接口"
 description: "核对实体主键、查询窗口和持久化边界。"
 ---
 
-`repository.query()` 返回流式构建器，`Query.all()` 返回可以传给 `Query` 形参的值。先按重载签名选好入口，再决定终止操作。
+先根据需要的结果选择重载。无参形式返回流式查询构建器。传入 `Query` 值时，仓储会执行查询并返回匹配的实体列表。
 
 ## 最小用法
 
@@ -13,7 +13,18 @@ homes 是已打开的仓储。JSON 读取放在全局线程，数据库读取移
 var firstFive = homes.query().orderBy("id").limit(5).list();
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/data.md</include>
+## 签名与行为 [#signatures]
+
+`Repository<T, ID>`
+
+```text
+QueryBuilder<T, ID> query()
+List<T> query(Query query)
+```
+
+给构建器加筛选和排序条件时不会读取记录，`list()` 等终止操作才会执行查询。在 0.13.0 上，`page` 遵循已有窗口，而 `count()` 统计所有符合筛选条件的记录。执行终止操作时要满足后端的线程要求。
+
+[比较分页与计数](/docs/guides/data/queries)
 
 ## `Repository`
 
@@ -204,5 +215,7 @@ zero.dataStore().transaction(tx -> {
 `DataBackendContext` 提供 `dataDirectory()`、`logger()`、`flushTimeout()`、`isServerThread()` 和 `requireOffServerThread(String)`（在主线程调用会抛出 `ZERO-3107`）。SQL 与 MongoDB 后端、迁移类型及其限制记录在 [Zero Database API 参考](/docs/api/zero-database/database)和 [Zero Database 指南](/docs/guides/data/limits)中；流式查询构建器见[流式查询](/docs/guides/data/queries)。
 
 [保存订单并更新钱包](/docs/guides/data) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/data.md</include>
 
 **相关文档** · [筛选与分页查询](/docs/guides/data/queries) · [事务与持久性](/docs/guides/data/limits) · [Zero Database](/docs/api/zero-database)

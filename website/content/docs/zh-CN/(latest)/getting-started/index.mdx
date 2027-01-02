@@ -1,22 +1,44 @@
 ---
-title: "快速入门"
-description: "新建 HelloZero，或给已有插件接入一个功能。"
+title: "简介"
+description: "从一条命令开始，用 Java 为 Paper 和 Folia 开发插件。"
 ---
 
-Zero 在你的插件内运行。第一次尝试时，用 Maven Shade 把库打进插件 JAR。已有 JavaPlugin 的项目可以保留原来的主类，从一个命令开始。
+Zero 是运行在 Minecraft 插件里的 Java 工具库。每个插件都有自己的命令、服务和数据。服主安装你打包好的插件即可，无需再安装一个 Zero 前置插件。
 
-## 创建新插件
+## Zero 能做什么？
 
-- [检查开发环境](/docs/getting-started/requirements) — 确认 JDK、测试服与依赖来源。
-- [安装并打包 Zero](/docs/getting-started/installation) — 使用本地 0.13.0 依赖，把 Zero 一起打进插件 JAR。
-- [创建第一个插件](/docs/getting-started/first-plugin) — 在 Paper 上执行 /hello Alex 并验证消息回复。
+假设玩家输入了 `/hello Alex`。插件需要认出命令、取出名字，再把问候发给命令的发送者。下面是完整的命令类，省略了导入语句。
 
-## 接入已有项目
+```java
+@Command(name = "hello")
+public final class HelloCommand {
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        sender.sendMessage("Hello, " + name + "!");
+    }
+}
+```
 
-- [接入已有 JavaPlugin](/docs/getting-started/progressive-adoption) — 保留现有生命周期，每次接入一个功能。
-- [迁移 UltiTools 模块](/docs/migration/ultitools) — 先迁移一条命令和依赖，再搬运存量数据。
+玩家会看到 **Hello, Alex!**。类上的注解声明命令名，方法上的注解声明必填参数。调用方法时，Zero 会传入发送者和字符串 `Alex`。玩家和控制台都能执行这条命令，名叫 Alex 的玩家也不需要在线。
 
-## 启动之后
+仅仅写出命令类还不够。插件启动时需要注册它，具体做法取决于你手头的项目。
 
-- [排查首次启动](/docs/troubleshooting/first-run) — 从 Maven 解析到收到问候，找出最早失败的一步。
-- [从第一条命令继续](/docs/getting-started/next-steps) — 选一个能直接观察结果的小改动。
+## 选择起点
+
+<Cards>
+  <Card title="从零创建插件" id="创建新插件" href="/docs/getting-started/requirements">
+    检查 Java 和 Maven，打包 HelloZero，让 ZeroPlugin 自动发现命令。
+  </Card>
+  <Card title="接入已有插件" id="接入已有项目" href="/docs/getting-started/progressive-adoption">
+    保留 JavaPlugin 和原有的启停逻辑，只注册一条新命令，与旧命令一起测试。
+  </Card>
+</Cards>
+
+两条路径都需要基本的 Java 知识和一台测试服。完成任意一条，就能继续[修改第一条命令](/docs/getting-started/next-steps)。如果插件已经启动了 Zero 实例，可以直接进入[基础指南](/docs/guides)。
+
+## 如何阅读这套文档 [#启动之后]
+
+- **学习一项功能**。按顺序阅读[指南](/docs/guides)，也可以直接打开感兴趣的章节。每次改动后先对照预期结果，再添加下一项功能。
+- **阅读可运行的插件**。打开[完整示例](/docs/examples)，对照工程文件和构建步骤。
+- **查找类型**。在 [API 参考](/docs/api)中输入类型名，也能找到嵌套类型。遇到 `ZERO-` 开头的编号时查阅[错误码目录](/docs/troubleshooting/codes)。
+- **升级已有插件**。按当前版本和目标版本查阅[迁移指南](/docs/migration)。计划支持 Folia 时，先了解[区域调度](/docs/guides/folia)。

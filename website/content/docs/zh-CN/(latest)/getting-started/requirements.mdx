@@ -1,9 +1,13 @@
 ---
-title: "检查开发环境"
-description: "确认 JDK、测试服与依赖来源。"
+title: "新建插件前的准备"
+description: "准备测试服，检查 Maven 实际使用的 JDK。"
 ---
 
-在同一终端运行 `java -version` 与 `mvn -v`，确认两者都使用 JDK 25。准备一个独立的 Paper 测试服。0.13.0 通过 GitHub 分发，在 Maven 构建插件前先安装本地构件。
+准备一个空目录和一台独立的 Paper 测试服。你将创建一个只有一条命令的插件 **HelloZero**。玩家输入 `/hello Alex` 后，服务器会回复 `Hello, Alex!`。
+
+你需要用 JDK 编译 Java，用 Maven 打包，再把 JAR 放到测试服中运行。如果你已经有能构建和启动的 `JavaPlugin`，可以直接[在已有插件里添加命令](/docs/getting-started/progressive-adoption)。
+
+第一次构建选用 **Java 25** 和 **Maven Shade**。Zero 0.13.0 仅在 GitHub 发布，构建插件前需要[将依赖安装到本地](/docs/getting-started/installation#resolve-the-dependency)。
 
 ## 工具链
 

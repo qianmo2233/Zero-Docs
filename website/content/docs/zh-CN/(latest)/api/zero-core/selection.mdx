@@ -3,7 +3,7 @@ title: "选择器接口"
 description: "比较实时成员、快照与句柄。"
 ---
 
-快照固定入选成员，无法保证玩家仍然在线。在操作服务器对象前重新检查句柄。
+实时选择描述查询条件，终止操作会对它求值。快照记录求值时的成员，句柄让你稍后检查相应成员是否仍然可用。
 
 ## 最小用法
 
@@ -13,7 +13,17 @@ center 是已加载世界中的位置。在全局线程固定成员集合，跨�
 var nearby = zero.selection().playersNear(center, 10).snapshot();
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/selection.md</include>
+## 签名与行为 [#signatures]
+
+`SelectionService`
+
+```text
+LiveSelection<Player> playersNear(Location anchor, double radius)
+```
+
+锚点应包含世界，半径以方块为单位。结果先按距离排序，同距离时按 UUID 排序。快照无法保证玩家一直在线。处理延迟结果前需要重新解析句柄。
+
+[比较实时选择和快照](/docs/guides/selection)
 
 ## `SelectionService`
 
@@ -108,5 +118,7 @@ var nearby = zero.selection().playersNear(center, 10).snapshot();
 - 这些接口未设计为供库外代码实现。
 
 [选择附近玩家并创建快照](/docs/guides/selection) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/selection.md</include>
 
 **相关文档** · [选择附近玩家](/docs/guides/selection)

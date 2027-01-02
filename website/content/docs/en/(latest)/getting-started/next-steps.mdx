@@ -1,18 +1,22 @@
 ---
 title: "After your first command"
-description: "Choose one change that gives a visible result."
+description: "Change one input, predict the reply and see which edits need a restart."
 ---
 
-Keep the last working JAR so you can compare one change at a time. Check a valid input and a rejected input before combining features.
+Whether you used a package scan or registered `HelloCommand` yourself, the command is now the same. Keep a copy of the working JAR. Try the following changes one at a time.
 
 ## Extend the greeting
 
-- [Register a command](/docs/guides/commands) — Route a player command, bind arguments and limit repeated calls.
-- [Send localized messages](/docs/guides/messages) — Resolve a key for each recipient and keep user input literal.
-- [Validate and reload YAML](/docs/guides/configuration) — Keep a working configuration when an edited value fails validation.
+1. In game, enter `/hello Sam`. Check for `Hello, Sam!`. At the console omit the slash.
+2. Enter `/hello` without a name. The generated usage shows that `<name>` is required. To make it optional, read about [argument defaults](/docs/api/zero-core/commands#arg).
+3. In the plugin's data folder, change the value of `hello.greeting` in `messages/en.yml` to `"Welcome, <name>!"`. Restart your test server. With English selected you should see `Welcome, Sam!`.
+
+Changing a bundled resource does not replace an existing file in the data folder. A running instance can [reload messages](/docs/guides/messages), but changing a Java method or a command route requires rebuilding and restarting. If you see a raw key, use [first-run diagnostics](/docs/troubleshooting/first-run).
+
+## Choose your next change
+
+Start with [command parameters and permissions](/docs/guides/commands). Then make a setting editable with [configuration](/docs/guides/configuration), translate the result with [messages](/docs/guides/messages) or respond to a join with [events](/docs/guides/listeners).
 
 ## Keep player data
 
-- [Store plugin data](/docs/guides/data) — Choose JSON or a database, then open a typed repository.
-- [Zero Demo](/docs/examples/demo) — Exercise home storage, menus, commands and item persistence on Paper.
-- [Test a plugin](/docs/guides/testing) — Separate fast Java tests from behavior requiring a live server.
+To remember a player's home across restarts, read [Data management](/docs/guides/data) and compare your design with [Zero Demo](/docs/examples/demo). Check persistence by saving, restarting and reading the same record again.

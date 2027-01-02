@@ -59,16 +59,20 @@ zero.executors()
 
 const groups = [
   {
-    name: 'Player interaction',
-    zh: '玩家交互',
-    slugs: ['guides/commands', 'guides/messages', 'guides/items', 'guides/menus-and-dialogs', 'guides/listeners'],
+    name: 'Essentials',
+    zh: '基础',
+    slugs: ['guides/commands', 'guides/configuration', 'guides/messages', 'guides/listeners'],
   },
   {
-    name: 'Data and settings',
-    zh: '数据与配置',
-    slugs: ['guides/configuration', 'guides/data', 'guides/data/queries', 'guides/signals'],
+    name: 'Player interaction',
+    zh: '游戏交互',
+    slugs: ['guides/items', 'guides/menus-and-dialogs', 'guides/recipes', 'guides/particles'],
   },
-  { name: 'Runtime', zh: '运行时', slugs: ['guides/scheduling', 'guides/scopes', 'guides/selection', 'troubleshooting/errors'] },
+  {
+    name: 'Data and runtime',
+    zh: '数据与运行时',
+    slugs: ['guides/data', 'guides/scheduling', 'guides/folia', 'guides/signals'],
+  },
 ];
 
 export function Home({ locale }: { locale: Locale }) {
@@ -79,35 +83,31 @@ export function Home({ locale }: { locale: Locale }) {
   const cards = [
     {
       sprite: 'grass',
-      title: zh ? '快速入门' : 'Getting started',
+      title: zh ? '认识 Zero' : 'Introduction',
       href: docs('getting-started'),
-      text: zh
-        ? '安装 Zero，在 Paper 上运行第一条命令。'
-        : 'Install Zero and run your first command on Paper.',
+      text: zh ? '了解 Zero 如何在插件内运行，选择适合你的接入方式。'
+        : 'See how Zero runs inside a plugin and choose where to start.',
     },
     {
       sprite: 'book',
-      title: zh ? '开发指南' : 'Guides',
+      title: zh ? '指南' : 'Guide',
       href: docs('guides'),
-      text: zh
-        ? '先从命令和配置入手，再学习菜单和监听器。'
-        : 'Build commands, menus, listeners and more with examples.',
+      text: zh ? '从第一条命令出发，逐步学习事件、界面、存储与调度。'
+        : 'Go from your first command to events, menus, storage and scheduling.',
     },
     {
       sprite: 'crystal',
-      title: zh ? '技术参考' : 'Technical reference',
+      title: zh ? 'API 参考' : 'API reference',
       href: docs('api'),
-      text: zh
-        ? '查阅类型和方法签名，了解线程约定和用法。'
-        : 'Look up types, method signatures and thread requirements.',
+      text: zh ? '按名称查找类型，查看用法、线程要求和 Java 源码。'
+        : 'Find a type by name, check its threading rules and open the source.',
     },
     {
       sprite: 'chest',
-      title: zh ? '数据库连接' : 'Connect a database',
-      href: localize('/docs/guides/data/backends', locale),
-      text: zh
-        ? '需安装 Zero Database。连接 SQL 或 MongoDB 并管理表结构。'
-        : 'Requires Zero Database. Connect SQL or MongoDB and apply migrations.',
+      title: zh ? '完整示例' : 'Examples',
+      href: docs('examples'),
+      text: zh ? '构建一个可运行的插件，在测试服验证命令、配方或粒子效果。'
+        : 'Build a working plugin and test commands, recipes or particles on a server.',
     },
   ] as const;
 
@@ -134,13 +134,12 @@ export function Home({ locale }: { locale: Locale }) {
               )}
             </p>
             <div className="hero-actions">
-              <Link className="game-button primary" href={docs('getting-started')}>
-                {zh ? '快速开始' : 'Get started'} <Icon name="arrow" size={18} />
+              <Link className="game-button primary" href={docs('getting-started/requirements')}>
+                {zh ? '新建插件' : 'New plugin'} <Icon name="arrow" size={18} />
               </Link>
-              <a className="game-button secondary" href={githubUrl()}>
-                <Icon name="github" size={19} />
-                {zh ? '查看源码' : 'GitHub'}
-              </a>
+              <Link className="game-button secondary" href={docs('getting-started/progressive-adoption')}>
+                {zh ? '接入已有插件' : 'Existing plugin'}
+              </Link>
             </div>
           </div>
         </section>
@@ -152,8 +151,8 @@ export function Home({ locale }: { locale: Locale }) {
                 <Spark />
                 {zh ? '探索文档' : 'Explore the docs'}
               </h2>
-              <Link className="text-link" href={docs('examples')}>
-                {zh ? '示例与配方' : 'Examples & recipes'} <Icon name="arrow" size={16} />
+              <Link className="text-link" href={docs('troubleshooting')}>
+                {zh ? '排错与诊断' : 'Troubleshooting'} <Icon name="arrow" size={16} />
               </Link>
             </div>
             <div className="routes">
@@ -180,7 +179,7 @@ export function Home({ locale }: { locale: Locale }) {
                   ? '每个插件都拥有独立的 Zero 实例，无需安装前置插件。继承 ZeroPlugin 自动发现命令，或在现有的 JavaPlugin 里逐个注册。'
                   : 'Each plugin owns its own Zero instance. Extend ZeroPlugin to discover commands automatically or register them in your existing JavaPlugin.'}
               </p>
-              <Link className="text-link" href={docs('getting-started/first-plugin')}>
+              <Link className="text-link" href={docs('getting-started/requirements')}>
                 {zh ? '编写第一个插件' : 'Build your first plugin'} <Icon name="arrow" size={16} />
               </Link>
               <Link className="text-link" href={docs('getting-started/progressive-adoption')}>

@@ -1,9 +1,11 @@
 ---
 title: "Who owns this operation?"
-description: "Separate server state from database and network work."
+description: "Decide where each step of an asynchronous operation may run."
 ---
 
-A background lookup can carry an ID. A player who disconnects during that lookup is no longer a safe target. Resolve the handle again on the owner before applying a result. A database call has the opposite constraint to the default JSON store.
+A player opens a shop. While a database query loads the balance, the player teleports or disconnects. The result still contains a valid number, but the server object and its owning region may have changed.
+
+Pass an identifier into the query. Return to the player’s execution context before accessing their inventory, and confirm the session is still current. The default JSON store and a remote database have different thread requirements.
 
 ## Thread affinity
 
@@ -22,6 +24,12 @@ on the caller. Folia enables plugins on its `Server` activation thread and disab
 `RegionShutdownThread`; the runtime accepts those contexts and the global tick thread, while region
 and async threads fail as global contexts.
 </Callout>
+
+## Trace a balance lookup [#try-it]
+
+1. On the player’s thread, capture the ID and a request token.
+2. For a database backend, run the blocking read on a worker. Return plain data. For built-in JSON, perform the read on the global thread instead.
+3. Return to the entity context. Discard a stale reply if the menu closed or a newer request won. See [Folia scheduling](/docs/guides/folia).
 
 ## Move values between threads
 

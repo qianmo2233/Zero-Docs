@@ -1,11 +1,13 @@
 ---
 title: "Port an UltiTools module"
-description: "Replace one command and its dependencies before moving saved data."
+description: "Move one command first and keep the old data readable until the new path is verified."
 sectionExtensions:
   database-import: zero-database
 ---
 
-Take inventory of entry classes, event registrations and stored IDs. Keep a reversible copy of the original plugin and data. Run the new command in isolation before assigning it the original name. Avoid running two writers against one data folder.
+Pick a read-only command whose output you can compare. Identify its old entry point, permission, language keys and any saved IDs. Build the replacement under a temporary name so you can test both outputs without registering the same route twice.
+
+Keep a restorable copy of the original plugin and its data. Do not let two writers open the same live data directory. Migrate stored records in a separate test environment.
 
 ## Plan the migration
 
@@ -19,6 +21,10 @@ Take inventory of entry classes, event registrations and stored IDs. Keep a reve
    listeners to avoid double registration. Test on an isolated server with copied data.
 4. Check behavior as both console and player. Verify permission denial, failed reloads, a normal
    stop and restart, and the stored values after restart before switching live traffic.
+
+## Define the point of handover [#try-it]
+
+Compare a normal call, a missing argument and a sender without permission. Repeat after a restart. Only then release the original route and assign its name to the replacement. If any check fails, leave the original in charge until the difference is explained.
 
 ## Port a greeting command
 

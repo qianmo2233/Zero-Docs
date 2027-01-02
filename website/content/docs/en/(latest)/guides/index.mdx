@@ -1,41 +1,37 @@
 ---
-title: "Development guides"
-description: "Pick the behavior to add to an existing plugin."
+title: "How to use the guide"
+description: "Learn the fundamentals in order, or start with the feature you need today."
 ---
 
-If you can already load the plugin, start with one small interaction and test it before connecting storage or timers. In the UltiShop fragments, shop services and domain objects belong to your plugin. Imports and surrounding classes may be omitted. For a complete build, use the [example projects](/docs/examples).
+Once `/hello Alex` works, you have a running plugin and a way to talk to it. The next four lessons give you ways to change what it does, where it gets its settings, what it says and when it responds. If you are setting up a project, [choose an entry point](/docs/getting-started) first.
 
-## Respond to a player
+## Essentials
 
-- [Register a command](/docs/guides/commands) — Route a player command, bind arguments and limit repeated calls.
-- [Validate and reload YAML](/docs/guides/configuration) — Keep a working configuration when an edited value fails validation.
-- [Send localized messages](/docs/guides/messages) — Resolve a key for each recipient and keep user input literal.
-- [Render and persist items](/docs/guides/items) — Reuse a description without sharing mutable stacks between players.
-- [Draw and animate particles](/docs/guides/particles) — Reuse a single ring in a tracking spell and control each play independently.
-- [Switch player inventories](/docs/guides/scoped-inventories) — Equip a temporary kit and restore a saved inventory.
-- [Register crafting recipes](/docs/guides/recipes) — Choose between native recipes and per-slot rules in Zero Ultraft.
-- [Bind recipes to machines](/docs/guides/machines) — Control which devices can run each recipe.
-- [Build an interactive menu](/docs/guides/menus-and-dialogs) — Open an inventory, page through choices and collect a response.
-- [Handle an event once or repeatedly](/docs/guides/listeners) — Choose a managed listener or a short-lived registration.
+1. [Commands](/docs/guides/commands) turn a line of text into a method call. Accept a material and an optional quantity, then restrict a route to an administrator.
+2. [Configuration](/docs/guides/configuration) moves the quantity limit out of the Java class. Try an invalid edit and watch which value survives.
+3. [Messages](/docs/guides/messages) let the same action produce a different reply for each recipient.
+4. [Events](/docs/guides/listeners) let the server initiate a call. Compare a permanent join listener with one that waits for a single click.
 
-## Keep state across restarts
+Each chapter supplies its own starting point. Shop snippets illustrate individual operations. For a project you can build as a whole, open [Zero Demo](/docs/examples/demo).
 
-- [Store plugin data](/docs/guides/data) — Choose JSON or a database, then open a typed repository.
-- [Connect a database](/docs/guides/data/backends) — Supply a JDBC data source or MongoDB client before activation.
-- [Apply a schema migration](/docs/guides/data/migrations) — Create a table on first use and verify that a second run leaves it alone.
-- [Filter and page results](/docs/guides/data/queries) — Build a reusable filter and keep page boundaries predictable.
-- [Transactions and durability](/docs/guides/data/limits) — Check failure behavior before promising atomic writes.
+## Zero in depth
 
-## Manage work and state
+Trace a call from [activation](/docs/concepts/lifecycle) through [dependency injection](/docs/concepts/dependency-injection). Learn [who may touch server state](/docs/concepts/runtime-and-threading) and [when to release a resource](/docs/guides/scopes). The [concept map](/docs/concepts) links these decisions.
 
-- [Schedule recurring work](/docs/guides/scheduling) — Choose ticks, asynchronous I/O and the right return context.
-- [Run work on Folia](/docs/guides/folia) — Move from a background result to the owner of a world location or entity.
-- [Refresh a view when state changes](/docs/guides/signals) — Track a value and stop its effects when a view closes.
-- [Select nearby players](/docs/guides/selection) — Decide when a live selection should become a snapshot.
-- [Close a session cleanly](/docs/guides/scopes) — Tie listeners, tasks and player caches to the right lifetime.
+## Player interaction [#respond-to-a-player]
 
-## Integrate and test
+- Build an [item](/docs/guides/items), then show it in a [menu or dialog](/docs/guides/menus-and-dialogs). For equipment that only belongs to a match, [switch inventories](/docs/guides/scoped-inventories).
+- Define a [recipe](/docs/guides/recipes) and choose [which machines may use it](/docs/guides/machines).
+- Mark a location with a [particle effect](/docs/guides/particles). Start with a single draw before scheduling an animation.
 
-- [Wrap a platform](/docs/guides/platforms) — Override one port without taking ownership of the whole server adapter.
-- [Connect an adapter](/docs/guides/adapters) — Choose a builder extension or an explicit platform port.
-- [Test a plugin](/docs/guides/testing) — Separate fast Java tests from behavior requiring a live server.
+## Data management [#keep-state-across-restarts]
+
+Choose a [store](/docs/guides/data). For shared data, [connect a database](/docs/guides/data/backends) and [apply the schema](/docs/guides/data/migrations). Learn how to [order and page results](/docs/guides/data/queries) and [handle partial failures](/docs/guides/data/limits).
+
+## Advanced topics [#manage-work-and-state]
+
+Use [scheduled work](/docs/guides/scheduling) and [Folia contexts](/docs/guides/folia) to put each operation on the correct thread. Use [signals](/docs/guides/signals) for changing values and [selections](/docs/guides/selection) for changing groups. For integrations, compare [adapters](/docs/guides/adapters) with [platforms](/docs/guides/platforms).
+
+## Best practices [#integrate-and-test]
+
+[Test a plugin](/docs/guides/testing) before deploying. Check [capacity](/docs/api/capacity) against realistic data, confirm the [support matrix](/docs/api/compatibility) and [diagnose failures](/docs/troubleshooting) at the earliest failing step.

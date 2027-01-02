@@ -3,6 +3,10 @@ title: "Zero Core"
 description: "入口、服务及公共值类型。"
 ---
 
-声明阶段从 `ZeroBuilder` 开始，激活后从 `Zero` 实例查找服务。各组列出 0.13.0 的前提、默认值和失败行为。可选配方规则放在物品接口旁。
+根据代码执行的时机选择入口。激活前，通过 [ZeroBuilder](/docs/api/zero-core/entry#zerobuilder) 声明类型和扩展。激活后，从 [Zero](/docs/api/zero-core/entry#zero) 实例获取服务。
+
+一条[命令](/docs/api/zero-core/commands)可以访问[仓储](/docs/api/zero-core/data)，随后发送[消息](/docs/api/zero-core/messages)。每当其中一项工作切换线程时，先查看[执行上下文](/docs/api/zero-core/execution)。
+
+Core 内置[原版配方](/docs/api/zero-core/items#recipes)和[静态图形绘制](/docs/api/zero-core/particles)。定制合成规则请查阅 [Zero Ultraft](/docs/api/zero-ultraft)，编排动画和编辑播放过程请查阅 [Zero Particle](/docs/api/zero-particle)。
 
 <include cwd>content/generated-assets/api-catalog/zh-CN/zero-core-summary.md</include>

@@ -1,10 +1,12 @@
 ---
 title: "Bind recipes to machines"
-description: "Allow one crafter to make an arrow and check that a second crafter cannot use the same recipe."
+description: "Bind one Crafter to an Ultraft recipe and test a second device as a control."
 extension: zero-ultraft
 ---
 
-**Zero 0.12.0 disables automation by default for all Ultraft recipes.** Decide which devices can match a recipe and whether the recipe authorizes automation. Manual crafting keeps its player rules. Native Core recipes are unaffected.
+Two Crafters have identical ingredients. Only the one in your workshop should make arrows. A binding identifies that particular block. The automation rule separately grants permission to execute the recipe without a player.
+
+**Ultraft automation is off by default since Zero 0.12.0.** Manual crafting still follows player rules. Native Core recipes keep the workstation’s normal behavior.
 
 ## Restrict an arrow recipe to selected crafters
 
@@ -44,6 +46,12 @@ boolean present = machines.bindings(location).contains(recipeKey);
 2. Bind the same key again. Expect `false` because the association already exists. Restart the test server with the same plugin and confirm the association survived.
 3. Call `machines.unbind(location, id, recipeKey)` on the owning region. Refill and repeat. Neither crafter should produce the arrow. An old ID must fail after replacing the device.
 
+## Separate identity from permission [#try-it]
+
+Give both machines the same inputs and pulse them separately. With `boundInstancesOnly()` and automation enabled, only the bound instance should produce an arrow. Count the flint and check the stick remains.
+
+Now remove the automation declaration and repeat after a restart. Binding alone should not enable the recipe. If the block is replaced, compare its current machine ID with the one your controller stored.
+
 ## Choose the match and permission separately
 
 | Recipe selector | Eligible device |
@@ -59,4 +67,4 @@ Multiple selectors are alternatives. An instance outranks a model, then a device
 - Before activation, `machines.automationDefault(Material.FURNACE, true)` allows ordinary furnace recipes. A model default takes precedence over the material. `requirePlayer` or `playerResult` always requires a recipe-specific automation branch for automatic use. `.denyAutomation()` overrides an enabled default. The last explicit machine branch wins.
 - Keep callbacks free of side effects. Furnaces, smokers, blast furnaces, campfires and brewing stands recheck the machine, recipe, inputs and permissions before completion. A permission change can invalidate a batch. Fuel already burning may continue to burn.
 
-See [machine context and persistence](/docs/api/zero-core/items#ultraft), [station behavior](/docs/guides/recipes#station-behavior) and the [runnable example](/docs/examples/ultraft).
+See [machine context and persistence](/docs/api/zero-ultraft/recipes#craftcontext), [station behavior](/docs/guides/recipes#station-behavior) and the [runnable example](/docs/examples/ultraft).

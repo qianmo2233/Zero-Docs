@@ -1,10 +1,12 @@
 ---
 title: "绑定设备配方"
-description: "只允许指定的自动合成器制箭，再用另一台设备验证限制是否生效。"
+description: "让一台自动合成器获得指定配方，用另一台设备对照验证。"
 extension: zero-ultraft
 ---
 
-**从 Zero 0.12.0 起，所有 Ultraft 配方默认关闭自动合成。** 先决定哪些设备能匹配这条配方，再决定是否允许自动执行。手动合成仍遵循玩家规则，Core 的原版配方保持原有行为。
+两台自动合成器装着相同的材料，但只有工坊里的那台可以制箭。绑定关系用来识别那一个方块，自动化规则则决定没有玩家操作时能否执行配方。
+
+**从 Zero 0.12.0 起，Ultraft 配方默认关闭自动合成。** 手动合成仍遵循玩家规则，Core 原版配方保留工作站本身的行为。
 
 ## 只允许指定的自动合成器制箭
 
@@ -44,6 +46,12 @@ boolean present = machines.bindings(location).contains(recipeKey);
 2. 再次绑定同一配方。关联已存在，应返回 `false`。保持插件不变，重启测试服，核对绑定是否保留。
 3. 在所属区域线程调用 `machines.unbind(location, id, recipeKey)`，补齐材料后重试。两台设备都不应产出箭。如果替换了设备，再使用原 ID 操作应当失败。
 
+## 区分设备身份和执行许可 [#try-it]
+
+给两台机器放入相同的材料，分别提供红石信号。使用 `boundInstancesOnly()` 并开启自动合成时，只有已绑定的设备应产出箭。数一下燧石，确认木棍仍然保留。
+
+现在移除自动合成声明，重启后再试。仅有绑定关系不应允许自动执行。如果方块被替换，请对照控制器保存的设备编号和当前编号。
+
 ## 分别设置匹配条件和权限
 
 | 配方选择条件 | 能匹配的设备 |
@@ -59,4 +67,4 @@ boolean present = machines.bindings(location).contains(recipeKey);
 - 激活前调用 `machines.automationDefault(Material.FURNACE, true)`，允许普通熔炉配方自动执行。型号默认值优先于方块类型。声明了 `requirePlayer` 或 `playerResult` 的配方始终需要单独开启自动化。`.denyAutomation()` 可覆盖允许自动化的设备默认值。最后一次设置的机器分支生效。
 - 回调应保持无副作用。熔炉、烟熏炉、高炉、营火和酿造台在完成前会再次检查设备、配方、原料和权限。撤销权限可能使本轮加工失效，已点燃的燃料可能继续燃烧。
 
-参阅[设备上下文与持久化](/docs/api/zero-core/items#ultraft)、[工作站行为](/docs/guides/recipes#station-behavior)和[可运行示例](/docs/examples/ultraft)。
+参阅[设备上下文与持久化](/docs/api/zero-ultraft/recipes#craftcontext)、[工作站行为](/docs/guides/recipes#station-behavior)和[可运行示例](/docs/examples/ultraft)。

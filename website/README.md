@@ -37,6 +37,15 @@ Verify the homepage, sidebar, language switch, version selector, previous/next l
 
 Never edit `content/generated`, `content/generated-assets`, `out` or the imported snapshot directly. Author a new article with a title and description in both languages, register each translation once in the matching section and verify both URLs. Treat a section landing as `index`. Files with MDX components use `.mdx`. Plain Markdown can use `.md`. URLs omit the filename extension. Use versionless `/docs/…` links to let archived content resolve within its version.
 
+## Reading order and stable URLs
+
+The latest guide has two independent entry points. Both end at `getting-started/next-steps`. The custom footer in `components/document.tsx` keeps the two setup lessons from linking to each other as consecutive steps.
+
+- Keep the URL and navigation order separate. `sections` identifies source folders. `readingOrder(locale)` in `docs.config.mjs` orders the chapters and gives each stage a localized label. An entry such as `...guides` expands the folder index and the pages in its `meta.json`. List a topic in exactly one place.
+- Make the same change in both locales. Keep executable examples in sync, including snippets inside MDX steps. Translate the surrounding explanation. `pnpm test:content` exercises the checks with intentionally invalid fixtures.
+- Add public types through the upstream index. The sync script groups them once for the local tables and the API filter. Core, Database, Ultraft and Particle are peers in the sidebar and on the API page. Use package selectors in `apiCatalogs` to distinguish Core types from extension types that share a slice. The generated `topics.json` links a type to its matching heading or the topic’s full catalog. Keep the catalog include in each API article.
+- Test both views of `Arg` in the index and clear a search with no matches. Check the [chapter inventory](../authoring/inventory.md) when changing the reading order. Archive creation uses the same reading order and expands the generated catalog tables.
+
 ## Import and release
 
 1. For a new release, archive the **previous** version first. Use a clean checkout with its existing API snapshot and release records. Run `pnpm docs:archive <previous-version> --dry-run` after `pnpm sync`, inspect the counts, then run `pnpm docs:archive <previous-version>`. Keep the archive and new version in the same change.

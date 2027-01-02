@@ -1,9 +1,13 @@
 ---
 title: "安装并打包 Zero"
-description: "使用本地 0.13.0 依赖，把 Zero 一起打进插件 JAR。"
+description: "在本地解析 Zero 0.13.0，构建可以直接部署的插件 JAR。"
 ---
 
-HelloZero 选择 Shade。先在本地安装 Zero，按下文准备 POM 和插件描述文件，完成 Shade 配置后直接进入下一篇。只有服务器能从配置的仓库解析此版本时才选择其他加载方式。不要把库 JAR 单独放进 `plugins/`。
+插件在两个时刻需要 Zero。编译时，编译器要找到依赖中的类。启动时，服务端也要加载这些类。**Maven Shade** 会把 Zero 和你的代码打进同一个插件 JAR。只需将打包完成的插件放入 `plugins/`。
+
+1. 先把[指定版本的依赖](#resolve-the-dependency)安装到本地 Maven 仓库。
+2. 可以[生成示例](#generate-the-example-from-this-checkout)，也可以自己[编写 POM 和插件描述文件](#package-zero-with-maven-shade)。
+3. 接着编写[插件主类](/docs/getting-started/first-plugin)，或回到[已有 JavaPlugin](/docs/getting-started/progressive-adoption)。只有服务器能从仓库下载依赖时，才需要考虑后文的其他加载方式。
 
 ## 选择发行包 [#choose-one-distribution]
 

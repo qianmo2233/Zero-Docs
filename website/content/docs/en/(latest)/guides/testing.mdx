@@ -1,9 +1,11 @@
 ---
 title: "Test a plugin"
-description: "Separate fast Java tests from behavior requiring a live server."
+description: "Choose a test environment by the behavior you need to prove."
 ---
 
-Begin with the smallest observable failure. A price calculation needs no server. A command registration needs an activated plugin. A region callback needs a server that actually owns the region.
+A shop can charge the right price while its command is registered twice. A successful unit test for the calculation tells you little about event registration. Split the behavior into assertions you can observe independently.
+
+Use plain Java for a value or calculation, a plugin host for registration and a live server for class loading, client behavior and regional execution.
 
 ## Unit-test pure values and services
 
@@ -43,6 +45,14 @@ Inject your services through constructors so a test can pass a fake repository o
 Static registries are not needed, and a component that only holds plain Java state is easy to test
 without MockBukkit. Use [custom platforms](/docs/guides/platforms) or a delegating
 `UiBackend`/`ItemRenderer` when a test needs to substitute a platform port.
+
+## Design a test for a purchase [#try-it]
+
+| Layer | Action | Observation |
+| --- | --- | --- |
+| Java | Ask for more items than the limit. | No order is created. |
+| Plugin host | Activate twice with a fresh instance each time. | The active listener handles one event once. |
+| Test server | Disconnect during a balance lookup. | The callback leaves the old view closed. |
 
 ## Load a plugin with MockBukkit
 

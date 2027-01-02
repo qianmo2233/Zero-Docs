@@ -1,10 +1,12 @@
 ---
 title: "连接数据库"
-description: "在激活前提供 JDBC 数据源或 MongoDB 客户端。"
+description: "先连接测试数据库，再为插件分配独立命名空间。"
 extension: zero-database
 ---
 
-先用临时数据库确认驱动能独立连接，再给插件指定命名空间并接入后端。Zero 关闭完成前保持数据源可用。切换后端不会自动搬运原来的 JSON 文件。
+从插件已经能够建立的连接开始。Zero Database 使用你提供的 JDBC 数据源或 MongoDB 客户端。先在 Zero 之外验证驱动，连接失败时就能缩小排查范围。
+
+使用临时数据库。客户端或连接池要一直保留到 Zero 完成关闭。切换后端会保留原 JSON 文件，已有记录需要单独迁移。
 
 ## 确定连接由谁提供
 
@@ -199,6 +201,12 @@ config.setInitializationFailTimeout(-1); // start the pool lazily; no connection
 2. 运行一条会保存并查询数据的命令或测试，重启服务器后确认数据仍然存在。
 3. 正常停止服务器，确认连接池或 `MongoClient` 已关闭，且没有遗留打开的事务。
 4. 在单机 MongoDB 部署上，确认 `DataStore.transaction()` 以 `ZERO-3112` 失败；这是文档化的部署限制，不是缺陷。
+
+## 跟踪连接直到插件关闭 [#try-it]
+
+记下谁创建了连接池、谁负责关闭它。在空的命名空间里激活插件，在工作线程运行一次简单查询，然后停用插件。换一个新实例再试，就能发现是否复用了已经关闭的客户端。
+
+遇到缺表错误时，先看[表结构迁移](/docs/guides/data/migrations)，再决定是否调整地址或连接池。
 
 ## 检查命名空间隔离
 

@@ -1,17 +1,20 @@
 ---
-title: "核心概念"
-description: "理解资源归属、服务可用时间和执行上下文。"
+title: "Zero 如何运行插件"
+description: "跟踪一条命令从注册到插件关闭的全过程。"
 ---
 
-从插件激活开始，沿着依赖解析和服务器回调追踪一次请求。排查问题时，先判断对象何时创建和释放，再判断什么线程可以操作它。
+命令注解写对了，玩家却仍然用不了命令。要让一条命令生效，插件需要启动、发现类、解析依赖，最后安装路由。还没写过命令的话，可以先试试[最小命令](/docs/guides/commands)。
 
 ## 启动与关闭
 
-- [激活与关闭](/docs/concepts/lifecycle) — 判断注册何时生效，清理工作放在哪里。
-- [依赖解析](/docs/concepts/dependency-injection) — 从构造器参数追溯到声明的组件或服务。
-- [选择插件入口](/docs/concepts/platform-and-access-modes) — 结合生命周期控制与依赖加载方式选择接入方案。
+假设商店里有一个命令和一个共用的价格服务。跟着这两个对象，看看重启服务器时会发生什么。
+
+1. [激活](/docs/concepts/lifecycle)收集声明并启动服务。初始化中途失败时，已经完成的注册如何撤销？
+2. [依赖注入](/docs/concepts/dependency-injection)把价格服务交给命令类。如果有两个服务都符合要求，会发生什么？
+3. [接入方式](/docs/concepts/platform-and-access-modes)决定由谁关闭实例。如何打包这个库可以单独选择。
 
 ## 分析运行行为
 
-- [判断操作的线程归属](/docs/concepts/runtime-and-threading) — 分开处理服务器状态与数据库、网络读写。
-- [失败与兼容性](/docs/concepts/errors-and-api-stability) — 区分声明错误与版本契约变化。
+加载价格期间，玩家可能已经离开。[线程归属](/docs/concepts/runtime-and-threading)决定在哪里应用结果。[资源作用域](/docs/guides/scopes)则让你在商店关闭时停止观察价格，即使插件还在运行。
+
+如果命令一直没有出现，请先了解[诊断及稳定性规则](/docs/concepts/errors-and-api-stability)。声明错误和暂时的 I/O 故障需要不同的处理方式。

@@ -1,11 +1,13 @@
 ---
 title: "Paper libraries"
-description: "确认服务端能在加载主类前解析 Zero。"
+description: "在替换 Shade 之前，单独验证服务端是否能解析依赖。"
 ---
 
-该插件没有命令，启动本身就是测试。构建机器上的本地 Maven 安装不会自动让 Paper 获得 0.13.0。先准备服务端能访问的构件仓库，否则请用 Shade 教程。
+这个工程没有游戏命令。Paper 成功解析 Zero，插件完成启动，就是可观察的结果。用它可以把依赖解析问题与命令、配置错误分开。
 
-[打开示例工程](https://github.com/qianmo2233/Zero/tree/main/examples/zero-demo-libraries)
+把 Zero 0.13.0 安装到本地 Maven 仓库后，Paper 仍然需要一个能访问且确实提供该版本的仓库。没有这样的仓库时，请使用 [Shade](/docs/getting-started/installation#package-zero-with-maven-shade)。
+
+[打开示例工程](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-demo-libraries)
 
 ## 前置条件
 
@@ -18,8 +20,8 @@ description: "确认服务端能在加载主类前解析 Zero。"
 
 | 位置 | 声明 | 作用 |
 | --- | --- | --- |
-| [pom.xml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/pom.xml) | `provided` 作用域的 `dev.akinova:zero-paper:0.13.0` | 提供编译期 API；Maven 不会把这些类打进插件 JAR。 |
-| [plugin.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.13.0` | 让 Paper 在加载插件主类前拉取并加载同一坐标。 |
+| [pom.xml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo-libraries/pom.xml) | `provided` 作用域的 `dev.akinova:zero-paper:0.13.0` | 提供编译期 API；Maven 不会把这些类打进插件 JAR。 |
+| [plugin.yml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.13.0` | 让 Paper 在加载插件主类前拉取并加载同一坐标。 |
 
 本机执行 `./mvnw install` 只满足第一行。Paper 的解析器使用自己的仓库配置和 `libraries/` 缓存，不会读取构建机的 `~/.m2` 仓库。首次启动时，该确切版本必须能通过 Paper 配置的仓库（或镜像）获取。如果产物没有发布到那里，或服务器无法联网，请改用 [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade)；同一个插件不要混用两种模式。
 
@@ -61,6 +63,10 @@ description: "确认服务端能在加载主类前解析 Zero。"
 </Steps>
 
 如果启动在摘要之前失败，说明解析步骤失败：比对 `pom.xml` 与 `plugin.yml` 中的版本号，查看 Paper 的解析日志，并确认仓库或镜像同时提供该坐标的 POM 与 JAR。
+
+## 对照两次启动 [#try-it]
+
+新建一个库缓存为空的测试服目录，保存首次启动的依赖解析日志。停服后用相同目录再次启动。第二次成功可能只是命中了缓存，新安装能否正常运行要看第一次的结果。
 
 ## 排错
 

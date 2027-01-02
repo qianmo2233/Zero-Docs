@@ -1,11 +1,13 @@
 ---
 title: "Compatibility and limits"
-description: "Check a deployment against supported versions and storage guarantees."
+description: "Check the server, dependency source and storage guarantees for Zero 0.13.0."
 sectionExtensions:
   optional-database-backends: zero-database
 ---
 
-Before moving a plugin to another server, compare the Java baseline, how the plugin obtains Zero and how data reaches disk. Then check any experimental API you compile against. These guarantees apply to Zero 0.13.0.
+A successful Java build verifies the compile class path. Deployment also depends on the JVM that starts the server, the copy of Zero it loads and the capabilities of the chosen backend. Use these checks before changing any one of them.
+
+For a new plugin start with [installation](/docs/getting-started/installation). For an existing server keep a recoverable copy of the JAR, configuration and data while testing the change.
 
 ## Platform baseline
 
@@ -39,6 +41,12 @@ adds explicit region and entity contexts on top of the same API; entity and regi
 apply, and using an executor does not make cross-region or global state safe. See
 [Folia and region scheduling](/docs/guides/folia) before declaring
 `folia-supported: true`.
+
+## Compare the build with the running server [#try-it]
+
+Check `mvn --version` in the project and the Java version in the server startup log. Inspect the deployed JAR for the relocated library or verify the resolved external artifact. Finally, repeat a write and a clean restart on a test copy.
+
+For Folia, also test an operation that moves between regions. A successful startup does not exercise that path.
 
 ## Access modes
 

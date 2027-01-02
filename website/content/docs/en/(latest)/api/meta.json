@@ -1,11 +1,10 @@
 {
-  "title": "Technical reference",
+  "title": "API Reference",
   "pagesIndex": "index",
   "pages": [
     "zero-core",
     "zero-database",
-    "---Deployment---",
-    "compatibility",
-    "capacity"
+    "zero-ultraft",
+    "zero-particle"
   ]
 }

@@ -1,32 +1,56 @@
 ---
-title: "Add Zero to a JavaPlugin"
-description: "Keep the existing lifecycle while moving one feature at a time."
+title: "Add Zero to an existing plugin"
+description: "Register one command while your JavaPlugin keeps control of startup and shutdown."
 ---
 
-Pick a command with no persistent side effects. Remove its old registration when switching it to Zero. Keep startup and shutdown in the existing plugin until both paths have passed a restart test.
+Keep your main class, descriptor and existing commands. Add one new command, `/hello Alex`, and check that the server replies `Hello, Alex!`. You can remove it without moving any player data.
 
-## Use values directly
+## Prepare your project
 
-You can create these values without a container or a package scan. The builder returns an
-`ItemSpec`. Render it on the appropriate server thread when you need an `ItemStack`.
+1. Build and run your plugin once. Note a command you can use to check that the old code still works.
+2. Use [Java 25 and a separate Paper test server](/docs/getting-started/requirements). [Install Zero 0.13.0 locally](/docs/getting-started/installation#resolve-the-dependency). It is a GitHub-only release.
+3. Merge the `dev.akinova:zero-paper:0.13.0` dependency and [Shade configuration](/docs/getting-started/installation#package-zero-with-maven-shade) into your POM. Keep your own plugin name and main class. Give the relocated package a prefix private to your plugin.
+4. Reserve `hello` for this test. If you already use that name, pick another one in the annotation below and in the test commands. Never register the same root in `plugin.yml` and Zero.
 
-```java
-ItemSpec icon = Items.builder(Material.DIAMOND)
-        .name(Text.plain("Diamond"))
-        .lore(Text.plain("Shiny"))
-        .build();
-Ticks delay = Ticks.of(20);
+## Create the greeting
+
+Add this key to `src/main/resources/messages/en.yml`. Merge the key into any existing catalog. If the server already has a copy in the plugin data folder, update that copy too. The startup code below preserves local edits.
+
+```yaml
+hello:
+  greeting: "<green>Hello, <name>!</green>"
 ```
 
-A standalone `SignalScope.create(...)` also works for tests or embedding, but it owns resources. Supply
-a thread check and failure handler and close that scope yourself. In a plugin with a running Zero
-instance, obtain its managed root through `zero.signals()`.
+Create `HelloCommand.java` beside your main class. Change the package in both Java snippets to match your project. The method receives the name as text, so the target does not have to be online.
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.api.text.Messages;
+import dev.akinova.zero.kernel.command.annotation.Arg;
+import dev.akinova.zero.kernel.command.annotation.Command;
+import dev.akinova.zero.kernel.command.annotation.Subcommand;
+import org.bukkit.command.CommandSender;
+
+@Command(name = "hello", description = "Greet someone")
+public final class HelloCommand {
+    private final Messages messages;
+
+    public HelloCommand(Messages messages) {
+        this.messages = messages;
+    }
+
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        messages.send(sender, "hello.greeting",
+                dev.akinova.zero.kernel.text.Arg.string("name", name));
+    }
+}
+```
 
 ## Try one command in an ordinary JavaPlugin
 
-Start with the [HelloZero files](/docs/getting-started/first-plugin), including the descriptor, `messages/en.yml` and
-`HelloCommand.java`. Replace **only** `HelloZero.java` with this version. For an existing plugin,
-merge these steps into its existing callbacks and keep its own descriptor and class name.
+Merge the field and callback bodies into your main class. Keep your existing work in both callbacks. If you already have a Zero builder, add `.command(HelloCommand.class)` to it before `enable()` instead of creating another instance.
 
 ```java
 package com.example.hellozero;
@@ -59,20 +83,32 @@ public class HelloZero extends JavaPlugin {
 }
 ```
 
-<Steps>
-  <Step>
-    **Remove the old registration.** Delete any existing `commands` entry for `hello` and any manual
-    command-map registration so only Zero installs the route.
-  </Step>
-  <Step>
-    **Build and restart.** The `[Zero] Scanned` summary should report `Scanned 0 classes` and
-    `1 commands (1 routes)`. No scan is configured here; the explicit declaration installs the command.
-  </Step>
-  <Step>
-    **Run `/hello Alex`.** The reply matches the first plugin, and `/hello help` shows the generated
-    usage.
-  </Step>
-</Steps>
+## Test both commands
+
+Run `mvn -B -ntp clean package` in the plugin project. Stop the test server, replace the old plugin with the shaded JAR and start it again.
+
+- With only the explicit registration above, expect `Scanned 0 classes` and `1 commands (1 routes)`. Zero skipped scanning because you selected the class yourself.
+- Run `/hello Alex` in game or `hello Alex` in the console. Expect **Hello, Alex!**. Run `/hello help` to see the generated usage.
+- Run your original command, restart and try both again. If either command fails, check the [startup diagnostics](/docs/troubleshooting/first-run) before moving another feature.
+
+You can [change the greeting](/docs/getting-started/next-steps) now. The rest of this page covers options for adopting more of Zero.
+
+## Use values directly
+
+You can create these values without a container or a package scan. The builder returns an
+`ItemSpec`. Render it on the appropriate server thread when you need an `ItemStack`.
+
+```java
+ItemSpec icon = Items.builder(Material.DIAMOND)
+        .name(Text.plain("Diamond"))
+        .lore(Text.plain("Shiny"))
+        .build();
+Ticks delay = Ticks.of(20);
+```
+
+A standalone `SignalScope.create(...)` also works for tests or embedding, but it owns resources. Supply
+a thread check and failure handler and close that scope yourself. In a plugin with a running Zero
+instance, obtain its managed root through `zero.signals()`.
 
 If you only want a service, omit `.command(HelloCommand.class)`; the empty builder is valid. For
 example, `zero.messages()` loads the catalog without opening the JSON store.

@@ -58,4 +58,9 @@ rejects('api/zero-core/data.mdx', body => body.replace('.limit(5).list()', '.lim
 rejectsMetadata('en/(latest)/examples/particles.md', { extension: undefined }, /incorrect page extension/);
 rejects('guides/particles.mdx', body => body.replace('[#animated]', ''), /missing or duplicate extension anchor/);
 rejects('migration/changes.mdx', body => body.replace('[#v0-13-0]', ''), /Missing zh-CN release/);
-console.log('[docs] 20 invalid content fixtures rejected');
+rejects('getting-started/progressive-adoption.mdx', body => body.replaceAll('Hello, Alex!', 'Wrong greeting'), /Missing tutorial result/);
+rejects('guides/commands.mdx', body => body.replace('Welcome to the shop.', 'Different output.'), /Bilingual examples differ/);
+rejects('api/zero-core/entry.mdx', body => body.replace('Zero enable()', 'void enable()'), /Bilingual examples differ/);
+rejectsMetadata('en/(latest)/api/zero-particle/animations.mdx', { extension: undefined }, /incorrect page extension/);
+rejectsMetadata('zh-CN/(latest)/api/zero-ultraft/recipes.mdx', { extension: 'zero-database' }, /incorrect page extension/);
+console.log('[docs] 25 invalid content fixtures rejected');

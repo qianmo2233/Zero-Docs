@@ -1,9 +1,11 @@
 ---
 title: "Validate and reload YAML"
-description: "Keep a working configuration when an edited value fails validation."
+description: "Let a server owner change a purchase limit without recompiling the plugin."
 ---
 
-Set a purchase limit in one model. Use a field default for first start and a range for later edits. A failed reload is easiest to diagnose if you log the rejected path and continue serving the last valid value. Keep any player data out of that log.
+A shop may allow 16 items per purchase on one server and 32 on another. Put that policy in a model. The Java initializer gives a new server a sensible starting value. The constraint protects a running server from a bad edit.
+
+The example uses `config.yml`. If your plugin already manages that file with Bukkit, choose a different path such as `shop.yml` for this model. Two writers can overwrite each other’s changes.
 
 ## The smallest configuration
 
@@ -50,6 +52,12 @@ class. Use an ordinary concrete class with a no-argument constructor for simple 
   global thread. Zero binds an undeclared model on the first call (running its `onBound()`),
   includes it in future reloads and returns the same model on later lookups. An off-thread first
   call fails with `ZERO-5001`.
+
+## Try a rejected edit [#try-it]
+
+After binding the model, change `shop.max-items` to `32` and call `zero.reload()` on the global thread. Read the value from the same bound model. Now change it to `65` and reload again.
+
+The second edit falls outside `@Range(min = 1, max = 64)`. The running model should still report 32. The file on disk still needs fixing. Inspect the rejected path in the reload report before saving anything over the file. A missing file, a valid edit and a rejected edit exercise three different paths.
 
 ## Reading config in components
 

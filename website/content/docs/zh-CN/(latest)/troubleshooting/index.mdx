@@ -1,12 +1,21 @@
 ---
 title: "排错与诊断"
-description: "从故障现象入手，或直接查找错误码。"
+description: "找出最后一个成功的步骤，每次只验证一项修改。"
 ---
 
-保留第一条异常，找出最后一个成功步骤。写入失败时，先暂停写入并备份数据目录，再尝试恢复。报告问题时去除凭据、玩家信息和私有路径。
+一条问候语能到达玩家手中，需要 Maven 打包成功、Paper 加载插件、Zero 注册命令，以及消息文件里有对应的键。从最早失败的那一步开始检查。
 
 ## 选择排查入口
 
-- [排查首次启动](/docs/troubleshooting/first-run) — 从 Maven 解析到收到问候，找出最早失败的一步。
-- [从失败中恢复](/docs/troubleshooting/errors) — 读懂聚合诊断，判断能否安全重试。
-- [错误码目录](/docs/troubleshooting/codes) — 按 ZERO 编号查触发条件与恢复方法。
+| 观察到的现象 | 优先检查 |
+| --- | --- |
+| Maven 找不到构件 | [版本和仓库](/docs/troubleshooting/first-run#build-and-dependency) |
+| Paper 拒绝加载 JAR | [描述文件、主类和类路径](/docs/troubleshooting/first-run#server-load) |
+| 插件已启动，`/hello` 仍是未知命令 | [注册方式和扫描范围](/docs/troubleshooting/first-run#command-missing) |
+| 回复是 `hello.greeting` | [插件数据目录中的文件](/docs/troubleshooting/first-run#message-key-greeting) |
+| 只有 Folia 出错 | [调度方式与线程归属](/docs/troubleshooting/first-run#folia) |
+| 日志里有 `ZERO-` 开头的编号 | [错误码目录](/docs/troubleshooting/codes) |
+
+## 保留证据再恢复
+
+保存原始异常和完整的一组诊断。如果写入失败，先暂停写入并备份数据，再尝试修复。按[故障发生的阶段](/docs/troubleshooting/errors)选择恢复方式，在副本上重复同一操作。分享日志前请移除凭据、玩家信息和私有路径。

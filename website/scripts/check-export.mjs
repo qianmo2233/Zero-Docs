@@ -4,6 +4,7 @@ import { parse } from 'parse5';
 import { staticClient } from 'fumadocs-core/search/client/orama-static';
 import { extensionLabel } from '../lib/extension-labels.mjs';
 import { required, mixed, inlineNotice } from './validate-content.mjs';
+import { modules } from '../docs.config.mjs';
 import { siteI18n } from '../lib/locales.mjs';
 
 const prefix = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').replace(/\/$/, '');
@@ -16,7 +17,7 @@ const errors = new Set();
 const targets = [];
 const normalized = path => path.replace(/\/$/, '') || '/';
 
-function inspect(node, page, inOutline = false, inSidebar = false) {
+function inspect(node, page, inOutline = false, inSidebar = false, inFooter = false) {
   if (inOutline && node.nodeName === '#text' && inlineNotice.test(node.value)) {
     errors.add(`${page.path}: extension notice in outline: ${node.value}`);
   }
@@ -34,6 +35,8 @@ function inspect(node, page, inOutline = false, inSidebar = false) {
         page.badges.set(anchor, badge.childNodes.map(child => child.value).join(''));
       }
     }
+    if (node.attrs.some(attr => attr.name === 'class' && attr.value.split(' ').includes('article-links'))) inFooter = true;
+    if (inFooter && node.tagName === 'a' && href) page.footer.push(href);
     if (id) page.ids.add(id);
     if (node.tagName === 'html' && page.locale !== lang) errors.add(`${page.path}: unexpected lang="${lang}"`);
     if (node.tagName === 'a' && href) targets.push([page, href, inSidebar]);
@@ -46,7 +49,7 @@ function inspect(node, page, inOutline = false, inSidebar = false) {
       errors.add(`Missing script ${src}`);
     }
   }
-  for (const child of node.childNodes ?? []) inspect(child, page, inOutline, inSidebar);
+  for (const child of node.childNodes ?? []) inspect(child, page, inOutline, inSidebar, inFooter);
 }
 
 for (const name of readdirSync('out', { recursive: true })) {
@@ -58,6 +61,7 @@ for (const name of readdirSync('out', { recursive: true })) {
     docsVersion: /^\/(?:zh-CN\/)?docs\/(\d+\.\d+\.\d+)(?:\/|$)/.exec(path)?.[1],
     ids: new Set(),
     badges: new Map(),
+    footer: [],
   };
   const html = readFileSync('out/' + name, 'utf8');
   page.refresh = /<meta http-equiv="refresh" content="0;url=([^"]+)"\s*\/?>/.exec(html)?.[1];
@@ -136,14 +140,39 @@ for (const base of ['docs', 'zh-CN/docs']) {
   const start = html(`${base}/getting-started/first-plugin`);
   assert.match(start, /id="build-and-verify"/);
   assert.match(start, /HelloZero/);
+  const bookmarks = {
+    'getting-started': zh ? ['创建新插件', '接入已有项目', '启动之后']
+      : ['create-a-plugin', 'bring-your-own-project', 'after-startup'],
+    'api/zero-core/items': ['ultraft'],
+    'api/zero-core/particles': ['animated'],
+    guides: zh ? ['响应玩家操作', '跨重启保留状态', '管理工作与状态', '接入与验证']
+      : ['respond-to-a-player', 'keep-state-across-restarts', 'manage-work-and-state', 'integrate-and-test'],
+  };
+  for (const [slug, ids] of Object.entries(bookmarks)) {
+    const page = pages.get(`/${base}/${slug}`);
+    for (const id of ids) assert(page.ids.has(id), `Missing bookmark ${base}/${slug}#${id}`);
+  }
+  const types = Array.from(html(`${base}/api`).matchAll(/data-api-type="([^"]+)"/g), m => m[1]);
+  const renderedModules = Array.from(html(`${base}/api`).matchAll(/data-api-module="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(renderedModules, modules, `${base}: wrong API module order`);
+  assert.deepEqual(types.sort(), apiIndex.types.map(t => t.name).sort(), `${base}: missing or duplicate API types`);
+  assert.doesNotMatch(html(`${base}/0.12.0/api`), /data-api-type=/);
+  for (const path of ['first-plugin', 'progressive-adoption']) {
+    const footer = pages.get(`/${base}/getting-started/${path}`).footer;
+    assert.equal(normalized(footer.at(-1) ?? ''), `${prefix}/${base}/getting-started/next-steps`);
+  }
+  for (const id of ['package-zero-with-maven-shade', 'paper-libraries', 'paper-plugin-loader']) {
+    assert(pages.get(`/${base}/getting-started/installation`).ids.has(id), `${base}: missing installation anchor #${id}`);
+  }
   assert.match(html(`${base}/api/zero-core/commands`), /CommandInstaller\.java/);
-  assert.match(html(`${base}/api/zero-core/particles`), /EditablePlayback/);
+  assert.match(html(`${base}/api/zero-core/particles`), /Shape\.Sample/);
+  assert.match(html(`${base}/api/zero-particle/animations`), /EditablePlayback/);
   assert.match(html(`${base}/examples/particles`), /ZERO-PARTICLE OK/);
   assert.match(html(`${base}/migration/changes`), /id="v0-13-0"/);
   assert.match(html(`${base}/0.12.0/api/zero-core/items`), /ScopedInventory/);
   assert(!pages.has(`/${base}/0.12.0/guides/particles`), 'Particles must not appear in 0.12.0');
   assert.match(html(`${base}/api/zero-core/items`), /ItemSpec\.Builder/);
-  assert.match(html(`${base}/api/zero-core/items`), /UltraftBuilder/);
+  assert.match(html(`${base}/api/zero-ultraft/recipes`), /UltraftBuilder/);
   assert.match(html(`${base}/guides/recipes`), /RegisterRecipe/);
   assert.match(html(`${base}/guides/machines`), /boundInstancesOnly/);
   assert.match(html(`${base}/guides/scoped-inventories`), /retryInventoryRecovery/);
@@ -189,7 +218,15 @@ for (const locale of siteI18n.languages) {
   for (const type of apiIndex.types) {
     assert(text.includes('`' + type.simpleName + '`'), `${locale}: catalog misses ${type.name}`);
   }
-  for (const moduleId of ['zero-core', 'zero-database']) {
+  const lookup = JSON.parse(readFileSync(`${dir}/topics.json`, 'utf8'));
+  assert.deepEqual(lookup.map(group => group.id), modules);
+  for (const { id: moduleId, topics } of lookup) {
+    const expected = apiIndex.types.filter(type => {
+      const owner = type.source.split('/')[0];
+      return (modules.includes(owner) ? owner : 'zero-core') === moduleId;
+    });
+    const names = topics.flatMap(topic => topic.types.map(t => t.package + '.' + t.name));
+    assert.deepEqual(names.sort(), expected.map(t => t.name).sort(), `${locale}: wrong types in ${moduleId}`);
     const summary = readFileSync(`${dir}/${moduleId}-summary.md`, 'utf8');
     assert(summary.includes('## 参考目录') || summary.includes('## Reference map'), `${locale}/${moduleId}: summary`);
   }
@@ -209,7 +246,7 @@ try {
     assert(previous.length && previous.every(hit => hit.url.startsWith(base + '0.11.0/')), '0.11.0 search escaped version');
     const inventories = await staticClient({ locale, tag: '0.12.0' }).search('ScopedInventory');
     assert(inventories.length && inventories.every(hit => hit.url.startsWith(base + '0.12.0/')), '0.12.0 search escaped version');
-    for (const [term, slug] of [['EditablePlayback', 'api/zero-core/particles'], ['RegisterRecipe', 'guides/recipes'],
+    for (const [term, slug] of [['EditablePlayback', 'api/zero-particle/animations'], ['UltraftBuilder', 'api/zero-ultraft/recipes'], ['RegisterRecipe', 'guides/recipes'],
       ['ZERO-4305', 'troubleshooting/codes#zero-4305'], ['boundInstancesOnly', 'guides/machines'], ['ZeroBuilder', 'api/zero-core/entry'],
       ['ZERO-3107', 'troubleshooting/codes#zero-3107'], [locale === 'en' ? 'command' : '命令', 'guides/commands']]) {
       const hits = await client.search(term);

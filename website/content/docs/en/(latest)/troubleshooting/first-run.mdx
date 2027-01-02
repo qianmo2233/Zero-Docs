@@ -1,9 +1,11 @@
 ---
 title: "Diagnose startup"
-description: "Find the first failure between Maven resolution and the greeting."
+description: "Find the first failing step between Maven and a working greeting."
 ---
 
-First inspect the deployed JAR for the descriptor and main class. If Paper never reaches activation, changing a command annotation cannot help. If the command already replies with a key, start at the catalog.
+A player enters `/hello Alex` and does not get the greeting. Start with the last thing you know worked. A missing JAR, an unknown command and a raw message key point to different parts of startup.
+
+Inspect the exact JAR deployed in `plugins/`. A successful build in another directory does not prove that the server loaded that copy.
 
 ## The build cannot resolve Zero or Paper [#build-and-dependency]
 
@@ -22,6 +24,12 @@ First inspect the deployed JAR for the descriptor and main class. If Paper never
 Maven resolving the dependency and Paper resolving a server-side library are separate checks. If
 `mvn package` succeeds but the server reports a library resolution failure, see the loading-mode
 notes under [Paper cannot load the plugin](#server-load).
+
+## Check which JAR you deployed [#try-it]
+
+For HelloZero built with Shade, run `jar tf target/hello-zero-1.0.0.jar`. Look for `plugin.yml`, `HelloZero.class`, `HelloCommand.class`, `messages/en.yml` and the relocated `Zero.class`. If you copied an `original-` JAR, replace it while the server is stopped.
+
+Once a class loads and the route appears, stop changing the build. A raw `hello.greeting` points to a [catalog lookup](#message-key-greeting).
 
 ## Paper cannot load the plugin [#server-load]
 

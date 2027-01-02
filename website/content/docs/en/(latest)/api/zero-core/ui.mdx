@@ -3,7 +3,7 @@ title: "Menus and dialogs"
 description: "Find menu state, click handlers and response types."
 ---
 
-Open the view through `UiService`. A slot identifies a position in the current rendering. Capture the selected domain value in the callback before refreshing or changing page.
+Use `open` to begin a session and `update` to repaint an existing view. The player identifies the session. A slot identifies a position in the current rendering, which may change after paging.
 
 ## Minimal use
 
@@ -13,12 +13,23 @@ For a PagedMenu named shop, open page zero on the player’s owner. Initialize t
 zero.ui().open(player, shop.view(0, zero.ui()));
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/ui.md</include>
+## Signatures and behavior [#signatures]
+
+`UiService`
+
+```text
+void open(Player player, Menu menu)
+void update(Player player, Menu menu)
+void close(Player player)
+```
+
+A same-size update keeps the session open. Replacing a menu or changing its row count ends the old session and runs its close callback. Capture the selected value before navigating to a new page.
+
+[Build a paged shop](/docs/guides/menus-and-dialogs)
 
 ## `UiService`
 
-`dev.akinova.zero.api.ui.UiService` — final facade (`@since 0.1.0`). Use the global thread for every
-call.
+`UiService` is the final facade introduced in 0.1.0. Initialize the service on the global thread. On Paper, use the main thread for inventory changes. On Folia, check [ownership](/docs/guides/folia) before touching a player’s inventory.
 
 | Method | Meaning |
 | --- | --- |
@@ -227,5 +238,7 @@ dialog API; a test platform can render them as fake sessions. `shutdown()` is ca
 after shutdown.
 
 [Build menus and dialogs](/docs/guides/menus-and-dialogs) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/ui.md</include>
 
 **Related pages** · [Build an interactive menu](/docs/guides/menus-and-dialogs)

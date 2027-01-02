@@ -1,9 +1,11 @@
 ---
 title: "Choose a plugin entry point"
-description: "Match lifecycle control to how the server loads your library."
+description: "Separate the choice of plugin entry point from the choice of class loader."
 ---
 
-Who calls enable and who supplies the classes are separate decisions. You can keep a JavaPlugin lifecycle and still shade the library. You can also extend ZeroPlugin when Paper supplies the library, provided resolution happens before the entry class loads.
+You can keep an existing `JavaPlugin` and still ship one shaded JAR. You can also extend `ZeroPlugin` and let Paper supply the library, provided Paper resolves it before the main class loads.
+
+Two questions explain these combinations. **Who starts and closes Zero?** Your main class or the base class. **Who supplies its classes?** Your JAR or the server’s class loader. Answer the first question in Java and the second in your build and descriptor.
 
 ## Choose an entry
 
@@ -30,6 +32,10 @@ during `onEnable`: on Folia the backend treats the thread that constructed it as
 thread. A custom implementation can pass any `Platform` to `Zero.builder(this, platform)` or
 override `ZeroPlugin.platform()`; the [custom platform guide](/docs/guides/platforms)
 explains the factory calls and cleanup contract.
+
+## Check the two choices separately [#try-it]
+
+A failure to load `ZeroPlugin` before startup points to the class path. A plugin that starts but discovers no commands points to scanning or declarations. Inspect the [packaged JAR](/docs/getting-started/installation) in the first case and [the builder](/docs/api/zero-core/entry) in the second.
 
 ## Keep Zero private to the plugin
 

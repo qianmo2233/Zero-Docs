@@ -3,7 +3,7 @@ title: "Configuration"
 description: "Look up supported types, validation order and reload behavior."
 ---
 
-`@ConfigFile` identifies the file. `@Entry` identifies a value in it. A field initializer is the fallback for a missing key, while invalid input follows the validation path. Check converters when the target is a domain type.
+The same name appears in two places. `ZeroBuilder.config` declares a model for startup. `Zero.config` returns a bound instance. The latter can also bind a model on first access.
 
 ## Minimal use
 
@@ -13,7 +13,18 @@ ShopConfig is the model in the configuration guide. Resolve it on the global thr
 ShopConfig shop = zero.config(ShopConfig.class);
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/configuration.md</include>
+## Signatures and behavior [#signatures]
+
+`Zero / ZeroBuilder`
+
+```text
+<T extends ConfigModel> T config(Class<T> type)
+ZeroBuilder config(Class<? extends ConfigModel> configType)
+```
+
+Declare a model before activation if a constructor needs it. For lazy binding, call the instance accessor on the global thread. Repeated lookups reuse the bound model. Missing keys take field defaults. Invalid edits go through validation.
+
+[Try a rejected edit](/docs/guides/configuration)
 
 ## `@ConfigFile`
 
@@ -157,5 +168,7 @@ to parse), and model diagnostics followed by schedule diagnostics. `failure.form
 | `ZERO-2103` | The configuration file cannot be written. |
 
 [Bind and reload YAML](/docs/guides/configuration) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/configuration.md</include>
 
 **Related pages** · [Validate and reload YAML](/docs/guides/configuration)

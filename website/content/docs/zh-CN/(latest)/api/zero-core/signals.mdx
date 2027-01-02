@@ -3,7 +3,7 @@ title: "信号接口"
 description: "查阅派生值、订阅和资源释放。"
 ---
 
-计算值表达依赖，副作用执行工作。渲染回调涉及状态变化时要区分二者。再次使用引用前检查作用域是否已经释放。
+可写信号保存值，计算信号推导值，副作用负责响应变化。它们之间的订阅由所属作用域管理。
 
 ## 最小用法
 
@@ -14,7 +14,18 @@ var stock = zero.signals().state(8);
 stock.update(n -> n - 1);
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/signals.md</include>
+## 签名与行为 [#signatures]
+
+`SignalScope`
+
+```text
+<T> Signal<T> state(T initial)
+<T> Signal<T> state(T initial, BiPredicate<T, T> equality)
+```
+
+传入初始值，可以额外提供比较函数。比较结果相等时无需再次通知。优先使用不可变值，让更新前后的状态能够独立比较。
+
+[根据库存更新标签](/docs/guides/signals)
 
 ## `SignalScope`
 
@@ -110,5 +121,7 @@ List<String> visible = names.get().valueOrElse(List.of());
 | `ZERO-4205` | 副作用、清理、异步加载或首次运行失败。 |
 | `ZERO-4206` | 副作用派发在 100 轮内仍未稳定。 |
 | `ZERO-4207` | 信号作用域释放失败。 |
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/signals.md</include>
 
 **相关文档** · [用信号刷新界面](/docs/guides/signals)

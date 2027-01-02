@@ -1,9 +1,11 @@
 ---
 title: "Build an interactive menu"
-description: "Open an inventory, page through choices and collect a response."
+description: "Carry a selection from a paged inventory into a confirmation dialog."
 ---
 
-Use a menu when browsing is the main task. Ask for confirmation only after a choice, especially before a purchase. Keep the selected value separate from the visible slot because page changes can reuse a slot.
+A shop menu answers “Which item?” A confirmation dialog asks “Do you still want it at this price?” Between those two clicks the player can turn a page, the item can sell out or the session can close.
+
+Keep the product ID with the selection. A slot identifies a position in one rendering. Look up the product and recheck its price and availability before completing a purchase. The examples use [item descriptions](/docs/guides/items) for icons.
 
 ## Build a menu
 
@@ -47,6 +49,12 @@ The backend cancels clicks and drags for its menu views. A click in the player's
 cancelled too, but only clicks in the top inventory are routed to buttons. A drag that targets the
 player's own inventory while a Zero menu is open is cancelled as well, so drag behaviour is
 consistent with the click policy and cannot move rendered button icons out of the menu.
+
+## Try the same slot on two pages [#try-it]
+
+Place different products in the same slot on two pages. Select the first product, change the page and inspect the pending selection. It should still identify the original product or have been cancelled deliberately.
+
+Close the view while an update is in flight. Before applying the result, verify that this is still the active view. For work that must stop on close, see [resource scopes](/docs/guides/scopes).
 
 ## Buttons and clicks
 

@@ -1,9 +1,11 @@
 ---
 title: "Failures and compatibility"
-description: "Distinguish an invalid declaration from a changed API contract."
+description: "Tell an activation error from a rejected edit or an incompatible JAR."
 ---
 
-Check the point of failure before looking for a replacement method. A rejected declaration can stop activation, a failed reload can leave the old state intact, and a linkage error can precede both. Compare the artifact and compile versions first on upgrades.
+“The plugin stopped working after an update” can describe three different failures. The server may fail to load a class. Zero may reject a declaration during activation. Or a running service may reject a new value and keep serving the old one.
+
+Find the last operation that succeeded. Save the first exception and every diagnostic from the same attempt. This gives you enough information to decide whether to replace a JAR, fix a declaration or undo an edit.
 
 ## Reading a failure
 
@@ -46,6 +48,10 @@ Builder misuse can throw standard Java exceptions. Duplicate argument parsers, s
 cooldown keys, schedule keys or converters fail with `IllegalArgumentException`; calling `zero()`
 before activation, reusing an already enabled builder, or calling `Zero.builder(plugin)` on a plugin
 that implements no `PlatformFactory` fails with `IllegalStateException`.
+
+## Reproduce one failure at a time [#try-it]
+
+For an invalid configuration, compare the runtime value with the file after a rejected reload. For a linking error, compare the dependency used at compile time with the actual JAR. The [error directory](/docs/troubleshooting/codes) covers Zero diagnostics. JVM linkage errors may occur before Zero can report a code.
 
 ## Recovery depends on the operation
 

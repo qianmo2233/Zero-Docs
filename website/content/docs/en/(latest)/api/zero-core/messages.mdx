@@ -3,7 +3,7 @@ title: "Messages and text"
 description: "Check text factories, placeholders and locale resolution."
 ---
 
-Choose `Text.plain` for untrusted input. Use a catalog key through `Messages` when recipients need different languages. The command annotation named `Arg` is a different type from the message argument.
+A message key identifies a template. A text argument supplies a value at render time. For a literal string without a catalog lookup use `Text.plain`. To choose a translation per recipient pass the key to `Messages`.
 
 ## Minimal use
 
@@ -13,7 +13,17 @@ Use a connected player and the spawn.success entry from Zero Demo. Lookup uses t
 zero.messages().send(player, zero.messages().key("spawn.success"));
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/messages.md</include>
+## Signatures and behavior [#signatures]
+
+`dev.akinova.zero.kernel.text.Arg`
+
+```text
+static Arg string(String name, String value)
+```
+
+`dev.akinova.zero.kernel.text.Arg.string("name", name)` fills `<name>` with literal text. The separate [command annotation](/docs/api/zero-core/commands#arg) binds input to a Java parameter. Qualify one type in full when using both in the same class.
+
+[Translate a purchase message](/docs/guides/messages)
 
 ## `Messages`
 
@@ -194,5 +204,7 @@ locale chain falls through to the raw key. Use `has("shop.bought", player)` or
 </Callout>
 
 [Install catalogs and translate messages](/docs/guides/messages) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/messages.md</include>
 
 **Related pages** · [Send localized messages](/docs/guides/messages)

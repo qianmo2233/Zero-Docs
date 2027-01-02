@@ -10,23 +10,25 @@ export const required = {
   'guides/data/limits': 'zero-database',
   'api/zero-database': 'zero-database',
   'api/zero-database/database': 'zero-database',
+  'api/zero-ultraft': 'zero-ultraft',
+  'api/zero-ultraft/recipes': 'zero-ultraft',
+  'api/zero-particle': 'zero-particle',
+  'api/zero-particle/animations': 'zero-particle',
   'guides/machines': 'zero-ultraft',
   'examples/ultraft': 'zero-ultraft',
   'examples/particles': 'zero-particle',
 };
 export const mixed = {
-  'api/zero-core/particles': { animated: 'zero-particle' },
   'guides/particles': { animated: 'zero-particle' },
   'guides/recipes': { ultraft: 'zero-ultraft', 'station-behavior': 'zero-ultraft', 'test-ultraft': 'zero-ultraft' },
   'api/zero-core/entry': { 'database-backends': 'zero-database' },
-  'api/zero-core/items': { ultraft: 'zero-ultraft' },
   'guides/data': { 'shared-databases': 'zero-database' },
   'guides/data/queries': { 'database-query': 'zero-database' },
   'migration/ultitools': { 'database-import': 'zero-database' },
   'api/compatibility': { 'optional-database-backends': 'zero-database' },
 };
 
-export const inlineNotice = /需安装|requires? Zero (?:Ultraft|Database)/i;
+export const inlineNotice = /需安装|requires? Zero (?:Ultraft|Database|Particle)/i;
 
 function checkExtension(key, locale, data, body) {
   const { extension, advancedExtension, sectionExtensions = {} } = data;
@@ -72,6 +74,16 @@ function errorStates(text, name, reader) {
 
 const fences = text => Array.from(text.matchAll(/^```(?:java|xml|yaml)\n([\s\S]*?)^```/gm), m => m[1]);
 
+// MDX steps may indent the same example by different amounts in each locale.
+// Ignore the wrapper's indentation, but keep whitespace inside the code.
+function readerExamples(body) {
+  const blocks = body.matchAll(/^([ \t]*)```(java|xml|yaml|sql|sh|bash|text)\n([\s\S]*?)^\1```[ \t]*$/gm);
+  return Array.from(blocks, ([, indent, lang, code]) => [
+    lang,
+    code.trimEnd().split('\n').map(line => line.startsWith(indent) ? line.slice(indent.length) : line),
+  ]);
+}
+
 export function validateReaderContent(articles, read, version) {
   const catalog = errorStates(read('reference/docs/error-codes/README.md'), 'Zero', false);
   assert(catalog.size, 'Empty error-code snapshot');
@@ -101,7 +113,8 @@ export function validateReaderContent(articles, read, version) {
     assert(pair.en.trim() !== pair['zh-CN'].trim(), `Untranslated page: ${key}`);
   }
   for (const key of [...sections, ...Object.keys(required), ...Object.keys(mixed), 'troubleshooting/codes', 'migration/changes', 'migration/upgrade',
-    'getting-started/installation', 'getting-started/first-plugin']) {
+    'getting-started/installation', 'getting-started/first-plugin', 'getting-started/progressive-adoption',
+    'getting-started/next-steps']) {
     assert(seen.has(key), `Missing required page: ${key}`);
   }
   for (const key of ['getting-started/installation', 'getting-started/first-plugin']) {
@@ -119,7 +132,22 @@ export function validateReaderContent(articles, read, version) {
       assert.equal(snippets[0], fences(counterpart.body)[0], `Minimum API example differs for ${file}`);
     }
   }
+  for (const [key, pair] of seen) {
+    assert.deepEqual(readerExamples(pair.en), readerExamples(pair['zh-CN']), `Bilingual examples differ in ${key}`);
+  }
   for (const locale of ['en', 'zh-CN']) {
+    const first = seen.get('getting-started/first-plugin')[locale];
+    const existing = seen.get('getting-started/progressive-adoption')[locale];
+    // Both paths can be followed without copying a file from the other lesson.
+    const shared = fences(first).filter(text => /class HelloCommand|greeting:/.test(text));
+    assert.equal(shared.length, 2, `Missing greeting or command in ${locale}`);
+    for (const snippet of shared) {
+      assert(fences(existing).includes(snippet), `Missing shared HelloZero example in ${locale}`);
+    }
+    for (const body of [first, existing]) {
+      assert(body.includes('Hello, Alex!') && body.includes('/docs/getting-started/next-steps'),
+        `Missing tutorial result or shared continuation in ${locale}`);
+    }
     const body = seen.get('getting-started/installation')[locale];
     assert(body.includes(`<version>${version}</version>`) && body.includes(`dev.akinova:zero-paper:${version}`)
       && body.includes("api-version: '1.21'"), `Stale installation example: ${locale}`);

@@ -3,7 +3,7 @@ title: "Execution contexts"
 description: "Select an executor for global, entity, location or worker tasks."
 ---
 
-Use `zero.executors().async()` for blocking work. Choose the owner of the destination object for the continuation. Check the failure path as well as the successful handoff.
+An `Executor` describes where a task will run. An `Execution` represents one submitted operation. Use the former to submit work and the latter to continue with its result or handle a failure.
 
 ## Minimal use
 
@@ -13,7 +13,19 @@ Queue a short operation for a live player. Keep blocking I/O outside the callbac
 zero.executors().entity(player).execute(() -> player.sendMessage("Ready"));
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/execution.md</include>
+## Signatures and behavior [#signatures]
+
+`ExecutionService`
+
+```text
+Executor async()
+<T> Execution<T> async(Supplier<? extends T> supplier)
+Executor entity(Entity entity)
+```
+
+The zero-argument overload returns a reusable executor. The supplier overload submits work immediately. For entity work, choose the entity as the target and handle the possibility that it retires before the callback.
+
+[Schedule a delayed reply](/docs/guides/scheduling)
 
 ## Contexts
 
@@ -128,5 +140,7 @@ For explicit region and entity work and for result chains that return to a playe
 [Runtime and threading](/docs/concepts/runtime-and-threading) ·
 [Folia and region scheduling](/docs/guides/folia) ·
 [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/execution.md</include>
 
 **Related pages** · [Run work on Folia](/docs/guides/folia) · [Schedule recurring work](/docs/guides/scheduling)

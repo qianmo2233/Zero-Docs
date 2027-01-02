@@ -7,7 +7,7 @@ import { frontmatter } from 'fumadocs-core/content/md/frontmatter';
 import { loader } from 'fumadocs-core/source';
 import { flattenTree } from 'fumadocs-core/page-tree';
 import { validateReaderContent } from './validate-content.mjs';
-import { apiCatalogs, archiveModules, modules, sections } from '../docs.config.mjs';
+import { apiCatalogs, archiveModules, modules, readingOrder } from '../docs.config.mjs';
 import { siteI18n } from '../lib/locales.mjs';
 import {
   MIN_ARCHIVED_VERSION,
@@ -153,12 +153,28 @@ function catalogs() {
   for (const locale of siteI18n.languages) {
     const zh = locale === 'zh-CN';
     const dir = `generated-assets/api-catalog/${locale}`;
+    const topics = new Map();
     for (const [slug, group] of groups) {
       const spec = apiCatalogs[slug];
       const article = articles.get(`${locale}/${latestFolder}/api/${spec.module}/${slug}.mdx`);
       if (!article?.body.includes(`<include cwd>content/${dir}/${slug}.md</include>`)) {
         throw Error(`Missing type catalog include: ${locale}/${slug}`);
       }
+      // Only use a heading when its slug is unambiguous. Other types
+      // jump to the topic's complete catalog, including nested types.
+      const headings = new Set(Array.from(article.body.matchAll(/^## `@?(\w+)`$/gm), m => m[1]));
+      topics.set(slug, {
+        title: article.data.title,
+        path: `/docs/api/${spec.module}/${slug}`,
+        types: group.map(t => ({
+          name: t.simpleName,
+          label: t.kind === 'annotation' ? '@' + t.simpleName : t.simpleName,
+          package: t.package,
+          kind: zh ? kinds[t.kind] ?? t.kind : t.kind,
+          anchor: headings.has(t.simpleName) ? t.simpleName.toLowerCase() : zh ? '类型目录' : 'type-catalog',
+          source: t.source,
+        })),
+      });
       const rows = group.map(t => {
         if (!t.source?.endsWith('/' + topLevel(t) + '.java')) throw Error('Missing Java source: ' + t.name);
         return `| [\`${t.simpleName}\`](${github}/blob/main/${t.source}) | ${zh ? kinds[t.kind] ?? t.kind : t.kind} | ${t.since ?? '—'} | ${zh ? status[t.status] ?? t.status : t.status} |`;
@@ -170,12 +186,18 @@ function catalogs() {
         '| --- | --- | --- | --- |', ...rows, '',
       ].join('\n'));
     }
+    const moduleIndex = [];
     for (const moduleId of modules) {
       const entries = byModule.get(moduleId);
       const overview = articles.get(`${locale}/${latestFolder}/api/${moduleId}/index.mdx`);
       if (!overview?.body.includes(`<include cwd>content/${dir}/${moduleId}-summary.md</include>`)) {
         throw Error(`Missing module summary: ${locale}/${moduleId}`);
       }
+      moduleIndex.push({
+        id: moduleId,
+        title: overview.data.title,
+        topics: entries.map(({ slug }) => topics.get(slug)),
+      });
       const summary = [zh ? '## 参考目录' : '## Reference map', '',
         zh ? '| 分类 | 公开类型 |' : '| Area | Public types |', '| --- | --- |'];
       let total = 0;
@@ -187,6 +209,7 @@ function catalogs() {
       summary.push(`| **${zh ? '合计' : 'Total'}** | **${total}** |`, '');
       output.set(`${dir}/${moduleId}-summary.md`, summary.join('\n'));
     }
+    output.set(`${dir}/topics.json`, JSON.stringify(moduleIndex));
   }
   console.log(`[docs] ${covered.size} API types in ${groups.size} catalogs across ${modules.length} modules`);
 }
@@ -214,7 +237,7 @@ function generateNavigation() {
         generate(`${prefix}/meta.json`, {
           title: latest ? (zh ? `${version}（最新）` : `${version} (latest)`) : version,
           root: 'version', pagesIndex: 'index',
-          pages: classic ? archiveModules.map(module => module.id) : sections,
+          pages: classic ? archiveModules.map(module => module.id) : readingOrder(locale),
         });
       }
       const target = (zh ? '/zh-CN' : '') + '/docs/' + (latest ? '' : version + '/')
@@ -277,7 +300,7 @@ function verifyNavigation() {
       const [first, moduleId, section] = page.slugs;
       const classic = first === '0.10.0';
       if (page.slugs.length === 0 || (page.slugs.length === 1 && archived.includes(first))) continue;
-      if (classic && !modules.includes(moduleId)) throw Error(`Unknown archived module: ${moduleId}`);
+      if (classic && !archiveModules.some(module => module.id === moduleId)) throw Error(`Unknown archived module: ${moduleId}`);
       if (classic && page.slugs.join('/').endsWith('getting-started/zh')) continue;
       if (counts.get(page.url) !== 1) throw Error(`Missing or repeated navigation: ${page.url}`);
       if (!(classic && section === 'development') && !page.path.startsWith(locale + '/')) {

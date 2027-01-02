@@ -1,9 +1,11 @@
 ---
 title: "Refresh a view when state changes"
-description: "Track a value and stop its effects when a view closes."
+description: "Derive an availability label from stock and stop updates when the menu closes."
 ---
 
-Model stock as a value. Derive the display label from it, then let one effect redraw the open view. Attach the effect to a scope that ends with the view. A player who opens the shop twice should never leave two redraws running.
+Imagine a shop displays both the number of items left and a sold-out label. Updating two independent fields can leave them out of sync. Store only the count. Derive the label from the count, then use an effect to update the open view.
+
+A **signal** holds the current value. A **computed value** reads other values. An **effect** is where you perform an action such as logging or redrawing a menu. Use the global thread for the signal operations below.
 
 ## Track a change
 
@@ -25,6 +27,12 @@ signals.effect(ref -> {
 false: the derived value was invalidated, and effects re-run on invalidation rather than on a value
 comparison. For a one-time transition, compare the previous and current flag in the effect. A repeated
 write of 9 is suppressed at the state signal because the state itself did not change.
+
+## Observe a state transition [#try-it]
+
+For the example above, start at 10, set the stock to zero and restore it to 10. At zero the derived value becomes true. Restoring stock makes it false again. Check what the effect actually reads if the view does not update.
+
+Close the owning scope and repeat the change using the longer-lived source. A closed view should receive no further updates. Reopening should install exactly one active view.
 
 ## Computed values
 

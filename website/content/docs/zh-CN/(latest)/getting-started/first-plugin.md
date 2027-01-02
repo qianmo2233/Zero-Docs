@@ -1,9 +1,11 @@
 ---
 title: "创建第一个插件"
-description: "在 Paper 上执行 /hello Alex 并验证消息回复。"
+description: "让 ZeroPlugin 自动发现命令，在 Paper 上验证回复。"
 ---
 
-本次目标是让命令返回 `Hello, Alex!`。从上一步的 [Shade 工程](/docs/getting-started/installation) 继续。已经导出示例时，对照下列文件后可以直接[构建并验证](#build-and-verify)。
+从[构建文件和插件描述文件](/docs/getting-started/installation#package-zero-with-maven-shade)开始，再添加三个文件就能运行第一条命令。消息文件保存问候语，`HelloZero` 在启动时准备好它，`HelloCommand` 则负责填入名字。
+
+如果已经生成了示例工程，可以先[构建并验证](#build-and-verify)，再对照下面的文件，看看 `/hello Alex` 如何变成 `Hello, Alex!`。
 
 ```text
 hello-zero/
@@ -97,7 +99,7 @@ public final class HelloCommand {
 ```
 
 `@Command(name = "hello", description = "Greet someone")` 设置根命令名和帮助描述；
-`@Subcommand("<name>")` 添加路由 `hello <name>`。不带参数执行 `/hello` 或执行 `/hello help` 会显示自动生成的帮助与用法。两种 `Arg` 各有用途：命令注解（`kernel.command.annotation.Arg`）读取参数，文本占位符（`kernel.text.Arg.string`）按字面值插入内容，避免将玩家输入解析为 MiniMessage 标签。由于两者都以 `Arg` 导入，示例对文本占位符使用了全限定名；同一个类同时用到两种时请照此处理。
+`@Subcommand("<name>")` 添加路由 `hello <name>`。不带参数执行 `/hello` 或执行 `/hello help` 会显示自动生成的帮助与用法。两种 `Arg` 各有用途：命令注解（`kernel.command.annotation.Arg`）读取参数，文本占位符（`kernel.text.Arg.string`）按字面值插入内容，避免将玩家输入解析为 MiniMessage 标签。两个类型的简单类名相同，因此示例只导入命令注解，在使用文本占位符时写出完整包名。
 
 ## 构建与验证 [#build-and-verify]
 
@@ -125,22 +127,7 @@ jar tf target/hello-zero-1.0.0.jar
 
 `ZeroPlugin` 负责激活和关闭，其 `onEnable` 与 `onDisable` 为 final。需要访问运行中实例的工作可以放在 `onZeroEnabled(Zero)` 中，清理工作则放在 `onZeroDisabled(Zero)` 中。执行后者时，`zero()` 访问器持有的引用已被清空，请直接使用传入的实例。在命令和组件中优先使用构造器注入。当声明或访问器首次需要某项服务时，Zero 才会初始化该服务。
 
-| 目标 | 继续阅读 |
-| --- | --- |
-| 添加权限、冷却时间或输入建议 | [命令](/docs/guides/commands) |
-| 校验 YAML、保存修改并重载已绑定的模型 | [配置](/docs/guides/configuration) |
-| 本地化问候语、标题和动作栏 | [消息](/docs/guides/messages) |
-| 保存玩家记录或在事务中组合多次写入 | [数据](/docs/guides/data) |
-| 创建物品、菜单或表单 | [物品](/docs/guides/items)和[菜单与对话框](/docs/guides/menus-and-dialogs) |
-| 执行延迟或重复任务 | [调度](/docs/guides/scheduling) |
-| 响应事件或等待下一次点击 | [监听器](/docs/guides/listeners) |
-| 把异步结果送回玩家上下文 | [调度](/docs/guides/scheduling)和[执行上下文](/docs/api/zero-core/execution) |
-| 观察状态或异步加载值 | [信号](/docs/guides/signals) |
-| 查找玩家、实体或已加载的区块 | [选择器](/docs/guides/selection) |
-| 保留每玩家状态并在退出时释放 | [资源作用域](/docs/guides/scopes#player-caches) |
-| 保留现有 `JavaPlugin` 的生命周期 | [渐进式接入](/docs/getting-started/progressive-adoption) |
-| 移植 UltiTools 模块 | [迁移指南](/docs/migration/ultitools) |
-| 组合多项功能 | [示例与配方](/docs/examples) |
+现在可以[修改问候语](/docs/getting-started/next-steps)，也可以打开[指南目录](/docs/guides)选择感兴趣的功能。
 
 ## 验证结果
 

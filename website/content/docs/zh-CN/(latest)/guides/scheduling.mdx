@@ -1,9 +1,11 @@
 ---
 title: "安排周期任务"
-description: "安排周期、异步 I/O 与返回服务器的执行上下文。"
+description: "安排重复任务，把阻塞工作交给后台，再回到正确的服务端线程。"
 ---
 
-把定时触发与任务内容分开。计时器决定何时补货，工作线程负责读取价格，回到正确的执行上下文后才能操作玩家或世界。先考虑读取期间玩家离线的情况。
+商店补货前，动作栏需要显示倒计时，后台需要读取价格，最后还要把结果发给玩家。这三件事的时间和线程要求都不同。
+
+用定时器驱动倒计时，工作线程执行阻塞 I/O，再回到玩家所属的上下文更新界面。玩家提前退出时，可以用[作用域](/docs/guides/scopes)结束计时。
 
 ## Tick 与线程
 
@@ -104,6 +106,37 @@ public void start(Player player) {
 请让实时玩家、世界状态、UI 调用、实时 Selection 求值和 Signal 写入远离 worker 线程。State Signal 允许在 worker
 上做快照读取。开始导出前先复制所需字段，不要把可变服务端对象交给 worker。默认 JSON Repository 使用全局线程；
 可选的数据库后端会阻塞并拒绝全局线程，因此应放在 `executors().async()` 上（见[数据](/docs/guides/data)）。
+
+## 模拟一次迟到的回复 [#try-it]
+
+让测试查询在玩家关闭商店后才返回。提交和完成时分别记录请求编号。即使查询成功，也不应重新打开失效的界面。保持商店开启再试一次，确认只显示当前请求的结果。
+
+设置超时时要核对 API 使用的单位。只有在服务器维持 20 TPS 时，20 刻才约等于一秒。
+
+## 在工作线程执行命令 [#async-commands]
+
+假设[商店命令](/docs/guides/commands)要导出一份报告。写入完成后，玩家会收到文件名。在 Paper 上，给已注册的命令类注入 `Scheduler` 和 `Messages`。由插件提供 `writeCsv()`，它只读取预先准备好的不可变数据副本。用 `@Async` 把方法派发给工作线程。
+
+```java
+@Subcommand("export")
+@Async
+public void export(@Sender CommandSender sender) {
+    Path file = writeCsv();                        // safe: blocks; no server state
+    scheduler.sync(() -> messages.send(sender, Text.plain("Wrote " + file)));
+}
+```
+
+下面按参数绑定、执行和关闭的顺序检查这条路由。
+
+- 异步工作开始前会向执行者发送 `command.processing`。它是普通消息目录 key，可以覆盖以本地化或改写文案。
+- 参数在异步任务开始前已完成绑定，因此方法体中已有类型化参数；绑定失败会立即返回，不会启动任务。传入方法的 `CommandContext` 在方法体运行期间具有 `ASYNC` 亲和性。
+- `@UsageLimit` 会一直持有到异步方法体结束，而不是方法返回调度器时。
+- 异步方法体抛出的异常会被捕获、记录为 `ZERO-1106`，并在**服务端线程**通过 `scheduler.sync(...)` 发送 `command.error` 回执。可预期的失败应在方法体内捕获，并在服务端线程发送消息，例如通过 `scheduler.sync(...)`。
+- 未完成的异步任务归属于已安装的命令根：卸载该命令或关闭 Zero 时会取消它们。
+
+<Callout type="warn" title="异步方法体不在服务端线程">
+不要在异步代码中调用 `world.setBlock`、`player.getInventory()`、UI 或 Selection。把 Paper 操作（包括向玩家发送消息）放到 `scheduler.sync(...)` 中执行。在 [Folia](/docs/guides/folia) 上它只会切到全局线程，玩家和区域归属仍需要各自的切回。
+</Callout>
 
 ## 在组件上使用 `@Scheduled`
 

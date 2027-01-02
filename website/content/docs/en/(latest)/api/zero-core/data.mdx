@@ -3,7 +3,7 @@ title: "Repository and query"
 description: "Inspect entity keys, query windows and persistence boundaries."
 ---
 
-`repository.query()` returns a fluent builder. `Query.all()` returns a value you can pass to methods that take `Query`. Use the overload signature to distinguish these two paths before chaining a terminal operation.
+Choose the overload by the result you need. The no-argument form starts a fluent query. Passing a `Query` value runs the query against this repository and returns the matching entities.
 
 ## Minimal use
 
@@ -13,7 +13,18 @@ Here homes is an open repository. Read on the global thread for JSON and off it 
 var firstFive = homes.query().orderBy("id").limit(5).list();
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/data.md</include>
+## Signatures and behavior [#signatures]
+
+`Repository<T, ID>`
+
+```text
+QueryBuilder<T, ID> query()
+List<T> query(Query query)
+```
+
+Filtering and ordering a builder do not read rows. A terminal call such as `list()` does. On 0.13.0, `page` respects the existing window while `count()` counts all filtered rows. Keep the backend’s thread requirements in mind at the terminal call.
+
+[Compare pages and counts](/docs/guides/data/queries)
 
 ## `Repository`
 
@@ -322,5 +333,7 @@ backends, their migration types and their limits are documented in the
 covered in [Fluent queries](/docs/guides/data/queries).
 
 [Save orders and update wallets](/docs/guides/data) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/data.md</include>
 
 **Related pages** · [Filter and page results](/docs/guides/data/queries) · [Transactions and durability](/docs/guides/data/limits) · [Zero Database](/docs/api/zero-database)

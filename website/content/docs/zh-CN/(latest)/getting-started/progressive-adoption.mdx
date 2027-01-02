@@ -1,27 +1,56 @@
 ---
-title: "接入已有 JavaPlugin"
-description: "保留现有生命周期，每次接入一个功能。"
+title: "接入已有插件"
+description: "保留 JavaPlugin 的启停逻辑，显式注册第一条命令。"
 ---
 
-先选一条不写数据的命令，切换到 Zero 时撤掉对应的旧注册。保留原插件的启停逻辑，直到新旧功能都通过重启测试。
+保留原来的主类、插件描述文件和命令，在现有项目里加一条 `/hello Alex`，让服务器回复 `Hello, Alex!`。这个改动不涉及玩家数据，验证完可以单独撤掉。
 
-## 直接使用值对象
+## 准备现有工程
 
-这些值不需要容器或包扫描即可创建。下面的构建器返回一个 `ItemSpec`。需要 `ItemStack` 时，再在对应的服务端线程上渲染。
+1. 先构建并启动原插件，记下一条能用来验证原有功能的命令。
+2. 准备 [Java 25 和独立的 Paper 测试服](/docs/getting-started/requirements)。Zero 0.13.0 仅在 GitHub 发布，请先[安装到本地仓库](/docs/getting-started/installation#resolve-the-dependency)。
+3. 把 `dev.akinova:zero-paper:0.13.0` 依赖和 [Shade 配置](/docs/getting-started/installation#package-zero-with-maven-shade)合并到自己的 POM。保留项目原来的插件名和主类，重定位时使用本插件独有的包名前缀。
+4. 这次会用到 `hello`。如果插件已经占用了这个名字，可以同时修改下方注解和测试命令。不要让 `plugin.yml` 和 Zero 重复注册同一个根命令。
 
-```java
-ItemSpec icon = Items.builder(Material.DIAMOND)
-        .name(Text.plain("Diamond"))
-        .lore(Text.plain("Shiny"))
-        .build();
-Ticks delay = Ticks.of(20);
+## 添加问候语
+
+把这个键合并到 `src/main/resources/messages/en.yml`。如果测试服的插件数据目录中已有该文件，也要在那里补上这个键。下方启动代码会保留本地修改。
+
+```yaml
+hello:
+  greeting: "<green>Hello, <name>!</green>"
 ```
 
-独立的 `SignalScope.create(...)` 也适用于测试或嵌入场景，但它会持有资源。需要提供线程检查和失败处理器，并由你负责关闭作用域。在运行中的 Zero 插件里，可以通过 `zero.signals()` 获取由实例管理的根作用域。
+在主类旁边创建 `HelloCommand.java`，把两段 Java 代码的包名改成项目实际使用的包名。方法接收的是字符串，即使 Alex 不在线也能测试。
+
+```java
+package com.example.hellozero;
+
+import dev.akinova.zero.api.text.Messages;
+import dev.akinova.zero.kernel.command.annotation.Arg;
+import dev.akinova.zero.kernel.command.annotation.Command;
+import dev.akinova.zero.kernel.command.annotation.Subcommand;
+import org.bukkit.command.CommandSender;
+
+@Command(name = "hello", description = "Greet someone")
+public final class HelloCommand {
+    private final Messages messages;
+
+    public HelloCommand(Messages messages) {
+        this.messages = messages;
+    }
+
+    @Subcommand("<name>")
+    public void hello(CommandSender sender, @Arg("name") String name) {
+        messages.send(sender, "hello.greeting",
+                dev.akinova.zero.kernel.text.Arg.string("name", name));
+    }
+}
+```
 
 ## 在普通 JavaPlugin 中试用一条命令
 
-先准备 [HelloZero 文件](/docs/getting-started/first-plugin)，包括插件描述文件、`messages/en.yml` 和 `HelloCommand.java`。然后只替换 `HelloZero.java`。现有插件可将这些步骤合并到原有回调中，并保留自己的描述文件与类名。
+把字段和两个回调中的逻辑合并到原来的主类，保留原有的启停操作。如果已经有 Zero 构建器，在原来的 `enable()` 前面加上 `.command(HelloCommand.class)` 即可，每个插件只需一个实例。
 
 ```java
 package com.example.hellozero;
@@ -54,19 +83,29 @@ public class HelloZero extends JavaPlugin {
 }
 ```
 
-<Steps>
-  <Step>
-    **移除旧注册。** 删除描述文件中已有的 `hello` 的 `commands` 条目，以及手动命令映射中的注册，确保路由只由
-    Zero 安装。
-  </Step>
-  <Step>
-    **重新构建并重启。** `[Zero] Scanned` 摘要应显示 `Scanned 0 classes` 和 `1 commands (1 routes)`。这里没有
-    配置扫描；命令通过显式声明安装。
-  </Step>
-  <Step>
-    **执行 `/hello Alex`。** 回复应与第一个插件相同，`/hello help` 会显示自动生成的用法。
-  </Step>
-</Steps>
+## 验证新旧命令
+
+在插件工程中运行 `mvn -B -ntp clean package`。停止测试服，用打包好的 Shade JAR 替换旧插件，然后重新启动。
+
+- 如果只显式注册了上面这个类，日志中应有 `Scanned 0 classes` 和 `1 commands (1 routes)`。你已经指定了类，Zero 会跳过包扫描。
+- 在游戏中执行 `/hello Alex`，或在控制台执行 `hello Alex`。应收到 **Hello, Alex!**。执行 `/hello help` 可以查看自动生成的用法。
+- 再试原来的命令。重启后重复两项测试。任意一条失败时，先按[启动排错指南](/docs/troubleshooting/first-run)定位问题，再接入下一项功能。
+
+到这里就可以[继续修改问候语](/docs/getting-started/next-steps)了。下面介绍几种扩大接入范围的方式。
+
+## 直接使用值对象
+
+这些值不需要容器或包扫描即可创建。下面的构建器返回一个 `ItemSpec`。需要 `ItemStack` 时，再在对应的服务端线程上渲染。
+
+```java
+ItemSpec icon = Items.builder(Material.DIAMOND)
+        .name(Text.plain("Diamond"))
+        .lore(Text.plain("Shiny"))
+        .build();
+Ticks delay = Ticks.of(20);
+```
+
+独立的 `SignalScope.create(...)` 也适用于测试或嵌入场景，但它会持有资源。需要提供线程检查和失败处理器，并由你负责关闭作用域。在运行中的 Zero 插件里，可以通过 `zero.signals()` 获取由实例管理的根作用域。
 
 如果只需要服务，可以省略 `.command(HelloCommand.class)`；空构建器也是有效的。例如，`zero.messages()` 会加载消息目录，但不会打开 JSON 存储。
 

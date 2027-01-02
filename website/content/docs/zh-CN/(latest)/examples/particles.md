@@ -1,10 +1,12 @@
 ---
 title: "运行粒子示例"
-description: "在控制台检查播放状态，进服查看火圈与旋涡。"
+description: "先在控制台验证播放引擎，再进游戏观察画面。"
 extension: zero-particle
 ---
 
-在独立测试服上试用 [ParticleDemo](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-particle)。示例把 `zero-paper` 和 `zero-particle` 一起重定位到插件的私有包中。
+[ParticleDemo](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-particle) 分两步验证。控制台命令检查引擎行为，玩家则可以观察画面的位置、密度和先后顺序。
+
+构建时，`zero-paper` 和 `zero-particle` 都会重定位到插件自己的包名下。准备干净的测试服，只部署打包后的一个 JAR。
 
 用 JDK 25 在 Zero 0.13.0 源码根目录运行以下命令。
 
@@ -24,4 +26,8 @@ extension: zero-particle
 
 打开 [ParticleSmoke.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-particle/src/main/java/com/example/particles/ParticleSmoke.java)，将 `ring(FLAME).radius(2)` 的半径改为 3。重新打包，停服替换插件后再运行同一条命令。火圈会变大，后面的旋涡不变。
 
-[学习编排动画](/docs/guides/particles#animated) · [查看播放句柄](/docs/api/zero-core/particles)
+[学习编排动画](/docs/guides/particles#animated) · [查看播放句柄](/docs/api/zero-particle/animations)
+
+## 控制台通过却看不到效果 [#try-it]
+
+检查观察位置和客户端粒子设置。在附近一个已知位置尝试绘制[静态图形](/docs/guides/particles)。确认看得见之后，在同一锚点比较动态效果，这样可以区分可见性问题和动画配置问题。

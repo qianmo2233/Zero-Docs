@@ -1,9 +1,13 @@
 ---
 title: "Install and package Zero"
-description: "Use a local 0.13.0 dependency and include it in your plugin JAR."
+description: "Resolve Zero 0.13.0 locally and bundle it in a plugin JAR."
 ---
 
-Use the Shade path for HelloZero. Install Zero locally, create the POM and descriptor below, then continue with the plugin class. Stop after the Shade section unless your server can already resolve this version from its configured repositories. The library JAR itself does not go into `plugins/`.
+Your plugin needs Zero twice. The compiler needs its classes when you build, and the server needs those same classes when the plugin starts. **Maven Shade** packages both into a single plugin JAR. Put only the finished plugin in `plugins/`.
+
+1. [Install the exact release](#resolve-the-dependency) in your local Maven repository.
+2. [Generate the sample](#generate-the-example-from-a-zero-checkout) or [create the POM and descriptor](#package-zero-with-maven-shade) yourself.
+3. Go to [the plugin class](/docs/getting-started/first-plugin) or return to [your existing JavaPlugin](/docs/getting-started/progressive-adoption). The alternative loaders below require a repository that the server can reach.
 
 ## Choose one distribution
 

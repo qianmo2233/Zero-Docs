@@ -1,0 +1,55 @@
+---
+title: "Animation and playback"
+description: "Create reusable effects, control a live timeline and choose a replay policy."
+extension: zero-particle
+---
+
+## Minimal use
+
+After [registering the engine](/docs/api/zero-particle), use a loaded location `center`. Import `Particles` from `dev.akinova.zero.api.particle`, `Particle` from Bukkit and `ZeroParticle` and `EditablePlayback` from `dev.akinova.zero.particle`.
+
+```java
+var halo = Particles.ring(Particle.FLAME).radius(2).samples(36);
+var effect = ZeroParticle.repeat(halo).everyTicks(4).durationTicks(40);
+EditablePlayback session = zero.particles().play(center, effect);
+```
+
+## `ZeroParticle`
+
+`extension()` installs the default engine factory. Use `extension(int liveParticles, int drawsPerTick, int eventHistory)` to set positive per-playback limits. Defaults are 8,192 live particles, 4,096 draws per tick and 65,536 event identifiers. Rendering can skip samples when it reaches its budget.
+
+## `Animation`
+
+`repeat(effect)` repeats an effect, `parallel(layers...)` starts layers together and `sequence(steps...)` plays steps in order. Operators derive a new definition and leave the original reusable. Every call to `play` gets its own timeline.
+
+## `Part`
+
+Inspect `parts()` to find named components. Combine paths with `then` to target a nested component. This separate example uses static imports from `ZeroParticle` and `org.bukkit.Particle`.
+
+```java
+var effect = blackHole().edit(DISK.then(OUTER_EMITTER), e -> e.ratePerTick(1));
+var session = zero.particles().play(center, effect);
+session.replace(DISK, spiral(SNOWFLAKE));
+session.edit(tree -> tree.insertBefore(COLLAPSE, shockwave()));
+```
+
+## `EditablePlayback`
+
+Controls may be submitted from any thread. A failed edit leaves the previous definition and playhead intact.
+
+| Method | Behavior |
+| --- | --- |
+| `tick()` / `definition()` | Read the current tick or definition. |
+| `pause()` / `resume()` / `speed(factor)` | Control this playback independently of other instances. |
+| `edit(change)` / `replace(path, effect)` | Update the running tree atomically or replace a named component. |
+| `seekTicks(tick, policy)` | Move the playhead. Seeking does not undo changes already made to the world. |
+| `state()` / `failure()` / `unresolved()` | Inspect status, the optional failure and unresolved or timed-out collision sweeps. |
+| `stop()` | Stop playback. Already visible particles expire naturally. |
+
+## `ReplayPolicy`
+
+Visuals replay in all modes. `DEDUPLICATE` is the default for `seekTicks(tick)` and skips previously dispatched gameplay events. `PREVIEW` suppresses gameplay callbacks. `RETRIGGER` permits events to run again. The policy lasts until the next seek.
+
+[Target tracking and collision callbacks](/docs/guides/particles#animated) · [Test the effect](/docs/examples/particles)
+
+<include cwd>content/generated-assets/api-catalog/en/animations.md</include>

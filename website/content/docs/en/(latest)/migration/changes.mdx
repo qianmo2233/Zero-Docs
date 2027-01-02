@@ -3,7 +3,16 @@ title: "Version history"
 description: "Find a change by release and identify the affected plugins."
 ---
 
-Read the entries between your installed version and the target. A change to a third-party platform does not necessarily affect plugins using the built-in adapter. The linked records provide the upstream engineering history.
+Start at the version you are running and work forward to the target. If you are moving from 0.11.0 to 0.13.0, check the automation defaults introduced in 0.12.0 before comparing query windows in 0.13.0.
+
+| If your plugin uses | Read first |
+| --- | --- |
+| Particle effects, pagination or optional arguments | [0.13.0](#v0-13-0) |
+| Player inventories or automated crafting | [0.12.0](#v0-12-0) |
+| Native or custom recipes | [0.11.0](#v0-11-0) |
+| Resource scopes or a shared database | [0.10.0](#v0-10-0) |
+
+For a deployment checklist, see [Upgrade Zero](/docs/migration/upgrade).
 
 ## 0.13.0 · Particle effects and pagination [#v0-13-0]
 

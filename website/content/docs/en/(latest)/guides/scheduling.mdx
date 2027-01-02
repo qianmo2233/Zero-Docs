@@ -1,9 +1,11 @@
 ---
 title: "Schedule recurring work"
-description: "Choose ticks, asynchronous I/O and the right return context."
+description: "Schedule a recurring action, move blocking work off-thread and return to the server safely."
 ---
 
-Separate the timer from the work it triggers. A timer can decide when to restock the shop. A worker can fetch prices. Only a callback on the correct owner may touch a player or world. Decide what happens if the player leaves during the fetch.
+An action bar can count down to the next shop restock. Showing the countdown, reading prices and applying the result are three jobs with different timing requirements.
+
+Use a timer for the countdown, a worker for blocking I/O and the owning context to update the player. A [scope](/docs/guides/scopes) can stop the timer if the player leaves early.
 
 ## Ticks and threads
 
@@ -118,6 +120,48 @@ thread. State signals allow snapshot reads on a worker. Copy the fields you need
 export; do not hand mutable server objects to a worker. The default JSON repository uses the global
 thread, while the optional database backends block and reject the global thread, so run those on
 `executors().async()` (see [Data](/docs/guides/data)).
+
+## Simulate a late reply [#try-it]
+
+Make the test lookup finish after the player has closed the shop. Log the request ID at submission and completion. The lookup can complete without reopening a stale view. Run it again while the shop remains open and verify only the current result is shown.
+
+Measure timeouts in the unit the API expects. Twenty ticks approximate one second only while the server sustains 20 TPS.
+
+## Run a command on a worker [#async-commands]
+
+Suppose the [shop command](/docs/guides/commands) needs to export a report. The player should receive the file name when the write finishes. On Paper, inject `Scheduler` and `Messages` into the registered command class. The plugin supplies `writeCsv()`, which reads a previously prepared immutable copy of the report. Use `@Async` to dispatch the method to a worker.
+
+```java
+@Subcommand("export")
+@Async
+public void export(@Sender CommandSender sender) {
+    Path file = writeCsv();                        // safe: blocks; no server state
+    scheduler.sync(() -> messages.send(sender, Text.plain("Wrote " + file)));
+}
+```
+
+Follow the route through binding, execution and shutdown.
+
+- The sender receives `command.processing` before the async work starts. It is a normal catalog key,
+  so override it to localize or change the text.
+- Arguments are bound **before** the async task starts, so the method body already has typed values
+  and a binding failure returns immediately without starting a task. The `CommandContext` object
+  passed to the method reports `ASYNC` affinity while the body runs.
+- An `@UsageLimit` stays held until the asynchronous body finishes, not until the method returns to
+  the dispatcher.
+- Exceptions from the async body are caught, logged with `ZERO-1106`, and delivered as
+  `command.error` **back on the server thread** through `scheduler.sync(...)`. Catch expected
+  failures inside the body and send your own message on the server thread, for example through
+  `scheduler.sync(...)`.
+- Pending async tasks belong to the installed command root: uninstalling that command or closing
+  Zero cancels them.
+
+<Callout type="warn" title="The async body is off the server thread">
+Never call `world.setBlock`, `player.getInventory()`, UI or selection from the async body. Move
+Paper work, including player messages, through `scheduler.sync(...)`. On
+[Folia](/docs/guides/folia), that reaches the global thread only; player and region
+ownership still need their own hops.
+</Callout>
 
 ## `@Scheduled` on components
 

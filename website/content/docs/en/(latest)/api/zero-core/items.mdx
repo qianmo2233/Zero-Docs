@@ -1,11 +1,9 @@
 ---
 title: "Items and recipes"
 description: "Compare item descriptions, rendered stacks and registration hooks."
-sectionExtensions:
-  ultraft: zero-ultraft
 ---
 
-`Items.builder(Material.STONE)` starts a description. A rendered stack has a separate lifetime. When persistence matters, check how each component survives reading the result back. Use the recipes section for Ultraft behavior.
+`Items` builds descriptions. The renderer turns a description into a server item. Keep the description for reuse, and decide which components of an existing stack must survive storage before choosing a serialization path.
 
 ## Minimal use
 
@@ -15,7 +13,17 @@ Build an immutable specification. Render it separately for each recipient when t
 ItemSpec icon = Items.builder(Material.STONE).amount(2).build();
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/items.md</include>
+## Signatures and behavior [#signatures]
+
+`Items`
+
+```text
+static ItemSpec.Builder builder(Material material)
+```
+
+Pass a Bukkit `Material` that represents an item. Builder calls configure the description. `build()` returns an immutable `ItemSpec`. Render again when the viewer changes so that localized fields use the right language.
+
+[Render an item for two players](/docs/guides/items)
 
 ## `ItemSpec`
 
@@ -255,15 +263,7 @@ on reload. A failed rebuild preserves the old recipe and adds an entry to `Reloa
 
 ### Costs and outputs [#ultraft]
 
-For per-slot spending, reusable tools or dynamic results, add the same version of `zero-ultraft`
-and call `builder.recipeExtension(Ultraft.extension())` before activation. Since 0.12.0, automation defaults to off. `automation(...)` and `denyAutomation()` replace the previous branch. A recipe using `requirePlayer` or `playerResult` cannot inherit permission from a device.
-
-For runtime binding, register one `Ultraft.machines()` instance instead. Configure its `modelResolver` and `idResolver` before activation. Each reads a location and a `Pdc.View`. Returning null selects a plain model or a generated persistent UUID, respectively. Custom IDs must be unique, stable, nonblank single lines.
-
-- In callbacks, check `ctx.automated()` before reading `machine()`, `machineType()`, `machineModel()` (optional), `machineLocation()` (copy) or `recipeKey()`.
-- After the first Ultraft registration, use `machineId`, `bindings`, `bind` and `unbind` on a loaded device's owning region. Runtime associations live in the block's plugin PDC. The immutable `bindings` snapshot excludes declared selectors and may include inactive keys. Re-registering a key subjects it to the new rules. Unbind explicitly for permanent removal.
-
-[Device selection and authorization](/docs/guides/machines) · [Station examples](/docs/guides/recipes)
+For per-slot costs, custom results or machine bindings, see [Zero Ultraft recipes and automation](/docs/api/zero-ultraft/recipes). Native recipes above only need Core.
 
 ## Notes
 
@@ -280,5 +280,7 @@ For runtime binding, register one `Ultraft.machines()` instance instead. Configu
 - `Items.encode` is for persistence, not for sending an item to a client.
 
 [Build and persist items](/docs/guides/items) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/items.md</include>
 
 **Related pages** · [Render and persist items](/docs/guides/items) · [Register crafting recipes](/docs/guides/recipes)

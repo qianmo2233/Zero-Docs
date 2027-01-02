@@ -1,9 +1,11 @@
 ---
-title: "Database API"
+title: "Zero Database"
 description: "Backend creation, migration and transaction contracts."
 extension: zero-database
 ---
 
-The optional `zero-database` artifact supplies backend and migration types. Your plugin owns the driver and connection source. Use Core for the shared entity and query contracts.
+Start with [the backend and migration API](/docs/api/zero-database/database) to connect a pool or client. Your plugin supplies the driver and keeps the connection source available until shutdown.
+
+For entity mappings, query builders and pages, see [the Core data API](/docs/api/zero-core/data). For a worked example, [attach a database](/docs/guides/data/backends) before running migrations.
 
 <include cwd>content/generated-assets/api-catalog/en/zero-database-summary.md</include>

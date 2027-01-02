@@ -2,28 +2,9 @@
   "title": "Development guides",
   "pagesIndex": "index",
   "pages": [
-    "---Interaction---",
     "commands",
     "configuration",
     "messages",
-    "items",
-    "particles",
-    "scoped-inventories",
-    "recipes",
-    "machines",
-    "menus-and-dialogs",
-    "listeners",
-    "---Storage---",
-    "data",
-    "---Runtime---",
-    "scheduling",
-    "folia",
-    "signals",
-    "selection",
-    "scopes",
-    "---Integration---",
-    "platforms",
-    "adapters",
-    "testing"
+    "listeners"
   ]
 }

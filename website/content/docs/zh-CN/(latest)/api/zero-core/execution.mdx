@@ -3,7 +3,7 @@ title: "执行上下文"
 description: "在全局、实体、位置和工作线程之间选择执行器。"
 ---
 
-用 `zero.executors().async()` 执行阻塞工作。后续操作按目标对象的归属调度，成功返回和失败处理都要核对。
+`Executor` 指定任务在哪里运行，`Execution` 表示一次已经提交的操作。前者用来提交工作，后者可以继续处理结果或接收失败通知。
 
 ## 最小用法
 
@@ -13,7 +13,19 @@ description: "在全局、实体、位置和工作线程之间选择执行器。
 zero.executors().entity(player).execute(() -> player.sendMessage("Ready"));
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/execution.md</include>
+## 签名与行为 [#signatures]
+
+`ExecutionService`
+
+```text
+Executor async()
+<T> Execution<T> async(Supplier<? extends T> supplier)
+Executor entity(Entity entity)
+```
+
+无参重载返回可复用的执行器。传入 supplier 的重载会立即提交工作。操作实体时，把实体本身作为调度目标，并处理回调前实体已失效的情况。
+
+[安排延迟回复](/docs/guides/scheduling)
 
 ## 上下文
 
@@ -98,5 +110,7 @@ zero.executors().entity(player).executeLater(Ticks.of(20), () -> player.sendActi
 [运行时与线程](/docs/concepts/runtime-and-threading) ·
 [Folia 与区域调度](/docs/guides/folia) ·
 [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/execution.md</include>
 
 **相关文档** · [在 Folia 上调度任务](/docs/guides/folia) · [安排周期任务](/docs/guides/scheduling)

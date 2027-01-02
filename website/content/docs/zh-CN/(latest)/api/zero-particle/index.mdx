@@ -1,0 +1,15 @@
+---
+title: "Zero Particle"
+description: "组合动画时间线，追踪目标，控制每一次播放。"
+extension: zero-particle
+---
+
+只画一次图形或解析原版粒子指令时，使用 [Core 静态图形](/docs/api/zero-core/particles)。需要移动、循环、碰撞检测或实时编辑时，再接入 Zero Particle。
+
+把 `dev.akinova:zero-particle` 和同版本的 `zero-paper` 一起打包，使用相同的重定位前缀。激活前调用 `builder.particleExtension(ZeroParticle.extension())` 注册扩展。引擎在首次播放动画时启动。
+
+一份 [Animation](/docs/api/zero-particle/animations#animation) 定义可以反复使用。每次播放会返回独立的 [EditablePlayback](/docs/api/zero-particle/animations#editableplayback)，可以单独控制进度。
+
+[编排动画](/docs/guides/particles#animated) · [运行 ParticleDemo](/docs/examples/particles)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/zero-particle-summary.md</include>

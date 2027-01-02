@@ -3,7 +3,7 @@ title: "菜单与对话框接口"
 description: "查找菜单状态、点击处理与回复类型。"
 ---
 
-通过 `UiService` 打开界面。格子编号只代表当前渲染位置，刷新或换页前要在回调里取得所选业务值。
+用 `open` 开始会话，用 `update` 重绘已有界面。玩家决定会话归属，格子只表示当前渲染中的位置，翻页后可能对应另一件商品。
 
 ## 最小用法
 
@@ -13,11 +13,23 @@ shop 是一个 PagedMenu。先在全局线程初始化界面服务，再回到�
 zero.ui().open(player, shop.view(0, zero.ui()));
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/ui.md</include>
+## 签名与行为 [#signatures]
+
+`UiService`
+
+```text
+void open(Player player, Menu menu)
+void update(Player player, Menu menu)
+void close(Player player)
+```
+
+行数相同的更新会保留会话。替换菜单或改变行数时会结束旧会话，并触发关闭回调。跳转到下一页之前先保存玩家选中的业务值。
+
+[构建分页商店](/docs/guides/menus-and-dialogs)
 
 ## `UiService`
 
-`dev.akinova.zero.api.ui.UiService` 是 final 门面（`@since 0.1.0`）。所有调用都应使用全局线程。
+`UiService` 是 0.1.0 引入的 final 门面。请先在全局线程初始化服务。在 Paper 上使用主线程修改背包，在 Folia 上操作玩家背包前先检查[线程归属](/docs/guides/folia)。
 
 | 方法 | 说明 |
 | --- | --- |
@@ -187,5 +199,7 @@ Paper 对话框 API 需要运行中的对话框注册表。在没有注册表的
 后端会取消点击与拖拽事件，玩家退出时会移除会话，表单提交前会为空白必填字段再次提示。Paper 适配器通过 Paper 对话框 API 渲染对话框，测试平台可以用模拟会话呈现。`shutdown()` 由所属 `Zero` 在关闭时调用；后端必须幂等，且关闭后 `close`、`isOpen` 和 `current` 仍应可安全调用。
 
 [构建菜单与对话框](/docs/guides/menus-and-dialogs) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/ui.md</include>
 
 **相关文档** · [构建交互菜单](/docs/guides/menus-and-dialogs)

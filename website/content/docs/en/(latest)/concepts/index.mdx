@@ -1,17 +1,20 @@
 ---
-title: "Core concepts"
-description: "Understand what Zero owns, when services exist and where work runs."
+title: "How Zero runs your plugin"
+description: "Trace a command from registration to shutdown."
 ---
 
-Follow a single request from plugin activation through dependency resolution to a server callback. When debugging, first identify the lifetime of the object in question, then the thread allowed to touch it.
+A command can have a valid annotation and still never run. Before a player can use it, the plugin must start, discover the class, resolve its dependencies and register a route. If you have not written one yet, try [a small command](/docs/guides/commands).
 
 ## Start and stop
 
-- [Activation and shutdown](/docs/concepts/lifecycle) — Find where a registration becomes live and where cleanup belongs.
-- [Dependency resolution](/docs/concepts/dependency-injection) — Trace a constructor argument back to a declared component or service.
-- [Choose a plugin entry point](/docs/concepts/platform-and-access-modes) — Match lifecycle control to how the server loads your library.
+Imagine a shop with a command and a shared price service. Follow the two objects through a server restart.
+
+1. [Activation](/docs/concepts/lifecycle) collects declarations and starts services. If initialization fails, which registrations are rolled back?
+2. [Dependency injection](/docs/concepts/dependency-injection) supplies the price service to the command. What happens if two services match?
+3. [Entry points](/docs/concepts/platform-and-access-modes) determine who closes the instance. The way you package the library is a separate choice.
 
 ## Reason about failures
 
-- [Who owns this operation?](/docs/concepts/runtime-and-threading) — Separate server state from database and network work.
-- [Failures and compatibility](/docs/concepts/errors-and-api-stability) — Distinguish an invalid declaration from a changed API contract.
+The player can leave while a price is loading. [Thread ownership](/docs/concepts/runtime-and-threading) determines where to apply the result. [Resource scopes](/docs/guides/scopes) let you stop watching prices when the shop closes, even if the plugin stays enabled.
+
+If a command never becomes available, read the [diagnostics and stability rules](/docs/concepts/errors-and-api-stability) before retrying. A broken declaration and a temporary I/O failure need different fixes.

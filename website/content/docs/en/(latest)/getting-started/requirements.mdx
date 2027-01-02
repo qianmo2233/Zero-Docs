@@ -1,9 +1,13 @@
 ---
-title: "Check your environment"
-description: "Verify the JDK, test server and availability of dependencies."
+title: "Create a plugin: prerequisites"
+description: "Prepare a test server and check which JDK Maven uses."
 ---
 
-Check `java -version` and `mvn -v` in the same shell. Both should use JDK 25. Use a separate Paper server for your first run. Version 0.13.0 is distributed on GitHub, so plan to install the artifact locally before Maven resolves the plugin.
+Start with an empty directory and a separate Paper test server. You will build **HelloZero**, a plugin with one command. When a player enters `/hello Alex`, the server replies `Hello, Alex!`.
+
+You need a JDK to compile Java, Maven to package the plugin and a server to run the JAR. If you can already build and start your own `JavaPlugin`, [add the command there](/docs/getting-started/progressive-adoption).
+
+For the first build use **Java 25** and **Maven Shade**. Zero 0.13.0 is available from GitHub only. [Install the dependency locally](/docs/getting-started/installation#resolve-the-dependency) before building the plugin.
 
 ## Toolchain
 

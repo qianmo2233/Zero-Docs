@@ -1,11 +1,13 @@
 ---
 title: "Paper libraries"
-description: "Check whether the server can resolve Zero before loading the main class."
+description: "Test server-side resolution before moving a production plugin away from Shade."
 ---
 
-This plugin has no commands. Its startup is the test. The local Maven installation used to compile it does not make 0.13.0 available to Paper. Configure a server-accessible repository that serves the exact artifact or choose the shaded tutorial instead.
+This project has no gameplay commands. Its observable result is a successful startup with Zero supplied by Paper. It lets you separate a dependency resolution problem from a command or configuration problem.
 
-[Open the project](https://github.com/qianmo2233/Zero/tree/main/examples/zero-demo-libraries)
+Installing Zero 0.13.0 in your local Maven repository does not make it available to Paper. You need a repository the test server can reach that actually serves this version. Otherwise use [Shade](/docs/getting-started/installation#package-zero-with-maven-shade).
+
+[Open the project](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-demo-libraries)
 
 ## Prerequisites
 
@@ -20,8 +22,8 @@ This plugin has no commands. Its startup is the test. The local Maven installati
 
 | Where | Declaration | What it does |
 | --- | --- | --- |
-| [pom.xml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/pom.xml) | `dev.akinova:zero-paper:0.13.0` with `provided` scope | Supplies the compile-time API. Maven leaves the classes out of the plugin JAR. |
-| [plugin.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.13.0` | Tells Paper to fetch and load the same coordinate before the plugin main class is loaded. |
+| [pom.xml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo-libraries/pom.xml) | `dev.akinova:zero-paper:0.13.0` with `provided` scope | Supplies the compile-time API. Maven leaves the classes out of the plugin JAR. |
+| [plugin.yml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.13.0` | Tells Paper to fetch and load the same coordinate before the plugin main class is loaded. |
 
 A local `./mvnw install` satisfies only the first row. Paper's resolver uses its own repository
 configuration and its `libraries/` cache; it does not read your build machine's `~/.m2` repository.
@@ -64,6 +66,10 @@ loading mode per plugin.
 If startup fails before the summary, the resolution step failed: compare the version in `pom.xml`
 and `plugin.yml`, read Paper's resolution log, and confirm that the repository or mirror serves both
 the POM and the JAR for that coordinate.
+
+## Compare two starts [#try-it]
+
+Start a new test directory with an empty library cache. Save the dependency resolution log. Stop the server and start that same directory again. Success on the second run alone can be a cache hit. A clean start is the important test for a new installation.
 
 ## Troubleshooting
 

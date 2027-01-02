@@ -1,12 +1,12 @@
 ---
 title: "Transactions and durability"
-description: "Check failure behavior before promising atomic writes."
+description: "Test a failed purchase before relying on a transaction."
 extension: zero-database
 ---
 
-The database procedures use `dev.akinova:zero-database`. The JSON comparisons apply to `zero-paper` alone.
+A purchase debits a balance and records an order. What happens if the second write fails? The answer depends on the store, transaction support and execution thread. Both repositories must participate in the same transaction on the same store.
 
-A debit and a purchase belong together. Check that both repositories use the same store and the work stays on one execution thread. Run a failure test before enabling the purchase path, especially with standalone MongoDB.
+The JSON examples use `zero-paper`. Database operations use `dev.akinova:zero-database`. Run failure tests against a disposable copy, especially on standalone MongoDB.
 
 ## Threads and blocking
 
@@ -32,6 +32,12 @@ A debit and a purchase belong together. Check that both repositories use the sam
 - A database transaction pins one connection; opening one prevents other threads from using the
   store until it ends (see below). Keep transactions short and do not perform unrelated slow work
   inside them.
+
+## Test the failure boundary [#try-it]
+
+Record the starting balance. In a supported transaction, force an exception between the debit and the order. Let it escape the callback, then read both records outside the transaction. Expect the original balance and no new order.
+
+If the backend refuses transactions, handle that explicitly. Two independent saves cannot offer the same rollback guarantee.
 
 ## Transactions
 

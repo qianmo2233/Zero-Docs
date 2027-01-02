@@ -1,16 +1,17 @@
 ---
-title: "技术参考"
-description: "按模块查阅接口契约，或核对部署限制。"
+title: "API 参考"
+description: "按模块浏览，或输入类型名、Java 包名、种类和主题进行筛选，选择类型查看对应的接口约定。"
 ---
-
-按导入类型选择模块。即使记录存放在 MySQL 中，`Repository` 和 `QueryBuilder` 也归 Core。JDBC 连接与显式迁移请查 Zero Database。类型目录中的名称可以直达源码。
 
 ## 模块
 
-- [Zero Core](/docs/api/zero-core) — 入口、服务及公共值类型。
-- [数据库 API](/docs/api/zero-database) — 后端创建、迁移与事务契约。
+索引包含嵌套类型。输入 `@Arg` 可以找到命令注解，输入 `kernel.text.Arg` 可以找到消息占位符。筛选结果会同时显示包名和 Java 源码链接。
+
+- [Zero Core](/docs/api/zero-core) 定义插件入口、命令、配置、消息、物品、界面、执行上下文和仓储接口。即使底层使用 MySQL，`Repository` 也在这里。
+- [Zero Database](/docs/api/zero-database) 提供数据库后端、迁移和事务支持。选择驱动或接入数据库时从这里开始。
+- [Zero Ultraft](/docs/api/zero-ultraft) 管理逐槽消耗、动态产物和指定设备的自动合成规则。
+- [Zero Particle](/docs/api/zero-particle) 用于编排动画、编辑播放中的效果，并控制回放时是否再次触发事件。
 
 ## 部署
 
-- [兼容性与限制](/docs/api/compatibility) — 按服务端版本、加载方式和存储保证核对部署条件。
-- [容量规划](/docs/api/capacity) — 用真实负载核对重载、持久化与物品体积。
+更换运行环境或打包方式前先核对[兼容性](/docs/api/compatibility)。通过[容量规划](/docs/api/capacity)评估数据量对启动和保存的影响。已有诊断编号时，直接查看[错误码目录](/docs/troubleshooting/codes)。

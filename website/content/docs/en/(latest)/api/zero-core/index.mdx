@@ -3,6 +3,10 @@ title: "Zero Core"
 description: "Entry points, services and public value types."
 ---
 
-Start at `ZeroBuilder` for declarations and `Zero` for an active instance. The linked groups describe preconditions, defaults and failure behavior for Zero 0.13.0. Optional recipe rules are documented alongside the native item API.
+Choose an entry point by when your code runs. Before activation, use [ZeroBuilder](/docs/api/zero-core/entry#zerobuilder) to declare classes and extensions. Once enabled, use [Zero](/docs/api/zero-core/entry#zero) to obtain services.
+
+A [command](/docs/api/zero-core/commands) may call a [repository](/docs/api/zero-core/data), then send a [message](/docs/api/zero-core/messages). Check [execution contexts](/docs/api/zero-core/execution) whenever one of those operations changes threads.
+
+Core includes [native recipes](/docs/api/zero-core/items#recipes) and [static shapes](/docs/api/zero-core/particles). For custom crafting rules see [Zero Ultraft](/docs/api/zero-ultraft). For timelines and editable effects see [Zero Particle](/docs/api/zero-particle).
 
 <include cwd>content/generated-assets/api-catalog/en/zero-core-summary.md</include>

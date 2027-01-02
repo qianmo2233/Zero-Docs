@@ -1,16 +1,16 @@
 ---
 title: "合成消耗与工具耐久"
-description: "验证原料消耗和按玩家定制的产物。"
+description: "对照可保留催化材料的配方和需要玩家身份的配方。"
 extension: zero-ultraft
 ---
 
-示例工程会把 `dev.akinova:zero-ultraft` 和同版本的 `zero-paper` 一起打包。只安装构建出的示例插件，不要再把扩展 JAR 放入 `plugins/`。
+制箭时木棍可以重复使用。锻造时需要读取玩家权限和名字，还要扣除铁斧耐久。把两条规则分别放进机器里试一次，就能看出区别。
 
-用空的测试背包开始。箭配方检查催化材料是否保留，剑配方同时验证权限、工具和玩家上下文。
+请使用版本一致的 `zero-ultraft` 和 `zero-paper`。示例会把二者打包成一个插件。请清空测试背包，插件目录中只放打包后的插件。
 
 ## 构建测试包
 
-使用 JDK 25，在 [Zero 仓库](https://github.com/qianmo2233/Zero/tree/main/examples/zero-ultraft) 根目录执行。
+使用 JDK 25，在 [Zero 仓库](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-ultraft) 根目录执行。
 
 ```bash
 ./mvnw -B -ntp clean install -P relocation
@@ -19,6 +19,10 @@ extension: zero-ultraft
 
 只把 `examples/zero-ultraft/target/ultraft-demo-1.0.0.jar` 放进测试服的 `plugins/`。Shade 已打包并重定位两个构件。在 Paper 26.3 或兼容的 Folia 构建上启动。
 
+## 记录哪些结果 [#try-it]
+
+对每个配方记下投入数量、工具耐久和产物名称。对比预览与实际取出的结果。先用有权限的玩家测试，再换成机器。机器无法为带玩家名字的剑提供玩家身份。
+
 ## 比较两条规则
 
 1. 在不同格放四枚燧石和一根木棍。取出一支箭，应扣除四枚燧石，保留木棍。
@@ -26,6 +30,6 @@ extension: zero-ultraft
 3. 在自动合成器的两个格子中分别放四枚燧石和一根木棍，给一个红石脉冲。季节配方绑定了 `Material.CRAFTER` 并调用 `.automation(machine -> {})`，应产出一支箭并保留木棍。
 4. 用自动合成器尝试第二条规则。没有玩家上下文时不应产出该剑。
 
-对照 [手动注册](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/UltraftDemo.java) 与 [受管配方](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/Forge.java).
+对照 [手动注册](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-ultraft/src/main/java/com/example/ultraft/UltraftDemo.java) 与 [受管配方](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-ultraft/src/main/java/com/example/ultraft/Forge.java).
 
-**相关文档** · [注册合成配方](/docs/guides/recipes) · [物品与配方接口](/docs/api/zero-core/items)
+**相关文档** · [注册合成配方](/docs/guides/recipes) · [配方与设备接口](/docs/api/zero-ultraft/recipes)

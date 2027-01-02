@@ -1,11 +1,13 @@
 ---
 title: "Draw and animate particles"
-description: "Reuse a single ring in a tracking spell and control each play independently."
+description: "Draw a ring once, choose its audience and animate it when you need motion."
 sectionExtensions:
   animated: zero-particle
 ---
 
-Follow the [installation guide](/docs/getting-started/installation) to set up Zero 0.13.0. With `zero-paper`, draw once at a location or at an entity’s current position. Each sample emits one particle by default.
+A marker above a waypoint only needs one draw. A spell that follows a player needs a timeline. Start with a static effect using [zero-paper 0.13.0](/docs/getting-started/installation). You can add the animation extension after you have confirmed the anchor and audience.
+
+The snippet uses a running `zero` instance, a loaded location `center` and an online `player`. Use the owning execution context for each anchor. Move the static imports to the top of the Java file.
 
 ```java
 import static dev.akinova.zero.api.particle.Particles.*;
@@ -18,6 +20,12 @@ fx.play(player, sphere(END_ROD).viewers(player));
 ```
 
 The first argument sets the origin. Use `viewers(player)` for a private effect. Use `range(16)` for a distance query within the owning region.
+
+## Change density without changing size [#try-it]
+
+Keep `radius(2)` and change `samples(36)` to `samples(72)`. The ring occupies the same space with twice as many sample positions. Each position emits one particle by default. Increasing `count` changes emissions per position instead.
+
+If only one player should see the marker, compare two clients with `viewers(player)` before testing a moving effect.
 
 ## Create effects from vanilla commands
 
@@ -60,4 +68,4 @@ The ring and spiral run together for 20 ticks. A projectile then seeks the targe
 
 Use `playback.seekTicks(10)` to rewind without repeating gameplay events. Preview suppresses callbacks. Retrigger mode allows another hit. Seeking leaves world changes intact.
 
-[API and limits](/docs/api/zero-core/particles) · [Runnable plugin](/docs/examples/particles)
+[API and limits](/docs/api/zero-particle/animations) · [Runnable plugin](/docs/examples/particles)

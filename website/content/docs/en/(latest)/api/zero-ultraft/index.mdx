@@ -1,0 +1,18 @@
+---
+title: "Zero Ultraft"
+description: "Custom crafting costs, dynamic results and machine permissions."
+extension: zero-ultraft
+---
+
+Use [Core recipes](/docs/api/zero-core/items#recipes) for ordinary workstation behavior. Add Ultraft when a tool must stay in a slot, a result depends on the player or only selected machines may run the recipe.
+
+Bundle `dev.akinova:zero-ultraft` at the same version as `zero-paper` with the same relocation prefix. In `ZeroPlugin.configure` or before `ZeroBuilder.enable()`, install one of these providers.
+
+| Provider | Use it for |
+| --- | --- |
+| `builder.recipeExtension(Ultraft.extension())` | Recipes whose rules are declared entirely in the builder. |
+| `builder.recipeExtension(machines)` with `Ultraft machines = Ultraft.machines()` | Device defaults, model resolution or [runtime bindings](/docs/api/zero-ultraft/recipes#ultraft). Keep this instance for the plugin’s lifetime. |
+
+[Create a recipe](/docs/guides/recipes#ultraft) · [Authorize a Crafter](/docs/guides/machines) · [Run the sample](/docs/examples/ultraft)
+
+<include cwd>content/generated-assets/api-catalog/en/zero-ultraft-summary.md</include>

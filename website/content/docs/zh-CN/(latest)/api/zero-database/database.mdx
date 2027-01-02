@@ -4,7 +4,7 @@ description: "查阅后端工厂、迁移契约与运行限制。"
 extension: zero-database
 ---
 
-先引入与 `zero-paper` 同版本的 `dev.akinova:zero-database`。`database.migrations().scan(packageName)` 负责发现声明，显式调用 `run()` 才会应用待执行的变更。在阻塞调用前完成后端接入，并选择工作线程。
+`dev.akinova:zero-database` 要与 `zero-paper` 保持同一版本。迁移管理器由后端提供。扫描只发现指定包内的声明，调用 `run()` 才会应用待执行的变更。
 
 ## 最小用法
 
@@ -15,7 +15,19 @@ var pending = database.migrations().scan("com.example.homes.migrations");
 int applied = pending.run();
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/database.md</include>
+## 签名与行为 [#signatures]
+
+`ZeroDatabase / MigrationManager`
+
+```text
+MigrationManager migrations()
+MigrationManager scan(String... packagePrefixes)
+int run()
+```
+
+`database.migrations()` 返回管理器。把完整的包名前缀交给 `scan`，再在工作线程调用 `run()`，得到本次应用的迁移数。若之前执行成功且历史没有变化，再次运行应返回零。
+
+[验证重复迁移](/docs/guides/data/migrations)
 
 ## 入口
 
@@ -198,5 +210,7 @@ MongoDB 迁移没有跨文档事务包装；失败可能留下部分变更和 `F
 产品配置见[后端与连接](/docs/guides/data/backends)；完整的历史和修复流程见
 [显式迁移](/docs/guides/data/migrations)；查询、类型、事务和部署限制见
 [事务与限制](/docs/guides/data/limits)。
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/database.md</include>
 
 **相关文档** · [连接数据库](/docs/guides/data/backends) · [执行表结构迁移](/docs/guides/data/migrations) · [仓储与查询接口](/docs/api/zero-core/data)

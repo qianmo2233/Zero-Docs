@@ -1,9 +1,11 @@
 ---
 title: "Capacity planning"
-description: "Measure reload, persistence and item size against your workload."
+description: "Measure how a growing dataset affects the first read, routine saves and shutdown."
 ---
 
-Use a copy of production-shaped data with sensitive fields removed. Measure a cold start, a typical save and a shutdown separately. A small command latency does not tell you how long the last flush takes.
+A fast save command can hide a slow shutdown. The JSON store updates memory before its writer finishes. When the server stops, it still has to finish pending work.
+
+Take an anonymized copy of representative data. Measure startup with an empty store, then repeat with the copy. Keep the server version, heap size and workload constant.
 
 ## Plan JSON storage
 
@@ -26,6 +28,12 @@ PostgreSQL and MongoDB.
 Back up the data directory with the store closed before changing a schema. Test recovery on a copy,
 including old rows without newly added columns. If you see `ZERO-3102`, preserve the quarantined
 `<table>.json.corrupt-<timestamp>` file and investigate the logged cause before resuming writes.
+
+## Measure the first access separately [#try-it]
+
+Measure the delay between enabling the plugin and opening the first table. Then time two reads of the same row. If only the first read is slow, include table loading and parsing in your budget.
+
+Capture heap usage after the table opens and after a transaction begins. Comparing these two samples reveals the additional cost of keeping a rollback snapshot.
 
 ## Item payloads
 

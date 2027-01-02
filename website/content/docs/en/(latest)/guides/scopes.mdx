@@ -1,9 +1,11 @@
 ---
 title: "Close a session cleanly"
-description: "Tie listeners, tasks and player caches to the right lifetime."
+description: "Release listeners, tasks and player state together when an activity ends."
 ---
 
-A match can finish while its players remain online. Give the match its own scope and put per-round work in a child scope. Store only state that should survive a round in the longer-lived owner.
+A countdown starts when a match begins. If the match ends early, the next tick has no reason to run. Waiting for the player to disconnect or the plugin to shut down gives that task too long a lifetime.
+
+A **scope** groups resources by their end time. Create one for the match and a child for each round. Keep the scoreboard for the match, but attach the countdown to the round.
 
 ## Own a group of registrations
 
@@ -45,6 +47,12 @@ registrations in place.
 
 A top-level scope is owned by the `Zero` instance; a child is owned by its parent. A closed scope
 cannot be reopened, and opening a scope after `Zero.close()` fails with `ZERO-5002`.
+
+## End a round early [#try-it]
+
+Close the first round while both players remain online. The countdown should stop and the scores should remain. Start another round and count callbacks. Two ticks per interval suggest the first task escaped its scope.
+
+Close the parent before the second round finishes. Verify the round ends too. See [runtime ownership](/docs/api/zero-core/runtime) for cleanup order and failure reporting.
 
 ## Nest a shorter lifetime
 

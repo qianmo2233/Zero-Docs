@@ -1,9 +1,11 @@
 ---
 title: "Dependency resolution"
-description: "Trace a constructor argument back to a declared component or service."
+description: "Follow one constructor argument from declaration to a running service."
 ---
 
-When two shops need the same price service, share the dependency through their constructors. If activation reports ambiguity, inspect candidates for that parameter before changing scan paths. Adding another scan can make the candidate set larger.
+Suppose both a shop command and a menu need current prices. Creating a price service inside each class leaves two caches to update. Instead, declare a managed service once and request it in both constructors. Zero resolves the arguments when it creates the consumers.
+
+This is **dependency injection**. The consumer says what it needs. The plugin supplies an implementation. The cost of that convenience is that each injection point needs a clear match at startup.
 
 ## How an injection point is resolved
 
@@ -49,6 +51,12 @@ resolves members while the instance is still being constructed. Move the shared 
 third service that both constructors can depend on. For a missing bean (`ZERO-4103`), check the scan
 prefix, annotation, explicit declaration and whether the type is declared before startup. A
 configuration model bound later with `zero.config(...)` is not available to a startup constructor.
+
+## Diagnose a missing price service [#try-it]
+
+Start with the failing constructor parameter. If no service matches, check its annotation and whether its class is in a scanned package or explicitly declared. If two implementations match, inspect their names and selection rules before adding another scan prefix.
+
+A useful test is to activate a small plugin with only the consumer and one intended provider. Then add the second provider. The difference tells you whether to fix discovery or disambiguation.
 
 ## What gets discovered
 

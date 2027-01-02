@@ -1,11 +1,13 @@
 ---
 title: "Zero Plain"
-description: "Bind a command and a YAML model without package scanning."
+description: "Verify a command, YAML model and message catalog using explicit registration."
 ---
 
-Follow the explicit builder calls in the main class. The plugin owns the active instance. The small command makes it easy to tell whether the command, configuration and catalog were all registered.
+Open the main class first. It still extends `JavaPlugin`. The builder declares the command and configuration by class, so a zero scan count is expected. Follow the constructor arguments into the greeting handler to see where its values come from.
 
-[Open the project](https://github.com/qianmo2233/Zero/tree/main/examples/zero-plain)
+Use this example after [adding Zero to an existing plugin](/docs/getting-started/progressive-adoption). This project registers `/greet`. The smaller tutorial uses `/hello`.
+
+[Open the project](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-plain)
 
 ## Prerequisites
 
@@ -61,19 +63,9 @@ live reloads calls `zero.reload()` from its own command; rebuilding the JAR neve
 server's `plain.yml` or `messages/en.yml`, because `saveResource(..., false)` leaves existing files
 alone.
 
-### Folia
-
-`plugin.yml` does not declare `folia-supported: true`, so this sample targets Paper. The command only
-sends messages and the configuration binds during activation, so enabling Folia support is mostly a
-descriptor change: add `folia-supported: true`, read
-[Folia and regions](/docs/guides/folia),
-and keep any real world, inventory or repository work on the right context. `ZeroPlugin` and
-`PaperPlatform.create(this)` both select the regionized backend automatically when the server is
-Folia.
-
 ## Follow the code
 
-[PlainPlugin.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-plain/src/main/java/com/example/zeroplain/PlainPlugin.java) copies the English catalog
+[PlainPlugin.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-plain/src/main/java/com/example/zeroplain/PlainPlugin.java) copies the English catalog
 before enabling Zero, builds the instance explicitly and closes it in `onDisable()`:
 
 ```java
@@ -83,9 +75,9 @@ zero = Zero.builder(this, PaperPlatform.create(this))
         .enable();
 ```
 
-[PlainConfig.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-plain/src/main/java/com/example/zeroplain/PlainConfig.java) declares `plain.yml` and one
+[PlainConfig.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-plain/src/main/java/com/example/zeroplain/PlainConfig.java) declares `plain.yml` and one
 typed entry, `greet.announce`. The model is bound during activation and registered as a bean, so
-[GreetCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-plain/src/main/java/com/example/zeroplain/GreetCommand.java) can request both
+[GreetCommand.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-plain/src/main/java/com/example/zeroplain/GreetCommand.java) can request both
 `Messages` and `PlainConfig` in its constructor. The command uses `@Subcommand("<name>")` and
 `@Sender CommandSender`, so it runs from the console and from a player. The catalog is read from the
 plugin data folder at runtime, not from the JAR; that is why `PlainPlugin` calls `saveResource`
@@ -103,6 +95,20 @@ any other builder calls into `configure(ZeroBuilder)` (it runs before activation
 disable. See
 [progressive adoption](/docs/getting-started/progressive-adoption)
 for the trade-offs.
+
+## Trace the greeting [#try-it]
+
+Run `/greet Alex` and then `/greet Sam`. If only the name changes, argument binding is working. Look in the plugin’s data folder for `plain.yml` and `messages/en.yml`. Back up the files before comparing an edited greeting with the original one.
+
+## Folia
+
+`plugin.yml` does not declare `folia-supported: true`, so this sample targets Paper. The command only
+sends messages and the configuration binds during activation, so enabling Folia support is mostly a
+descriptor change: add `folia-supported: true`, read
+[Folia and regions](/docs/guides/folia),
+and keep any real world, inventory or repository work on the right context. `ZeroPlugin` and
+`PaperPlatform.create(this)` both select the regionized backend automatically when the server is
+Folia.
 
 ## Troubleshooting
 

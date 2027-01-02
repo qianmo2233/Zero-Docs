@@ -1,0 +1,59 @@
+---
+title: "配方规则与自动合成"
+description: "设置每个格子的消耗规则，读取合成上下文，绑定设备和配方。"
+extension: zero-ultraft
+---
+
+## 最小用法
+
+[注册扩展](/docs/api/zero-ultraft)后，在全局线程注册配方。导入 `dev.akinova.zero.ultraft.Ultraft` 和 `org.bukkit.Material`。每次手动合成消耗四枚燧石，木棍留在原格。
+
+```java
+var press = Ultraft.shapeless()
+        .ingredient(Material.FLINT).consume(4)
+        .ingredient(Material.STICK).keep()
+        .result(Material.ARROW)
+        .build();
+var registration = zero.recipes().register("arrow_press", press);
+```
+
+## `Ultraft`
+
+`Ultraft.shapeless()` 和 `Ultraft.shaped()` 返回 `UltraftBuilder`。构建出的 `Recipes.Spec` 和原版配方共用同一个[注册入口](/docs/api/zero-core/items#recipes)。
+
+需要运行时绑定时，在激活前配置 `Ultraft.machines()` 实例。`modelResolver` 和 `idResolver` 都接收位置和 `Pdc.View`。型号解析器返回 null 表示普通设备，ID 解析器返回 null 时会生成并持久化 UUID。自定义 ID 必须稳定、唯一、非空白且不含换行。
+
+首次注册 Ultraft 配方后，在已加载方块的所属区域线程调用以下方法。
+
+| 方法 | 行为 |
+| --- | --- |
+| `String machineId(Location)` | 延迟操作前读取设备编号。 |
+| `Set<NamespacedKey> bindings(Location)` | 返回运行时绑定的只读快照，包含暂停的键，排除声明式选择条件。 |
+| `boolean bind(Location, String, NamespacedKey)` | 传入预期设备编号和配方键，避免方块已被替换时绑定到新设备。 |
+| `boolean unbind(Location, String, NamespacedKey)` | 删除已保存的关联。仅注销配方会把键保留在方块的插件 PDC 中。 |
+
+## `UltraftBuilder`
+
+消耗策略作用于最近声明的原料。如果有序配方的同一个符号出现多次，每个匹配的槽位分别计算消耗。
+
+| 操作 | 效果 |
+| --- | --- |
+| `consume(n)` / `keep()` | 扣除指定数量，或原样保留材料。 |
+| `damage(points)` / `returnItem(stack)` | 扣除工具耐久，或用返还物替换原料。 |
+| `consumeWith(fn)` | 返回剩余物品堆。返回 null 表示清空槽位。 |
+| `require(test)` / `dynamicResult(fn)` | 设置共用条件或计算动态产物。 |
+| `requirePlayer(test)` / `playerResult(fn)` | 使用依赖玩家的逻辑。此时机器必须获得显式的自动化分支。 |
+
+## `CraftContext`
+
+上下文只用于所属区域内的一次运算。预览和校验可能多次触发回调，读取的物品堆都是副本。请勿在回调里修改背包、扣款，也不要保存玩家或世界引用。
+
+先检查 `automated()`，再读取 `machine()`、`machineType()`、`machineModel()`、`machineLocation()` 或 `recipeKey()`。型号可能为空，位置是副本。在手动合成中调用设备专用方法会抛出 `IllegalStateException`。
+
+## `MachineRules`
+
+从 0.12.0 起，自动合成默认关闭。`automation(machine -> ...)` 配置机器分支，`denyAutomation()` 关闭它。两者都会替换之前的分支。机器仍需满足共用条件，但不会调用玩家专属的条件和产物函数。
+
+使用 `bindType`、`bindModel` 或 `boundInstancesOnly` 限定可匹配的设备。匹配后还要检查执行许可。参阅[设备绑定与授权](/docs/guides/machines)和[工作站行为](/docs/guides/recipes#station-behavior)。
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/recipes.md</include>

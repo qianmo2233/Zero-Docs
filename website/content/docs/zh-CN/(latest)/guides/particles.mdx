@@ -1,11 +1,13 @@
 ---
 title: "绘制粒子与编排动画"
-description: "从单次火圈绘制到追踪技能，分别控制每次播放。"
+description: "先画一个圆环，决定谁能看见它，再让它动起来。"
 sectionExtensions:
   animated: zero-particle
 ---
 
-先按[安装指南](/docs/getting-started/installation)准备 0.13.0 版的依赖。仅用 `zero-paper` 就能在指定位置或实体脚下绘制一次。每个采样点默认发出一颗粒子。
+标记传送点时，只需绘制一次。法术要跟随玩家移动时，才需要时间线。先用 [zero-paper 0.13.0](/docs/getting-started/installation) 画一个静态效果，确认位置和观看者后再加入动画扩展。
+
+示例使用运行中的 `zero` 实例、已加载的位置 `center` 和在线玩家 `player`。请在各自锚点所属的上下文中调用，把静态导入放在 Java 文件开头。
 
 ```java
 import static dev.akinova.zero.api.particle.Particles.*;
@@ -18,6 +20,12 @@ fx.play(player, sphere(END_ROD).viewers(player));
 ```
 
 第一个参数指定锚点。用 `viewers(player)` 限制观看者，或用 `range(16)` 在当前区域内按距离筛选。
+
+## 只改变密度，保持大小不变 [#try-it]
+
+保持 `radius(2)`，把 `samples(36)` 改成 `samples(72)`。圆环的大小不变，采样位置增加一倍。每个位置默认发出一颗粒子。调整 `count` 改变的是每个位置发出的数量。
+
+如果标记只应对一名玩家可见，先用 `viewers(player)` 和两个客户端验证，再测试移动效果。
 
 ## 从原版指令创建效果
 
@@ -60,4 +68,4 @@ var playback = fx.play(caster, sequence(charge, bolt));
 
 用 `playback.seekTicks(10)` 回退，默认跳过已派发的玩法事件。预览模式暂停回调，重复触发模式允许再次命中。跳转不会撤销世界变化。
 
-[API 与限制](/docs/api/zero-core/particles) · [可运行示例](/docs/examples/particles)
+[API 与限制](/docs/api/zero-particle/animations) · [可运行示例](/docs/examples/particles)

@@ -1,9 +1,11 @@
 ---
 title: "Handle an event once or repeatedly"
-description: "Choose a managed listener or a short-lived registration."
+description: "Respond to every join or wait for one event and release the listener."
 ---
 
-Player join events matter for the whole plugin lifetime. A click that confirms a trade belongs to one pending request. Make that distinction before registering a handler, then give the request an expiry path.
+A command runs when a player asks for something. A listener runs when the server reports that something happened. A welcome message should run on every join. A purchase confirmation should stop listening after the player has answered.
+
+Decide who owns the listener before registering it. Use a managed component for the lifetime of the plugin or a [scope](/docs/guides/scopes) for a shorter interaction. In the first example, add a `shop.welcome` entry to your [message catalog](/docs/guides/messages).
 
 ## Listener components
 
@@ -37,6 +39,12 @@ public final class JoinListener implements Listener {
 - Event handlers run on the event delivery thread: the main thread on Paper, a region or entity
   thread for region events on Folia, and an async thread for asynchronous events. See
   [Event threads and Folia](#event-threads-and-folia).
+
+## Count deliveries [#try-it]
+
+Join, disconnect and join again. You should see one greeting per join. If you get two each time, look for a manual Bukkit registration alongside the managed component. If you see the key, registration succeeded. Check the catalog before changing the event handler.
+
+For a temporary confirmation, reverse the test. After accepting once, click again and wait past the timeout. Neither action should commit a second purchase.
 
 ## Temporary listeners [#temporary-listeners]
 

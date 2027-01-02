@@ -1,27 +1,37 @@
 ---
-title: "Particle API"
-description: "Distinguish reusable shapes, editable animations and individual playback handles."
-sectionExtensions:
-  animated: zero-particle
+title: "Static particle shapes"
+description: "Draw shapes and parse particle commands using Zero Core."
 ---
 
-Get `Particles` through `zero.particles()`. The service accepts a location or entity and an immutable effect. `point`, `line`, `ring`, `sphere` and `burst` return Core shapes. Use `samples` for positions and `count` for particles per position.
+`zero.particles()` returns the playback service. Core provides `point`, `line`, `ring`, `sphere` and `burst`. A shape describes what to draw. Each call to `play` chooses a location or entity and returns a handle for that invocation.
 
 Use `Particles.fromCommand(text)` for a reusable shape. Inspect its resolved coordinates with `positionAt(anchor)` and `deltaAt(anchor)`. Use `fx.play(player, text)` to parse and play once.
 
-<include cwd>content/generated-assets/api-catalog/en/particles.md</include>
+## Minimal use
+
+For a loaded location `center` use Core’s `Particles` and Bukkit’s `Particle` to draw a static ring.
+
+```java
+var ring = Particles.ring(Particle.FLAME).radius(2).samples(36);
+zero.particles().play(center, ring);
+```
+
+## Signatures and behavior [#signatures]
+
+`Particles`
+
+```text
+static Shape ring(Particle particle)
+static Shape fromCommand(String command)
+<H extends Playback> H play(Location center, Effect<H> effect)
+```
+
+`samples` controls the number of positions and `count` the number of particles at each position. Reuse a shape to draw at multiple anchors. The handle belongs to a single playback.
+
+[Draw a ring and change its density](/docs/guides/particles)
 
 ## Editing and playback [#animated]
 
-Compose shapes and animations with `sequence` and `parallel`. Use `parts()` to inspect names and `edit` to derive an independent definition. Each play returns an `EditablePlayback` with its own timeline.
+For animation timelines, editing and playback limits, see [Zero Particle](/docs/api/zero-particle/animations). Single draws and command parsing use Core alone.
 
-```java
-var effect = blackHole().edit(DISK.then(OUTER_EMITTER), e -> e.ratePerTick(1));
-var session = zero.particles().play(center, effect);
-session.replace(DISK, spiral(SNOWFLAKE));
-session.edit(tree -> tree.insertBefore(COLLAPSE, shockwave()));
-```
-
-The default extension limits each play to 8,192 live particles, 4,096 rendered particles per tick and 65,536 event IDs. Rendering may omit samples. Check `state()`, `failure()` and `unresolved()` for errors and collision timeouts.
-
-[Particle guide](/docs/guides/particles)
+<include cwd>content/generated-assets/api-catalog/en/particles.md</include>

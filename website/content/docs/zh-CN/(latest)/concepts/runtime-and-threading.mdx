@@ -1,9 +1,11 @@
 ---
 title: "判断操作的线程归属"
-description: "分开处理服务器状态与数据库、网络读写。"
+description: "把一次异步操作拆开，判断每一步可以在哪个线程运行。"
 ---
 
-异步查询可以携带编号。查询期间玩家可能离线，因此应用结果前要回到归属线程重新解析句柄。数据库操作和内置 JSON 存储对线程的要求不同，不能直接沿用同一执行位置。
+玩家打开商店。在数据库查询余额的过程中，他可能传送到了另一个区域，甚至已经离线。查出的数字依然有效，但玩家对象和拥有它的区域可能已经改变。
+
+查询时只传递标识符。更新背包前回到玩家所属的执行上下文，确认玩家和本次会话仍然有效。内置 JSON 和远程数据库的线程要求也不同。
 
 ## 线程约定
 
@@ -19,6 +21,12 @@ description: "分开处理服务器状态与数据库、网络读写。"
 Folia 在 `Server` 启用线程启用插件、在 `RegionShutdownThread` 禁用插件；运行时接受这些上下文以及全局
 tick 线程，但区域线程和异步线程仍不能作为全局上下文。
 </Callout>
+
+## 追踪一次余额查询 [#try-it]
+
+1. 在玩家所属线程记下玩家编号和本次请求标识。
+2. 数据库后端的阻塞读取交给工作线程，只返回数据。若用内置 JSON，则在全局线程读取。
+3. 回到实体上下文。如果菜单已关闭，或有更新的请求已完成，丢弃过期结果。具体做法见 [Folia 调度](/docs/guides/folia)。
 
 ## 在线程之间传递值
 
@@ -53,7 +61,7 @@ UUID 或其他不可变值。仓库 `findAll()` 也会在不可变列表中返�
     ```java
     zero.scheduler().runLater(Ticks.ofSeconds(1), () -> {
         if (player.isOnline()) {
-            player.sendMessage("准备就绪");
+            player.sendMessage("Ready");
         }
     });
     ```
@@ -65,7 +73,7 @@ UUID 或其他不可变值。仓库 `findAll()` 也会在不可变列表中返�
     ```java
     zero.executors().entity(player).execute(() -> {
         if (player.isOnline()) {
-            player.sendMessage("准备就绪");
+            player.sendMessage("Ready");
         }
     });
     ```
@@ -110,8 +118,8 @@ JSON 仓库调用移到工作线程，也不要在主线程运行数据库调用
 
 ```java
 zero.executors().async(() -> database.loadPlayer(playerId))
-        .thenOn(player, data -> player.sendMessage("已加载 " + data.name()))
-        .onError(failure -> zero.logger().log(Level.WARNING, "加载失败", failure));
+        .thenOn(player, data -> player.sendMessage("Loaded " + data.name()))
+        .onError(failure -> zero.logger().log(Level.WARNING, "Load failed", failure));
 ```
 
 供应商在工作线程运行，不得触碰实时服务器状态。`thenOn(player, ...)` 在玩家所属上下文交付（Paper 上是主线程，Folia 上是拥有该玩家的 region），会跟随传送；实体已被移除或玩家已离线时跳过。`thenOn(Handle)` 在交付时于全局线程解析目标，因此多一次全局交接。供应商抛出异常时，执行失败并按 `ZERO-5006` 报告（若抛出的是 `ZeroException`，则保留其错误码）；回调抛出异常时按 `ZERO-5006` 报告，不会跳过其他回调。区域执行器所在世界已卸载或目标无法解析时，也以 `ZERO-5006` 失败。

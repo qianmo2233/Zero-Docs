@@ -1,11 +1,13 @@
 ---
 title: "Zero Demo"
-description: "Exercise home storage, menus, commands and item persistence on Paper."
+description: "Follow one command from registration through a menu and a saved home."
 ---
 
-Start with `/spawn` to test command discovery, then try `/shop` for a paged menu. Only test persistence after the plugin starts and the catalogs render. The local bundle below includes Zero without relocation and belongs on a test server.
+Zero Demo puts several features in one project. Test them in order. Use `/spawn` to check that the plugin discovered commands, `/shop` to check a paged menu, then `/home` to verify persistence.
 
-[Open the project](https://github.com/qianmo2233/Zero/tree/main/examples/zero-demo)
+Use a disposable Paper server. The local test bundle below contains Zero under its original package names. Use [relocation](/docs/getting-started/installation#package-zero-with-maven-shade) for a distributed plugin.
+
+[Open the project](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-demo)
 
 ## Prerequisites
 
@@ -80,7 +82,7 @@ comes from the `demo.welcome` catalog key).
 ## Run the smoke check and the commands
 
 At the server console, run `zero-smoke`. On an empty server expect **ZERO-SMOKE OK selection=0**.
-The [smoke command](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SmokeCommand.java) saves and reads back one
+The [smoke command](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/SmokeCommand.java) saves and reads back one
 row in `zero_smoke`, renders a stone item and counts online players; `selection=N` is the online
 player count, so it is `1` while a player is connected. It does not call `zero.reload()`.
 
@@ -96,8 +98,8 @@ player count, so it is `1` while a player is connected. It does not call `zero.r
 | `/kit save` | Saves the main-hand item into the `kits` table. | An empty hand reports `kit.empty`; success reports `kit.saved`. |
 | `/kit give` | Restores the saved item and shows the `kit.title` / `kit.subtitle` title. | With no saved item it reports `kit.missing`. |
 
-The catalog keys live in [messages/en.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/en.yml) and
-[messages/zh.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/zh.yml); a client set to `zh-CN` receives the Chinese
+The catalog keys live in [messages/en.yml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/resources/messages/en.yml) and
+[messages/zh.yml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/resources/messages/zh.yml); a client set to `zh-CN` receives the Chinese
 lines. The demo sends no Vault, permission or economy calls.
 
 ### Persistence check
@@ -119,20 +121,31 @@ editing `config.yml` and restarting is the supported path. In a plugin that expo
 `zero.reload()` applies the new title and reschedules the heartbeat without a restart; changing a
 file on disk alone does nothing until that call runs.
 
+## Check a round trip [#try-it]
+
+In game, run `/home set base`, then `/home list`. Open `/home menu` and select the bed. That click confirms the selection. To teleport, move away and use `/home tp base`.
+
+Restart the test server cleanly. List the homes again and confirm `base` is still present. Use `/home delete base` to remove the test record.
+
 ## Smoke scripts
 
-[scripts/paper-smoke.sh](https://github.com/qianmo2233/Zero/blob/main/scripts/paper-smoke.sh) and
-[scripts/folia-smoke.sh](https://github.com/qianmo2233/Zero/blob/main/scripts/folia-smoke.sh) assemble the same self-contained bundle,
+[scripts/paper-smoke.sh](https://github.com/qianmo2233/Zero/blob/0.13.0/scripts/paper-smoke.sh) and
+[scripts/folia-smoke.sh](https://github.com/qianmo2233/Zero/blob/0.13.0/scripts/folia-smoke.sh) assemble the same self-contained bundle,
 install it as the only plugin with both catalogs, write a minimal `eula.txt` and `server.properties`
 into a scratch server directory, wait for `Done (`, send `zero-smoke`, wait for `ZERO-SMOKE OK`, then
 send `stop`. A timeout, a plugin load/enable/disable error or a missing marker fails the run.
 
 ```bash
-# Validate the bundle only: no server JAR or download secret needed (this is what CI runs).
 ./scripts/paper-smoke.sh --bundle-only
 
-# Run against a real Paper server; either point PAPER_JAR at a cached JAR or set PAPER_DOWNLOAD_URL.
 PAPER_JAR=/path/to/paper.jar ./scripts/paper-smoke.sh
+```
+
+Run the equivalent checks for Folia from the same directory.
+
+```bash
+./scripts/folia-smoke.sh --bundle-only
+
 FOLIA_JAR=/path/to/folia.jar ./scripts/folia-smoke.sh
 ```
 
@@ -152,14 +165,14 @@ and add the thread hand-offs your plugin needs before enabling it on a Folia ser
 
 | File | What it demonstrates |
 | --- | --- |
-| [ZeroDemoPlugin.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/ZeroDemoPlugin.java) | Package scan via `ZeroPlugin`, a `homes` suggestion provider and key-bound timing providers. |
-| [DemoConfig.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/DemoConfig.java) | Typed config with paths, comments, `@NotEmpty`/`@Range`, and an `onReload()` cache invalidation. |
-| [JoinListener.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/JoinListener.java) | A component that is also a Bukkit listener; schedules the `demo.welcome` message from `demo.welcome-delay`. |
-| [Home.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/Home.java) and [HomeCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/HomeCommand.java) | Entity and repository queries, suggestions, tab completion and a row/column menu with `fillBorder`. |
-| [Kit.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/Kit.java) and [KitCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/KitCommand.java) | `Items.encode`/`decode` in a repository column, plus titles from the catalog. |
-| [ShopCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/ShopCommand.java) | `PagedMenu` with a raw data-component icon, `onSelect` delivery and action-bar feedback. |
-| [MarketStock.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/MarketStock.java) | `SignalScope`, a computed signal and a `@Scheduled` update. It has no command; read it as the signal reference. |
-| [SmokeCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SmokeCommand.java) | The console check: data round trip, item render and online-player count. |
+| [ZeroDemoPlugin.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/ZeroDemoPlugin.java) | Package scan via `ZeroPlugin`, a `homes` suggestion provider and key-bound timing providers. |
+| [DemoConfig.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/DemoConfig.java) | Typed config with paths, comments, `@NotEmpty`/`@Range`, and an `onReload()` cache invalidation. |
+| [JoinListener.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/JoinListener.java) | A component that is also a Bukkit listener; schedules the `demo.welcome` message from `demo.welcome-delay`. |
+| [Home.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/Home.java) and [HomeCommand.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/HomeCommand.java) | Entity and repository queries, suggestions, tab completion and a row/column menu with `fillBorder`. |
+| [Kit.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/Kit.java) and [KitCommand.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/KitCommand.java) | `Items.encode`/`decode` in a repository column, plus titles from the catalog. |
+| [ShopCommand.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/ShopCommand.java) | `PagedMenu` with a raw data-component icon, `onSelect` delivery and action-bar feedback. |
+| [MarketStock.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/MarketStock.java) | `SignalScope`, a computed signal and a `@Scheduled` update. It has no command; read it as the signal reference. |
+| [SmokeCommand.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/java/com/example/zerodemo/SmokeCommand.java) | The console check: data round trip, item render and online-player count. |
 
 ## Troubleshooting
 
@@ -167,7 +180,7 @@ and add the thread hand-offs your plugin needs before enabling it on a Folia ser
 | --- | --- | --- |
 | Server log says the plugin failed to load or `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-demo-0.13.0.jar` or the library JAR was deployed instead of the bundle. | Deploy only `zero-demo-local.jar`; re-run the assembly instructions. |
 | `ZERO-5004 message catalog directory is missing` or keys such as `zerodemo:spawn.success` appear in chat | `plugins/ZeroDemo/messages/` is missing or empty. | Run the catalog instructions and restart. |
-| `ZERO-5004 missing message key` in the log | The key is absent from the server's catalog copy or from the requested locale. | Compare with [messages/en.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/en.yml) and restore the key. |
+| `ZERO-5004 missing message key` in the log | The key is absent from the server's catalog copy or from the requested locale. | Compare with [messages/en.yml](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-demo/src/main/resources/messages/en.yml) and restore the key. |
 | `/home`, `/shop`, `/kit` or `zero-smoke` are unknown | The plugin did not enable, or another plugin owns the command root. | Check earlier log lines for the activation summary and the failure cause. |
 | A saved home disappears after restart | The server was killed before a clean stop, or `plugins/ZeroDemo/data/` is not writable. | Stop with `stop`; check directory permissions. |
 | `ZERO-2102` naming `config.yml` | A value in `config.yml` failed conversion or a constraint. | Read the `file:path` in the message; delete the file to regenerate defaults or fix the value. |

@@ -1,0 +1,59 @@
+---
+title: "Recipe rules and machines"
+description: "Configure each slot, evaluate one craft and bind recipes to machines."
+extension: zero-ultraft
+---
+
+## Minimal use
+
+After [installing the extension](/docs/api/zero-ultraft), register the recipe on the global thread. Import `dev.akinova.zero.ultraft.Ultraft` and `org.bukkit.Material`. The player spends four flints and keeps the stick.
+
+```java
+var press = Ultraft.shapeless()
+        .ingredient(Material.FLINT).consume(4)
+        .ingredient(Material.STICK).keep()
+        .result(Material.ARROW)
+        .build();
+var registration = zero.recipes().register("arrow_press", press);
+```
+
+## `Ultraft`
+
+`Ultraft.shapeless()` and `Ultraft.shaped()` return an `UltraftBuilder`. The resulting `Recipes.Spec` goes through the same [registration API](/docs/api/zero-core/items#recipes) as a native recipe.
+
+For runtime bindings, configure `Ultraft.machines()` before activation. Both `modelResolver` and `idResolver` receive a location and a `Pdc.View`. A null model selects a plain device. A null ID generates a persistent UUID. Custom IDs must be stable, unique, nonblank and single-line.
+
+After the first Ultraft registration, operate on a loaded block in its owning region.
+
+| Method | Behavior |
+| --- | --- |
+| `String machineId(Location)` | Read the device identity before queuing a delayed change. |
+| `Set<NamespacedKey> bindings(Location)` | Read a snapshot of runtime bindings. It includes inactive keys and excludes declarative selectors. |
+| `boolean bind(Location, String, NamespacedKey)` | Pass the expected device ID and recipe key to avoid modifying a replacement block. |
+| `boolean unbind(Location, String, NamespacedKey)` | Remove the stored association. Unregistering a recipe alone leaves its key in the block’s plugin PDC. |
+
+## `UltraftBuilder`
+
+A cost applies to the last ingredient. If a shape repeats one symbol, each matching slot pays that cost separately.
+
+| Operation | Effect |
+| --- | --- |
+| `consume(n)` / `keep()` | Spend a fixed count or leave the ingredient untouched. |
+| `damage(points)` / `returnItem(stack)` | Damage a tool or replace the input with a return item. |
+| `consumeWith(fn)` | Return the remaining stack, or null for an empty slot. |
+| `require(test)` / `dynamicResult(fn)` | Apply a shared condition or compute the result. |
+| `requirePlayer(test)` / `playerResult(fn)` | Apply logic that requires a player. Machines need an explicit automation branch. |
+
+## `CraftContext`
+
+A callback describes one computation on the owning region. Preview and validation may invoke it repeatedly. Stack accessors return copies. Avoid inventory changes, balance charges and retaining player or world references in a callback.
+
+Check `automated()` before reading `machine()`, `machineType()`, `machineModel()`, `machineLocation()` or `recipeKey()`. The model is optional and the location is a copy. Machine-only accessors throw `IllegalStateException` outside automation.
+
+## `MachineRules`
+
+Since 0.12.0 automation defaults to off. `automation(machine -> ...)` configures the machine branch. `denyAutomation()` disables it. Each replaces the previous branch. Shared requirements still apply. The machine branch never calls player predicates or player result functions.
+
+Use `bindType`, `bindModel` or `boundInstancesOnly` to restrict eligible devices. A match still requires permission. See [machine binding and authorization](/docs/guides/machines) and [workstation behavior](/docs/guides/recipes#station-behavior).
+
+<include cwd>content/generated-assets/api-catalog/en/recipes.md</include>

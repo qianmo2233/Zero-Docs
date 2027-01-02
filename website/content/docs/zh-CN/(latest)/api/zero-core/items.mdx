@@ -1,11 +1,9 @@
 ---
 title: "物品与配方接口"
 description: "区分物品描述、渲染结果与配方注册入口。"
-sectionExtensions:
-  ultraft: zero-ultraft
 ---
 
-`Items.builder(Material.STONE)` 创建描述构建器，渲染得到的物品堆有独立生命周期。持久化前逐项核对组件能否被读回。Ultraft 的行为见配方部分。
+用 `Items` 创建描述，再交给渲染器生成服务端物品。需要复用时保留描述。对于已经存在的物品堆，先确定存取后必须保留的组件，再选择序列化方式。
 
 ## 最小用法
 
@@ -15,7 +13,17 @@ sectionExtensions:
 ItemSpec icon = Items.builder(Material.STONE).amount(2).build();
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/items.md</include>
+## 签名与行为 [#signatures]
+
+`Items`
+
+```text
+static ItemSpec.Builder builder(Material material)
+```
+
+传入能表示物品的 Bukkit `Material`。通过构建器配置描述，调用 `build()` 得到不可变的 `ItemSpec`。切换查看者时重新渲染，确保本地化字段使用正确的语言。
+
+[分别为两名玩家渲染物品](/docs/guides/items)
 
 ## `ItemSpec`
 
@@ -183,15 +191,7 @@ JSON 解析器把文档嵌套限制在 64 层、输入限制在 1 MiB；编码�
 
 ### 自定义消耗与产物 [#ultraft]
 
-如需每个槽位独立消耗、保留工具或动态产物，添加同版本的 `zero-ultraft`，启用前调用
-`builder.recipeExtension(Ultraft.extension())`。从 0.12.0 起，自动合成默认关闭。`automation(...)` 和 `denyAutomation()` 会替换前一次机器分支设置。使用 `requirePlayer` 或 `playerResult` 的配方不能继承设备的自动化许可。
-
-需要运行时绑定时，改为注册一个 `Ultraft.machines()` 实例。激活前配置 `modelResolver` 和 `idResolver`，两者都接收位置和 `Pdc.View`。型号解析器返回 null 表示普通设备，ID 解析器返回 null 时会生成并持久化 UUID。自定义 ID 必须唯一、稳定、非空白且不含换行。
-
-- 回调中先检查 `ctx.automated()`，再读取 `machine()`、`machineType()`、`machineModel()`（可选）、`machineLocation()`（副本）或 `recipeKey()`。
-- 首次注册 Ultraft 配方后，在已加载设备的所属区域线程调用 `machineId`、`bindings`、`bind` 和 `unbind`。运行时关联存入方块 PDC 的插件命名空间。`bindings` 返回只读快照，包含暂停的键，排除声明式绑定。重新注册同键配方后按新规则校验。永久移除关联请显式解绑。
-
-[设备选择与授权](/docs/guides/machines) · [工作站示例](/docs/guides/recipes)
+逐槽消耗、动态产物和设备绑定请查阅 [Zero Ultraft 配方与自动合成](/docs/api/zero-ultraft/recipes)。上面的原版配方只需要 Core。
 
 ## 说明
 
@@ -204,5 +204,7 @@ JSON 解析器把文档嵌套限制在 64 层、输入限制在 1 MiB；编码�
 - `Items.encode` 用于持久化，不适合直接发送给客户端。
 
 [构建并持久化物品](/docs/guides/items) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/items.md</include>
 
 **相关文档** · [渲染与保存物品](/docs/guides/items) · [注册合成配方](/docs/guides/recipes)

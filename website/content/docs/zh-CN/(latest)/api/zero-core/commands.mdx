@@ -3,7 +3,7 @@ title: "命令接口"
 description: "核对路由语法、参数默认值和执行策略。"
 ---
 
-`@Command` 声明命令根，`@Subcommand` 声明路由。`@Cooldown(3)` 中的数值以秒计。使用命名提供器时，时长到执行时才确定。需要同时限制冷却和并发时，先核对检查顺序。
+`@Command` 指定根命令，`@Subcommand` 匹配余下的输入。需要从输入中获取参数时，用 `@Arg` 明确标记，即使该类型也可以表示发送者。
 
 ## 最小用法
 
@@ -16,7 +16,19 @@ public void where(Player player) {
 }
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/commands.md</include>
+## 签名与行为 [#signatures]
+
+`@Arg`
+
+```text
+String value() default "";
+String defaultValue() default "";
+String suggest() default "";
+```
+
+以上是 `@Arg` 的三个属性。对 `buy <item> [amount]`，数量参数可写成 `@Arg(value = "amount", defaultValue = "1") int amount`。默认值按参数类型解析，补全建议不会限制输入值。
+
+[编写命令路由](/docs/guides/commands)
 
 ## `@Command`
 
@@ -204,5 +216,7 @@ builder.suggestion("homes", (sender, prefix) ->
 命令方法执行失败时，日志会记录 `ZERO-1106`，发送者会收到 `command.error`。参数绑定、权限和发送者检查失败会带着对应错误码发送 `command.error`，但不会记为执行失败。每次 Tab 补全最多返回 50 个候选项。
 
 [构建并测试命令](/docs/guides/commands) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/commands.md</include>
 
 **相关文档** · [注册命令](/docs/guides/commands) · [错误码目录](/docs/troubleshooting/codes)

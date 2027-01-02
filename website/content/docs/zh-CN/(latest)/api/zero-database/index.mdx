@@ -1,9 +1,11 @@
 ---
-title: "数据库 API"
+title: "Zero Database"
 description: "后端创建、迁移与事务契约。"
 extension: zero-database
 ---
 
-可选构件 `zero-database` 提供后端与迁移类型。驱动和连接源由插件管理。实体与查询的共享契约请回到 Core 查阅。
+接入连接池或客户端时，从[后端与迁移接口](/docs/api/zero-database/database)开始。驱动由插件提供，停用时要等 Zero 关闭完成再释放连接源。
+
+实体映射、查询构建器与分页见 [Core 数据接口](/docs/api/zero-core/data)。需要跟着示例操作时，先[连接数据库](/docs/guides/data/backends)，再执行迁移。
 
 <include cwd>content/generated-assets/api-catalog/zh-CN/zero-database-summary.md</include>

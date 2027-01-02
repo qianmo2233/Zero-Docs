@@ -3,7 +3,7 @@ title: "消息与文本"
 description: "查阅文本工厂、占位符与语言选择。"
 ---
 
-外部输入用 `Text.plain`，需要按接收者语言渲染时通过 `Messages` 解析目录键。命令注解和消息参数虽都叫 `Arg`，导入的类型不同。
+消息键用来定位模板，文本参数在渲染时提供值。显示普通字符串时用 `Text.plain`。需要为接收者分别选择语言时，把消息键交给 `Messages`。
 
 ## 最小用法
 
@@ -13,7 +13,17 @@ description: "查阅文本工厂、占位符与语言选择。"
 zero.messages().send(player, zero.messages().key("spawn.success"));
 ```
 
-<include cwd>content/generated-assets/api-catalog/zh-CN/messages.md</include>
+## 签名与行为 [#signatures]
+
+`dev.akinova.zero.kernel.text.Arg`
+
+```text
+static Arg string(String name, String value)
+```
+
+`dev.akinova.zero.kernel.text.Arg.string("name", name)` 会把普通文本填入 `<name>`。另一个同名的[命令注解](/docs/api/zero-core/commands#arg)负责绑定 Java 参数。在同一个类里使用两者时，至少有一个要写完整包名。
+
+[翻译购买消息](/docs/guides/messages)
 
 ## `Messages`
 
@@ -148,5 +158,7 @@ builder.localeResolver(audience ->
 </Callout>
 
 [安装消息目录并翻译消息](/docs/guides/messages) · [API 参考](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/messages.md</include>
 
 **相关文档** · [发送本地化消息](/docs/guides/messages)

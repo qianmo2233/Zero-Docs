@@ -1,11 +1,13 @@
 ---
 title: "兼容性与限制"
-description: "按服务端版本、加载方式和存储保证核对部署条件。"
+description: "部署 Zero 0.13.0 前核对服务端、依赖来源和持久化保证。"
 sectionExtensions:
   optional-database-backends: zero-database
 ---
 
-迁移服务器前先比较 Java 基线、Zero 的加载来源和数据落盘方式，再核对编译时用到的实验性 API。以下约定适用于 Zero 0.13.0。
+Java 构建成功说明编译时能找到依赖。部署还取决于启动服务端的 JVM、实际加载的 Zero 版本和存储后端的能力。更改其中一项之前，先核对这些条件。
+
+新插件可以从[安装](/docs/getting-started/installation)开始。迁移已有服务器时，保留可以恢复的 JAR、配置和数据副本。
 
 ## 平台基线 [#1-platform-baseline]
 
@@ -25,6 +27,12 @@ sectionExtensions:
 验证分为两层。smoke 脚本每次都会构建并验证自包含的演示 bundle；只有在配置了服务端下载地址时，脚本才会真正启动该服务端，等待 smoke 命令输出 `ZERO-SMOKE OK`，并要求干净停服。缺少下载地址时会明确标记真实服务器步骤被跳过，而不是静默通过。因此，仅凭构建通过无法确认某个特定的服务端程序已实际运行过测试。0.10.0 审计还分别在 Paper `26.3.build.258` 与 Folia 26.3 build 31 上运行了该 bundle；这些运行覆盖的范围见[基准记录](https://github.com/qianmo2233/Zero/blob/main/docs/benchmarks.md)。对于可选的数据库产物，SQLite 由实跑测试覆盖；MySQL、PostgreSQL 与 MongoDB 仅在单元/夹具测试层面验证。
 
 Folia 使用相同的 API 和不同的运行时后端。`Scheduler.sync` 将任务提交给全局区域调度器，`Scheduler.runAsync*` 使用异步调度器。`zero.executors()` 在此基础上提供显式的区域和实体上下文；实体和区域的线程归属规则仍然有效，使用 executor 也不会让跨区域或全局状态变得安全。声明 `folia-supported: true` 前，请先阅读 [Folia 与区域调度](/docs/guides/folia)。
+
+## 对照构建环境与运行环境 [#try-it]
+
+对照项目里的 `mvn --version` 和服务端启动日志中的 Java 版本。检查部署包里的重定位类，或核实外部解析得到的构件。最后在测试副本上保存一条记录并正常重启。
+
+使用 Folia 时，再做一次跨区域操作。仅验证启动成功无法覆盖这条路径。
 
 ## 接入方式 [#3-access-modes]
 

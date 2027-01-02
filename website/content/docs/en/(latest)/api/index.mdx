@@ -1,16 +1,17 @@
 ---
-title: "Technical reference"
-description: "Find a contract by module or check a deployment limit."
+title: "API reference"
+description: "Choose a module or search by name, Java package, kind or topic. Select a type to read its contract."
 ---
-
-Follow the type you import. `Repository` and `QueryBuilder` belong to Core even if the records live in MySQL. For JDBC connections and explicit migrations, open Zero Database. Each catalog links the public type to its source declaration.
 
 ## Modules
 
-- [Zero Core](/docs/api/zero-core) — Entry points, services and public value types.
-- [Database API](/docs/api/zero-database) — Backend creation, migration and transaction contracts.
+The index includes nested types. Enter `@Arg` to find the command annotation or `kernel.text.Arg` for a message placeholder. A filtered result includes the package and a link to its Java source.
+
+- [Zero Core](/docs/api/zero-core) defines the plugin entry points, commands, configuration, messages, items, UI, execution and repository interfaces. `Repository` belongs here even when backed by MySQL.
+- [Zero Database](/docs/api/zero-database) supplies database backends, migrations and transaction support. Look here when choosing a driver or opening a connection.
+- [Zero Ultraft](/docs/api/zero-ultraft) controls ingredient costs, custom results and automation on specific machines.
+- [Zero Particle](/docs/api/zero-particle) builds animations, edits active playbacks and controls how gameplay events replay.
 
 ## Deployment
 
-- [Compatibility and limits](/docs/api/compatibility) — Check a deployment against supported versions and storage guarantees.
-- [Capacity planning](/docs/api/capacity) — Measure reload, persistence and item size against your workload.
+Check [compatibility](/docs/api/compatibility) before changing your runtime or packaging. Use [capacity planning](/docs/api/capacity) to estimate how your data affects startup and saves. For a diagnostic number, search the [error directory](/docs/troubleshooting/codes).

@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sections } from '../docs.config.mjs';
+import { readingOrder, sections } from '../docs.config.mjs';
 import { siteI18n } from '../lib/locales.mjs';
 import {
   MIN_ARCHIVED_VERSION,
@@ -140,7 +140,7 @@ for (const locale of siteI18n.languages) {
   const dir = join(root, staging, locale, version);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'meta.json'), JSON.stringify({
-    title: version, root: 'version', pagesIndex: 'index', pages: sections,
+    title: version, root: 'version', pagesIndex: 'index', pages: readingOrder(locale),
   }, null, 2) + '\n');
   for (const [name, entry] of files) {
     const target = `${staging}/${locale}/${version}/${name}`;

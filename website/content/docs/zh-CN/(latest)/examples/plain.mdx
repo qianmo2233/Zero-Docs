@@ -1,11 +1,13 @@
 ---
 title: "Zero Plain"
-description: "显式注册命令和 YAML 配置，无需扫描包。"
+description: "用显式注册验证命令、YAML 配置和消息文件如何配合。"
 ---
 
-从主类中的构建器调用开始，查看插件如何持有已激活的实例。一条问候命令就能验证命令、配置和消息目录是否都接入成功。
+先打开主类。它仍然继承 `JavaPlugin`。构建器按类声明命令和配置，所以扫描数量为零是正常结果。顺着构造器参数读到问候方法，就能看到回复所需的值来自哪里。
 
-[打开示例工程](https://github.com/qianmo2233/Zero/tree/main/examples/zero-plain)
+完成[接入已有插件](/docs/getting-started/progressive-adoption)后可以用这个工程继续练习。这里的命令是 `/greet`，入门教程使用的是 `/hello`。
+
+[打开示例工程](https://github.com/qianmo2233/Zero/tree/0.13.0/examples/zero-plain)
 
 ## 前置条件
 
@@ -14,25 +16,26 @@ description: "显式注册命令和 YAML 配置，无需扫描包。"
 - 一台 Paper `26.3` 测试服务器；前几步用控制台即可，游戏内可用 `/greet Alex` 体验。
 - 首次构建需要访问 PaperMC 仓库和 Maven Central。
 
+## 构建示例并组装本地测试 JAR
+
+示例 POM 以 `provided` 作用域声明 `dev.akinova:zero-paper:0.13.0`，没有 Shade 插件，`plugin.yml` 也没有 `libraries` 条目。在仓库根目录使用 JDK 25 的 `jar`：
+
+```bash
+./mvnw -B -ntp install
+./mvnw -B -ntp -f examples/zero-plain/pom.xml clean package
+out=examples/zero-plain/target
+jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.13.0.jar \
+    --dir "$out/zero" dev/akinova/zero
+jar --create --file "$out/zero-plain-local.jar" \
+    -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
+jar tf "$out/zero-plain-local.jar"
+```
+
+第一条命令把当前检出安装为本地 `dev.akinova:zero-paper:0.13.0`；若该产物已安装可跳过。确认列表包含 `plugin.yml`、`messages/en.yml`、`com/example/zeroplain/PlainPlugin.class` 和 `dev/akinova/zero/Zero.class`。测试包保留 Zero 的原始包名，请只在自建测试服务器使用。分发插件请使用 [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade)；若想让 Paper 解析 Zero，请查看 [Paper libraries 示例](/docs/examples/libraries)。
+
+## 在 Paper 测试服上运行
+
 <Steps>
-  <Step title="构建示例并组装本地测试 JAR">
-
-    示例 POM 以 `provided` 作用域声明 `dev.akinova:zero-paper:0.13.0`，没有 Shade 插件，`plugin.yml` 也没有 `libraries` 条目。在仓库根目录使用 JDK 25 的 `jar`：
-
-    ```bash
-    ./mvnw -B -ntp install
-    ./mvnw -B -ntp -f examples/zero-plain/pom.xml clean package
-    out=examples/zero-plain/target
-    jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.13.0.jar \
-        --dir "$out/zero" dev/akinova/zero
-    jar --create --file "$out/zero-plain-local.jar" \
-        -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
-    jar tf "$out/zero-plain-local.jar"
-    ```
-
-    第一条命令把当前检出安装为本地 `dev.akinova:zero-paper:0.13.0`；若该产物已安装可跳过。确认列表包含 `plugin.yml`、`messages/en.yml`、`com/example/zeroplain/PlainPlugin.class` 和 `dev/akinova/zero/Zero.class`。测试包保留 Zero 的原始包名，请只在自建测试服务器使用。分发插件请使用 [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade)；若想让 Paper 解析 Zero，请查看 [Paper libraries 示例](/docs/examples/libraries)。
-
-  </Step>
   <Step title="部署并启动服务器">
 
     停止服务器，只把 `examples/zero-plain/target/zero-plain-local.jar` 放入 `plugins/`，然后启动 Paper `26.3`。
@@ -65,7 +68,7 @@ description: "显式注册命令和 YAML 配置，无需扫描包。"
 
 ## 了解代码
 
-[PlainPlugin.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-plain/src/main/java/com/example/zeroplain/PlainPlugin.java) 在启用 Zero 前复制英文消息目录，显式构建实例，并在 `onDisable()` 中关闭它：
+[PlainPlugin.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-plain/src/main/java/com/example/zeroplain/PlainPlugin.java) 在启用 Zero 前复制英文消息目录，显式构建实例，并在 `onDisable()` 中关闭它：
 
 ```java
 zero = Zero.builder(this, PaperPlatform.create(this))
@@ -74,13 +77,17 @@ zero = Zero.builder(this, PaperPlatform.create(this))
         .enable();
 ```
 
-[PlainConfig.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-plain/src/main/java/com/example/zeroplain/PlainConfig.java) 声明 `plain.yml` 和一个类型化条目 `greet.announce`。模型在激活期间绑定并注册为 bean，因此 [GreetCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-plain/src/main/java/com/example/zeroplain/GreetCommand.java) 可以在构造器中同时请求 `Messages` 与 `PlainConfig`。命令使用 `@Subcommand("<name>")` 和 `@Sender CommandSender`，因此控制台和玩家都能执行。消息目录在运行时从插件数据文件夹读取，而不是从 JAR 读取，这就是 `PlainPlugin` 在 `enable()` 前调用 `saveResource` 的原因。
+[PlainConfig.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-plain/src/main/java/com/example/zeroplain/PlainConfig.java) 声明 `plain.yml` 和一个类型化条目 `greet.announce`。模型在激活期间绑定并注册为 bean，因此 [GreetCommand.java](https://github.com/qianmo2233/Zero/blob/0.13.0/examples/zero-plain/src/main/java/com/example/zeroplain/GreetCommand.java) 可以在构造器中同时请求 `Messages` 与 `PlainConfig`。命令使用 `@Subcommand("<name>")` 和 `@Sender CommandSender`，因此控制台和玩家都能执行。消息目录在运行时从插件数据文件夹读取，而不是从 JAR 读取，这就是 `PlainPlugin` 在 `enable()` 前调用 `saveResource` 的原因。
 
 ### 尝试发现机制
 
 把两条声明替换为 `.scan("com.example.zeroplain")` 后重新检查。生命周期仍由插件手动管理，但启动摘要会报告扫描到的类，并在包中发现 `GreetCommand` 和 `PlainConfig`。
 
 如果改用 `ZeroPlugin`，请删除 `onEnable()`/`onDisable()`，把 `saveResource` 调用和其他 builder 调用移入 `configure(ZeroBuilder)`（它在激活前执行），并继承 `ZeroPlugin`。此后生命周期、主类包扫描和关闭都由 Zero 管理。两种方式的取舍见[渐进式接入](/docs/getting-started/progressive-adoption)。
+
+## 追踪问候语 [#try-it]
+
+先执行 `/greet Alex`，再执行 `/greet Sam`。如果只有名字发生变化，参数绑定已经生效。在插件数据目录中查找 `plain.yml` 和 `messages/en.yml`，先备份，再对照修改前后的问候语。
 
 ## Folia
 

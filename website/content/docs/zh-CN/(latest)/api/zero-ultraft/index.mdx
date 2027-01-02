@@ -1,0 +1,18 @@
+---
+title: "Zero Ultraft"
+description: "自定义配方消耗、动态产物和设备授权。"
+extension: zero-ultraft
+---
+
+工作站自带的规则够用时，使用 [Core 原版配方](/docs/api/zero-core/items#recipes)。工具要留在格子里、产物取决于玩家身份，或只有指定设备可以执行配方时，再接入 Ultraft。
+
+把 `dev.akinova:zero-ultraft` 和同版本的 `zero-paper` 一起打包，使用相同的重定位前缀。在 `ZeroPlugin.configure` 中或调用 `ZeroBuilder.enable()` 之前选择一种注册方式。
+
+| 注册方式 | 适用场景 |
+| --- | --- |
+| `builder.recipeExtension(Ultraft.extension())` | 所有规则都在配方构建器中声明。 |
+| 先创建 `Ultraft machines = Ultraft.machines()`，再调用 `builder.recipeExtension(machines)` | 需要设备默认值、型号解析器或[运行时绑定](/docs/api/zero-ultraft/recipes#ultraft)。插件运行期间保留这个实例。 |
+
+[编写配方](/docs/guides/recipes#ultraft) · [授权自动合成器](/docs/guides/machines) · [运行示例](/docs/examples/ultraft)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/zero-ultraft-summary.md</include>

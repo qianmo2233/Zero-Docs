@@ -3,7 +3,7 @@ title: "Selections"
 description: "Compare live membership, snapshots and handles."
 ---
 
-A snapshot fixes which members were selected. It cannot guarantee a player is still online. Check the handle again before applying an action to the server object.
+The live selection describes a query. A terminal operation evaluates it. A snapshot remembers the members at that instant while handles let you check whether a member is still available later.
 
 ## Minimal use
 
@@ -13,7 +13,17 @@ Here center is a loaded location. Capture membership on the global thread. Copy 
 var nearby = zero.selection().playersNear(center, 10).snapshot();
 ```
 
-<include cwd>content/generated-assets/api-catalog/en/selection.md</include>
+## Signatures and behavior [#signatures]
+
+`SelectionService`
+
+```text
+LiveSelection<Player> playersNear(Location anchor, double radius)
+```
+
+Pass an anchor with a world and a radius in blocks. Results are ordered by distance, then UUID. A saved snapshot cannot guarantee an online player. Resolve the handle again before acting on a delayed result.
+
+[Compare live results and snapshots](/docs/guides/selection)
 
 ## `SelectionService`
 
@@ -143,5 +153,7 @@ thread rules.
 - The interfaces are not intended to be implemented outside the library.
 
 [Select nearby players and capture a snapshot](/docs/guides/selection) · [API reference](/docs/api/zero-core)
+
+<include cwd>content/generated-assets/api-catalog/en/selection.md</include>
 
 **Related pages** · [Select nearby players](/docs/guides/selection)

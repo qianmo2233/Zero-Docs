@@ -1,12 +1,14 @@
 ---
 title: "Apply a schema migration"
-description: "Create a table on first use and verify that a second run leaves it alone."
+description: "Create a schema once, verify its history and test a second run."
 extension: zero-database
 ---
 
-Follow [Connect a database](/docs/guides/data/backends) to include `dev.akinova:zero-database` at the same version as `zero-paper` and supply the matching driver.
+Opening a repository describes the records your plugin needs. The database still needs a matching schema. Give every change a version so you can tell which operations have already run.
 
-Opening a repository does not create its tables. Start with an empty SQLite file, or work on a restored copy of existing data. Stop other writers before a repair or rollback. Compare each entity field with its column before enabling player commands. Use the SQL or MongoDB example for your backend, then continue with package scanning.
+Start with a [working database connection](/docs/guides/data/backends), a matching version of `zero-database` and the appropriate driver. Back up existing data and run the first migration against a disposable copy.
+
+Stop other writers before repair or rollback. Check the schema against your entity fields before enabling player commands.
 
 ## Pick a starting state
 
@@ -259,6 +261,12 @@ protected void onZeroEnabled(Zero zero) {
 - Run migrations once per database, not once per server if several servers share it. Concurrent
   runners are safe by claim, but the 30-second wait and dirty-state rules make a single designated
   runner simpler to operate.
+
+## Verify the second run [#try-it]
+
+After a successful run, inspect the new table or collection and the migration history. Run the same migration set again against that namespace. An applied version should not perform the change twice.
+
+If the first attempt failed halfway, inspect the actual schema and history before retrying. Some engines commit schema changes outside the surrounding transaction.
 
 ## History, ordering and concurrency
 

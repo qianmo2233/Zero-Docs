@@ -1,9 +1,11 @@
 ---
-title: "Build HelloZero"
-description: "Run /hello Alex and verify a localized reply on Paper."
+title: "Create your first plugin"
+description: "Discover a command automatically with ZeroPlugin and test it on Paper."
 ---
 
-Your first acceptance test is a command that prints `Hello, Alex!`. Use the [Shade project](/docs/getting-started/installation) from the previous step. If you exported the example, compare the files below with your checkout and skip directly to [the build](#build-and-verify).
+Start with the [POM and plugin descriptor](/docs/getting-started/installation#package-zero-with-maven-shade). Three files turn this empty project into a working command. A message catalog holds the words, `HelloZero` prepares the catalog, and `HelloCommand` supplies the name.
+
+If you generated the project, [build it first](#build-and-verify). Then follow the files below to trace how `/hello Alex` becomes `Hello, Alex!`.
 
 ```text
 hello-zero/
@@ -151,22 +153,7 @@ cleanup. The latter receives the instance directly because the `zero()` accessor
 cleared. In commands and components, prefer constructor injection. Zero initializes each service
 when a declaration or accessor first needs it.
 
-| Goal | Follow-up |
-| --- | --- |
-| Add permissions, cooldowns or suggestions | [Commands](/docs/guides/commands) |
-| Validate YAML, save changes and reload bound models | [Configuration](/docs/guides/configuration) |
-| Localize greetings, titles and action bars | [Messages](/docs/guides/messages) |
-| Save player records or combine writes in a transaction | [Data](/docs/guides/data) |
-| Build an item, menu or form | [Items](/docs/guides/items) and [Menus and dialogs](/docs/guides/menus-and-dialogs) |
-| Run delayed or repeating tasks | [Scheduling](/docs/guides/scheduling) |
-| React to events or wait for the next click | [Listeners](/docs/guides/listeners) |
-| Return asynchronous work to a player's context | [Scheduling](/docs/guides/scheduling) and [Execution contexts](/docs/api/zero-core/execution) |
-| Watch state or load values asynchronously | [Signals](/docs/guides/signals) |
-| Find players, entities or loaded chunks | [Selection](/docs/guides/selection) |
-| Keep per-player state and release it on quit | [Resource scopes](/docs/guides/scopes#player-caches) |
-| Keep an existing `JavaPlugin` lifecycle | [Incremental adoption](/docs/getting-started/progressive-adoption) |
-| Port an UltiTools module | [Migration guide](/docs/migration/ultitools) |
-| Combine several features | [Cookbook](/docs/examples) |
+You can now [change the greeting](/docs/getting-started/next-steps) or use the [guide map](/docs/guides) to find a feature.
 
 ## Check the result
 

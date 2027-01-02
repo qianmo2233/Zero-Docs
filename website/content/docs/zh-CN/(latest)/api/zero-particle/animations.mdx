@@ -1,0 +1,55 @@
+---
+title: "动画与播放控制"
+description: "创建可复用效果，控制播放进度，决定回放时如何处理事件。"
+extension: zero-particle
+---
+
+## 最小用法
+
+[注册动画引擎](/docs/api/zero-particle)后，选择已加载的位置 `center`。从 `dev.akinova.zero.api.particle` 导入 `Particles`，从 Bukkit 导入 `Particle`，从 `dev.akinova.zero.particle` 导入 `ZeroParticle` 和 `EditablePlayback`。
+
+```java
+var halo = Particles.ring(Particle.FLAME).radius(2).samples(36);
+var effect = ZeroParticle.repeat(halo).everyTicks(4).durationTicks(40);
+EditablePlayback session = zero.particles().play(center, effect);
+```
+
+## `ZeroParticle`
+
+`extension()` 提供默认引擎工厂。使用 `extension(int liveParticles, int drawsPerTick, int eventHistory)` 设置单次播放的上限，三个值都必须为正。默认最多维护 8,192 个逻辑粒子，每刻渲染 4,096 颗，保留 65,536 个事件标识。达到渲染上限后，部分采样点可能被跳过。
+
+## `Animation`
+
+`repeat(effect)` 重复播放一个效果，`parallel(layers...)` 同时开始多层效果，`sequence(steps...)` 则依次播放。每次变换都会派生新定义，原定义可以继续复用。每次调用 `play` 都有独立的时间线。
+
+## `Part`
+
+通过 `parts()` 查找命名部件，用 `then` 组合路径以定位子部件。下面是独立示例，使用 `ZeroParticle` 和 `org.bukkit.Particle` 的静态导入。
+
+```java
+var effect = blackHole().edit(DISK.then(OUTER_EMITTER), e -> e.ratePerTick(1));
+var session = zero.particles().play(center, effect);
+session.replace(DISK, spiral(SNOWFLAKE));
+session.edit(tree -> tree.insertBefore(COLLAPSE, shockwave()));
+```
+
+## `EditablePlayback`
+
+任何线程都能提交控制操作。编辑失败时，原有定义和播放进度会保留。
+
+| 方法 | 行为 |
+| --- | --- |
+| `tick()` / `definition()` | 读取当前刻或效果定义。 |
+| `pause()` / `resume()` / `speed(factor)` | 单独控制本次播放，其他实例不受影响。 |
+| `edit(change)` / `replace(path, effect)` | 原子更新运行中的效果树，或替换指定部件。 |
+| `seekTicks(tick, policy)` | 调整播放进度。跳转不会撤销已经发生的世界变化。 |
+| `state()` / `failure()` / `unresolved()` | 查看播放状态、可能的失败原因，以及未完成或超时的碰撞检测次数。 |
+| `stop()` | 停止播放，已显示的粒子会自然消失。 |
+
+## `ReplayPolicy`
+
+三种模式都会重放画面。`seekTicks(tick)` 默认使用 `DEDUPLICATE`，跳过已经派发的玩法事件。`PREVIEW` 暂停玩法回调，`RETRIGGER` 允许事件再次触发。策略持续到下次跳转。
+
+[目标追踪与碰撞回调](/docs/guides/particles#animated) · [测试播放效果](/docs/examples/particles)
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/animations.md</include>

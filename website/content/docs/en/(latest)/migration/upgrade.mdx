@@ -1,15 +1,21 @@
 ---
 title: "Upgrade Zero"
-description: "Plan an upgrade, test it on a copy and keep a rollback path."
+description: "Test the target version on a copy before rolling it out."
 ---
 
-Choose the target version before editing your build. Keep `zero-paper` and all optional extensions on the same version.
+Write down the version actually running, then choose a target. The difference between them determines which changes to review. Keep `zero-paper` and all optional extensions on the same version.
+
+For 0.13.0, verify your [artifact source](/docs/getting-started/installation#resolve-the-dependency) first. A clean build machine cannot fetch this release from Maven Central.
 
 ## Establish a recovery point
 
 1. Record plugin, Zero, Java and server versions. Pause writes, copy the plugin JAR, configuration, catalogs and database, and rehearse restoring the copy on an isolated instance.
 2. Start at the next release after yours. Recompile before testing. An intermediate release’s packaging instructions may have been superseded.
 3. Compare cold start, reload, shutdown and restart with the baseline. If validation fails, pause writes and restore the matching plugin and data together.
+
+## Compare the same inputs [#try-it]
+
+Choose one populated database query, one command with an optional argument and one recipe used on your server. Capture the results before the upgrade. After switching JARs, repeat against a fresh copy of the same data and compare changes with the [release notes](/docs/migration/changes).
 
 ## Work through the releases in order
 

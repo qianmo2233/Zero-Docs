@@ -1,12 +1,21 @@
 ---
 title: "Troubleshooting"
-description: "Start with a symptom or go directly to a diagnostic code."
+description: "Find the last step that worked, then test one change."
 ---
 
-Save the first failure and identify the last successful step. If a write failed, stop further changes and copy the data directory before trying a repair. Remove credentials, player details and private paths from reports.
+For the first greeting to reach a player, Maven must build the JAR, Paper must load it, Zero must register the command and the message catalog must contain the requested key. Start at the first broken link.
 
 ## Choose a starting point
 
-- [Diagnose startup](/docs/troubleshooting/first-run) — Find the first failure between Maven resolution and the greeting.
-- [Recover from a failure](/docs/troubleshooting/errors) — Interpret aggregated diagnostics and decide whether a retry is safe.
-- [Error codes](/docs/troubleshooting/codes) — Match a ZERO code to its trigger and remedy.
+| What you observe | Check first |
+| --- | --- |
+| Maven cannot find an artifact | [Version and repository](/docs/troubleshooting/first-run#build-and-dependency) |
+| Paper rejects the JAR | [Descriptor, main class and class path](/docs/troubleshooting/first-run#server-load) |
+| The plugin starts, but `/hello` is unknown | [Registration and scan package](/docs/troubleshooting/first-run#command-missing) |
+| The reply is `hello.greeting` | [Files in the plugin’s data folder](/docs/troubleshooting/first-run#message-key-greeting) |
+| It only fails on Folia | [Scheduling and ownership](/docs/troubleshooting/first-run#folia) |
+| The log includes a `ZERO-` number | [Error codes](/docs/troubleshooting/codes) |
+
+## Recover without losing evidence
+
+Save the original exception and the complete diagnostic group. If a write failed, pause writes and back up the data before attempting a repair. Follow [recovery by failure stage](/docs/troubleshooting/errors) and repeat the same operation on a copy. Remove credentials, player details and private paths before sharing logs.

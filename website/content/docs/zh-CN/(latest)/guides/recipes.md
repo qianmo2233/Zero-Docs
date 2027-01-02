@@ -1,6 +1,6 @@
 ---
 title: "注册合成配方"
-description: "按原料消耗和产物规则选择原版配方或 Zero Ultraft。"
+description: "先注册原版工作站配方，再按需定制原料消耗和产物。"
 advancedExtension: zero-ultraft
 sectionExtensions:
   ultraft: zero-ultraft
@@ -8,7 +8,9 @@ sectionExtensions:
   test-ultraft: zero-ultraft
 ---
 
-工作站原本的消耗规则够用时，直接注册原版配方。如果工具需要留在格子里、扣除耐久，或产物要按玩家定制，再使用 Ultraft。两条路径对自动化的支持不同，需要分别检查手动合成和机器合成。
+一条配方要解决两个问题。放入的材料能否匹配？匹配之后工作站要扣除什么、产出什么？如果工作站原有的行为已经符合需求，从 Core 的原版配方开始。
+
+当工具需要保留、扣除耐久，或产物要按玩家定制时，再引入 Ultraft。先验证玩家手动合成，然后再决定是否允许[机器](/docs/guides/machines)执行。
 
 ## 给插件添加一条配方
 
@@ -40,19 +42,25 @@ public final class Swords {
 
 无标记的 `ItemSpec` 和直接传入的 `ItemStack` 精确匹配物品属性，忽略堆叠数量。直接传入 `Material` 时只检查材质。
 
+## 再合成一次 [#try-it]
+
+记下合成前的原料数量。查看预览，取走一次产物，再检查每个原料格。不要补料，接着尝试第二次合成。只看预览无法确认第二次合成是否应该成功。
+
+再拿掉一种原料重试。如果触发了别的配方，请换用独立的键和没有其他插件注册的材料组合来隔离测试。
+
 ## 手动管理和重载
 
 临时配方可在 Zero 启用后手动注册。配方键使用插件命名空间。同一条配方选择一种注册方式，重复注册会报错。
 
 ```java
-var spec = Recipes.furnace()
+var recipe = Recipes.furnace()
         .ingredient(Material.FLINT)
         .cookingTime(100)
         .experience(0.5f)
         .result(Material.IRON_NUGGET)
         .build();
-var handle = zero.recipes().register("festival/flint", spec);
-// 活动结束时移除
+var handle = zero.recipes().register("festival/flint", recipe);
+// When the event ends
 handle.close();
 ```
 
@@ -68,9 +76,9 @@ handle.close();
 var press = Ultraft.shapeless()
         .ingredient(Material.FLINT).consume(4)
         .ingredient(Material.STICK).keep()
-        .requirePlayer(p -> p.hasPermission("example.press"))
+        .requirePlayer(player -> player.hasPermission("example.press"))
         .result(Material.ARROW)
-        .playerResult((p, ctx) -> ctx.result().asQuantity(3))
+        .playerResult((player, ctx) -> ctx.result().asQuantity(3))
         .automation(machine -> machine
                 .require(ctx -> ctx.world().getName().equals("factory"))
                 .result(Material.ARROW))
@@ -109,4 +117,4 @@ var handle = zero.recipes().register("press", press);
 
 使用 [Ultraft 示例](/docs/examples/ultraft) 验证四枚燧石合成箭的配方。既检查箭的数量，也检查木棍是否留在合成栏里。重载后再试一次。
 
-**相关文档** · [物品与配方接口](/docs/api/zero-core/items) · [Zero Ultraft](/docs/examples/ultraft)
+**相关文档** · [物品与配方接口](/docs/api/zero-core/items) · [Zero Ultraft API](/docs/api/zero-ultraft/recipes) · [示例插件](/docs/examples/ultraft)

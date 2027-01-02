@@ -1,9 +1,11 @@
 ---
 title: "选择插件入口"
-description: "结合生命周期控制与依赖加载方式选择接入方案。"
+description: "分别选择谁管理插件生命周期，以及由谁加载 Zero 类。"
 ---
 
-谁负责启用插件，谁提供依赖类，是两个独立决定。保留 JavaPlugin 生命周期时可以把库打入插件。只要 Paper 在加载主类前能解析依赖，也可以继承 ZeroPlugin。
+保留原来的 `JavaPlugin`，依然可以把 Zero 一起打进一个 JAR。继承 `ZeroPlugin` 时，也可以让 Paper 提供依赖，前提是它能在加载主类前解析 Zero。
+
+选择时先区分两个问题。**谁来启用和关闭 Zero？** 可以是你自己的主类，也可以是基类。**谁提供 Zero 的类？** 可以是打包后的插件，也可以是服务端的类加载器。前者由 Java 代码决定，后者由构建文件和插件描述文件决定。
 
 ## 选择入口
 
@@ -22,6 +24,10 @@ public class MyPlugin extends ZeroPlugin {}
 普通 `JavaPlugin` 调用 `Zero.builder(this, PaperPlatform.create(this))`，并负责自己的
 [激活与清理](/docs/concepts/lifecycle)；也可以实现 `PlatformFactory` 以继续使用单参数 `Zero.builder(this)`。两种方式都会为单个插件实例解析一个 `Platform`。请在 `onEnable` 中创建平台：在 Folia 上，后端会把创建平台的那个线程视为启用线程。自定义实现可将任意 `Platform` 传入 `Zero.builder(this, platform)`，或重写
 `ZeroPlugin.platform()`；[自定义平台指南](/docs/guides/platforms)说明了工厂调用和清理约定。
+
+## 分开验证两个选择 [#try-it]
+
+启动前无法加载 `ZeroPlugin`，先查类路径。插件已经启动却没有发现命令，先查扫描范围和显式声明。前一种情况打开[构建产物](/docs/getting-started/installation)，后一种情况检查[构建器](/docs/api/zero-core/entry)。
 
 ## 让 Zero 保持为插件私有依赖
 
