@@ -1,0 +1,232 @@
+---
+title: "注册命令"
+description: "为玩家命令绑定参数、检查权限并限制重复执行。"
+---
+
+把命令根交给一个注册者。由 Zero 注册 `/shop` 时，别再把它写入 `plugin.yml`。使用 `ZeroPlugin` 时把处理类放在主类所在包之下，手动管理时在激活前显式声明。先以玩家身份测试无参调用，再为写入操作加权限。
+
+## 最小的可用命令
+
+```java
+@Command(name = "shop", description = "Open the shop")
+public final class ShopCommand {
+
+    @Subcommand("")
+    public void root(Player player) {
+        player.sendMessage("Welcome to the shop.");
+    }
+}
+```
+
+这里有三件事会自动完成：
+
+1. **发现**：`ZeroPlugin` 扫描插件主类所在包，找到带有 `@Command` 的 `ShopCommand`。
+2. **编译**：每个 `@Subcommand` 方法都成为一条路由。空路由 `""` 是命令根，因此 `/shop` 会调用 `root`。
+3. **注入**：命令类由容器创建，构造器可以接收组件、服务、`Zero`、`Messages`、`Scheduler` 和其他已注册对象。
+
+命令类不需要标记 `@Component`。`@Command` 已足够，命令仍可使用构造器注入。
+
+## 为购买预览绑定参数
+
+用下面的版本替换前面的 `ShopCommand`。不要同时注册两个相同根名。
+
+<Steps>
+  <Step>
+    **声明命令类。**
+
+    下面的类预览订单，并为管理员提供重载路由。回复前会校验数量。将文件放在插件包中，并让 package 声明位于 imports 前。
+
+    ```java
+    import dev.akinova.zero.Zero;
+    import dev.akinova.zero.kernel.command.annotation.Arg;
+    import dev.akinova.zero.kernel.command.annotation.Command;
+    import dev.akinova.zero.kernel.command.annotation.Cooldown;
+    import dev.akinova.zero.kernel.command.annotation.Subcommand;
+    import org.bukkit.Material;
+    import org.bukkit.command.CommandSender;
+    import org.bukkit.entity.Player;
+
+    @Command(
+            name = "shop",
+            aliases = {"s"},
+            permission = "shop.use",
+            description = "Preview an order")
+    public final class ShopCommand {
+        private final Zero zero;
+
+        public ShopCommand(Zero zero) {
+            this.zero = zero;
+        }
+
+        @Subcommand(value = "buy <item> [amount]", description = "Preview a purchase")
+        @Cooldown(3)
+        public void buy(Player player,
+                        @Arg(value = "item", suggest = "materials") Material item,
+                        @Arg(value = "amount", defaultValue = "1") int amount) {
+            if (!item.isItem() || amount < 1 || amount > 64) {
+                player.sendMessage("Choose an item and a quantity from 1 to 64.");
+                return;
+            }
+            player.sendMessage("Preview: " + amount + " x " + item.name());
+        }
+
+        @Subcommand(
+                value = "reload",
+                permission = "shop.admin",
+                requireOp = true,
+                description = "Reload configs and messages")
+        public void reload(CommandSender sender) {
+            var report = zero.reload();
+            sender.sendMessage("Reloaded " + report.configs() + " configs. Failures: "
+                    + report.failures().size());
+            report.failures().forEach(d -> zero.logger().warning(d.format()));
+        }
+    }
+    ```
+  </Step>
+  <Step>
+    **授予权限并预览订单。**
+
+    给玩家 `shop.use`，然后运行 `/shop buy diamond 3` 或别名 `/s buy diamond 3`。由于没有声明命令根路由，`/shop` 不带参数会显示自动生成的帮助。`/shop buy` 也会显示帮助：必填的 `<item>` 缺失，没有路由匹配。
+  </Step>
+  <Step>
+    **检查管理员路由。**
+
+    授予 `shop.admin` 并将发送者设为 OP。`/shop reload` 会重载消息目录和已绑定配置；即使拥有 `shop.admin`，非 OP 仍会被拒绝，因为 `requireOp = true` 追加了 OP 要求。实际购买涉及订单和余额，请看[数据](/docs/guides/data)。
+  </Step>
+</Steps>
+
+## 冷却
+
+```java
+@Subcommand("buy <item>")
+@Cooldown(3)   // three seconds
+public void buy(Player player, @Arg("item") Material item) { ... }
+```
+
+- 冷却按发送者、根命令和路由分别计算并保存在内存中：重启后清空，别名与根命令共享冷却记录（key 中包含根名）。
+- 参数绑定成功后、调用方法前开始计时。解析错误不消耗冷却，但方法里的业务拒绝仍会消耗。
+- 拒绝调用时会发送带有 `seconds` 占位符的 `command.cooldown`，`seconds` 向上取整到整秒。
+- `@Cooldown` 只能二选一：正数 `value` 或 `key`。两者同时出现、都没有、负数，或 key 从未在 builder 上注册，都会在激活时作为声明错误报告；重复调用 `builder.cooldown` 注册同一 key 会抛出 `IllegalArgumentException`。可配置时长使用 `@Cooldown(key = "...")`：
+
+```java
+@Subcommand("buy <item>")
+@Cooldown(key = "shop.buy-cooldown")
+public void buy(Player player, @Arg("item") Material item) { ... }
+```
+
+```java
+@Override
+protected void onZeroEnabled(Zero zero) {
+    this.config = zero.config(ShopConfig.class);
+}
+
+@Override
+protected void configure(ZeroBuilder builder) {
+    builder.cooldown("shop.buy-cooldown", () -> config.buyCooldownSeconds());
+}
+```
+
+`config` 是插件中的 `ShopConfig` 字段，`buyCooldownSeconds()` 是插件提供的取值方法。Zero 在**每次到达冷却检查的调用**都会读取提供器，因此重载后新值立即生效。小于等于零的值会禁用本次冷却。若提供器抛出异常，本次调用会被拒绝并记录 `ZERO-1106`，不会写入冷却时间。`onZeroEnabled` 在绑定完成后、命令运行前设置字段。
+
+## 并发使用限制
+
+`@UsageLimit` 会阻止同一路由在尚未结束时被再次调用，默认作用域为 `UsageLimit.Scope.SENDER`：
+
+```java
+@Subcommand("rebuild")
+@UsageLimit(UsageLimit.Scope.SENDER)   // one per sender
+public void rebuild(CommandSender sender) { ... }
+
+@Subcommand("recount")
+@UsageLimit(UsageLimit.Scope.ALL)      // one across every sender
+public void recount(CommandSender sender) { ... }
+```
+
+拒绝时会立即发送带 `command` 和 `route` 占位符的 `command.busy`，不会排队，本次调用按已处理计。它适用于不能重复执行的昂贵操作，不是通用锁。保护会在 `finally` 中释放，所以命令抛错也不会永久卡住。异步路由的保护会一直持有到异步方法体结束；同一发送者（或在 `ALL` 作用域下任意发送者）在方法体内部重入同一路由会被拒绝，而不是死锁。
+
+并发限制检查发生在冷却检查之前，因此并发拒绝不会消耗冷却。对 `SENDER` 而言控制台也是普通发送者；`ALL` 会在任一调用运行期间排除所有发送者。
+
+## 异步命令
+
+Paper 上的同步路由运行在服务端线程。处理导出等阻塞操作时，先注入 `Scheduler` 和 `Messages`，在服务端线程准备不可变数据，再交给工作线程处理。`@Async` 路由会被派发到工作线程；下面的 `writeCsv()` 只访问事先准备好的数据副本。
+
+```java
+@Subcommand("export")
+@Async
+public void export(@Sender CommandSender sender) {
+    Path file = writeCsv();                        // safe: blocks; no server state
+    scheduler.sync(() -> messages.send(sender, Text.plain("Wrote " + file)));
+}
+```
+
+需要注意：
+
+- 异步工作开始前会向执行者发送 `command.processing`。它是普通消息目录 key，可以覆盖以本地化或改写文案。
+- 参数在异步任务开始前已完成绑定，因此方法体中已有类型化参数；绑定失败会立即返回，不会启动任务。传入方法的 `CommandContext` 在方法体运行期间具有 `ASYNC` 亲和性。
+- `@UsageLimit` 会一直持有到异步方法体结束，而不是方法返回调度器时。
+- 异步方法体抛出的异常会被捕获、记录为 `ZERO-1106`，并在**服务端线程**通过 `scheduler.sync(...)` 发送 `command.error` 回执。可预期的失败应在方法体内捕获，并在服务端线程发送消息，例如通过 `scheduler.sync(...)`。
+- 未完成的异步任务归属于已安装的命令根：卸载该命令或关闭 Zero 时会取消它们。
+
+<Callout type="warn" title="异步方法体不在服务端线程">
+不要在异步代码中调用 `world.setBlock`、`player.getInventory()`、UI 或 Selection。把 Paper 操作（包括向玩家发送消息）放到 `scheduler.sync(...)` 中执行。在 [Folia](/docs/guides/folia) 上它只会切到全局线程，玩家和区域归属仍需要各自的切回。
+</Callout>
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 为命令添加带类型的参数和输入建议 [#case-typed-args]
+
+```java
+@Subcommand(value = "give <player> <item> [amount]", permission = "shop.give")
+public void give(
+        Player sender,
+        @Arg(value = "player", suggest = "players") Player target,
+        @Arg(value = "item", suggest = "materials") Material item,
+        @Arg(value = "amount", defaultValue = "1") int amount) {
+    if (!item.isItem() || item.isAir() || amount < 1 || amount > item.getMaxStackSize()) {
+        sender.sendMessage("Choose a valid item and stack size.");
+        return;
+    }
+    var leftovers = target.getInventory().addItem(new ItemStack(item, amount));
+    sender.sendMessage(leftovers.isEmpty() ? "Delivered" : "Some items did not fit");
+}
+```
+
+参数类型决定命令执行者（`Player`、`ConsoleCommandSender` 或 `CommandSender`）；`@Arg` 标记目标参数，`suggest` 只负责补全输入，因此权限和取值检查仍需写在方法中。`players`、`worlds`、`materials` 和 `booleans` 是内置建议键；自定义键用 `builder.suggestion("homes", provider)` 注册。`defaultValue` 是交给同一解析器的源文本。扣款前请先处理背包只能放入部分物品的情况。
+
+### 用命令重置冷却时间 [#case-reset-cooldown]
+
+`@Cooldown` 有字面量形式（`@Cooldown(3)`，即三秒）和由 `builder.cooldown(...)` 提供数值的键控形式，两者都没有按玩家重置的接口。若管理员需要清除某位玩家的计时器，请在命令类中自行维护计时。
+
+```java
+private final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
+
+@Subcommand("claim")
+public void claim(Player player) {
+    long now = System.nanoTime();
+    UUID id = player.getUniqueId();
+    Long previous = lastUse.get(id);
+    if (previous != null && now - previous < Duration.ofSeconds(30).toNanos()) {
+        player.sendMessage("Please wait before claiming again.");
+        return;
+    }
+    lastUse.put(id, now);
+    player.sendMessage("Claim accepted");
+}
+
+@Subcommand(value = "reset <player>", permission = "shop.cooldown.reset")
+public void reset(CommandSender sender, @Arg("player") Player target) {
+    lastUse.remove(target.getUniqueId());
+    sender.sendMessage("Cooldown cleared");
+}
+```
+
+在 Folia 上，不同区域线程可能并发执行命令，`ConcurrentHashMap` 可以保证映射安全。条目在同一次运行期间跨重连保留，重启后清空；长期运行的服务器应定期清理过期条目，或把映射移入带保留策略的服务。
+
+## 验证结果
+
+在 [Zero Demo](/docs/examples/demo) 中用同一玩家在三秒内连续执行两次 `/spawn`。第一次传送，第二次应收到冷却提示。再在冷却期内试试别名 `/hub`，确认两者共享冷却。源码见 [SpawnCommand](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SpawnCommand.java)。
+
+**相关文档** · [命令接口](/docs/api/zero-core/commands) · [错误码目录](/docs/troubleshooting/codes) · [Zero Demo](/docs/examples/demo)

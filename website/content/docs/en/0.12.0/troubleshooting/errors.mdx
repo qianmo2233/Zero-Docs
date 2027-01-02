@@ -1,0 +1,293 @@
+---
+title: "Recover from a failure"
+description: "Interpret aggregated diagnostics and decide whether a retry is safe."
+---
+
+The first code is a starting point. Inspect the full set of diagnostics from that attempt before restarting. If a reload failed, check which values remained active before saving anything back to disk.
+
+## Reading an aggregated exception
+
+`ZeroPlugin` propagates startup failures to the server. Several errors from one validation pass may
+appear in the same exception. For example, two invalid fields in one document can produce this
+output.
+
+```text
+2 declaration error(s):
+ZERO-2102 plugins/UltiShop/config.yml:shop.max-items: expected 1..64, got 128
+ZERO-2102 plugins/UltiShop/config.yml:shop.name: must not be empty
+```
+
+The header always says `declaration error(s)`, even when the diagnostics are configuration or
+command errors. Read the exception message once, or use `diagnostics()` to inspect its entries in
+code.
+
+Read it as a work list:
+
+1. **Code** — the segment tells you the area; see the table below. Look the code up in the
+   [error catalog](/docs/troubleshooting/codes) when the message alone is not enough.
+2. **Location** — the class/method or `file:path` that owns the problem.
+3. **Message** — the specific rule. It is written to be actionable, not to be searched for.
+4. **Count** — fix all listed issues. Later validation steps may surface further issues on restart.
+
+| Prefix | Area | Codes |
+| --- | --- | --- |
+| `ZERO-11xx` | command declaration, binding and execution | 1100–1106 |
+| `ZERO-12xx` | command installer lifecycle | 1201 |
+| `ZERO-21xx` | configuration binding, validation and writing | 2101–2103 |
+| `ZERO-31xx` | JSON data store and database backends | 3101–3112 |
+| `ZERO-41xx` | container, injection, player caches and schedules | 4101–4105 |
+| `ZERO-42xx` | signals | 4201–4207 |
+| `ZERO-43xx` | scoped inventories, storage and recovery | 4301–4305 |
+| `ZERO-50xx` | lifecycle, selection, execution, scopes, catalogs and UI | 5001–5008 |
+
+`ZeroException` carries the stable code and, for aggregates, the whole diagnostic list:
+
+- `code()` returns the first diagnostic's code, or `ZERO-1100` for an empty aggregate.
+- `diagnostics()` returns every `Diagnostic`; it is empty for a single failure constructed with one
+  code, such as a lifecycle error. A direct exception keeps its specific code.
+- `Diagnostic.format()` renders `CODE location: message`; the human message is not a stable API.
+- A single failure's `getMessage()` is `CODE message` with no location. Aggregates put the location
+  on each diagnostic line instead.
+
+## A diagnosis walkthrough
+
+<Accordions>
+  <Accordion title="The plugin does not enable">
+    1. Read the exception and its cause. Aggregates start with `N declaration error(s)`; a single
+       `ZeroException` starts with its code. An exception thrown by your own `onBound()` hook keeps
+       its own type and message.
+    2. Fix every listed path. If a code is not familiar, look it up in
+       [Error codes](/docs/troubleshooting/codes).
+    3. Restart. Activation is all-or-nothing; there is no partial instance to clean up.
+    4. If the log shows `ZERO-5001`, activation ran off the server thread. Call `enable()` from
+       `onEnable()` or the platform's activation thread.
+    5. An unsupported Paper API fails while the platform class loads, so check the server version
+       and the artifact.
+    6. A `ZERO-5004` catalog warning alone allows activation. Check for a separate startup
+       exception.
+  </Accordion>
+  <Accordion title="A dialog cannot be shown">
+    1. Look for `ZERO-5008`: Paper's dialog registry is unavailable — typically a MockBukkit test or
+       a server without the dialog API. Run the flow on a real Paper server, or supply a custom
+       `Platform`/`UiBackend` in tests; the built-in builder has no presenter hook.
+    2. Dialogs rendered by the built-in Paper platform need a live server; menus, items, commands,
+       data and the rest of the library still work under MockBukkit.
+  </Accordion>
+  <Accordion title="A command returns an error receipt">
+    1. The receipt carries a code and a short message. `ZERO-1103` means an argument failed to bind
+       (invalid value, offline player, unknown material, parser exception); `ZERO-1104` means the
+       sender type does not match (console ran a player-only route); `ZERO-1105` means missing
+       permission or operator status.
+    2. These are **not** logged as execution failures. Check the command declaration and the sender.
+    3. `ZERO-1106` can come from a command method or a cooldown provider. The cause is in the log;
+       the sender only gets the receipt. On an `@Async` route the receipt is delivered on the server
+       thread.
+    4. If the command prints help instead of a receipt, no route matched: an unknown literal, a
+       missing required argument or extra tokens. That branch sends generated help and logs nothing.
+    5. Reproduce with the same sender type (player versus console). Sender inference depends on the
+       parameter type; a route permission replaces the root permission, and `requireOp = true` is
+       never relaxed by a route.
+  </Accordion>
+  <Accordion title="A reload fails">
+    1. `zero.reload()` returns a `ReloadReport`; inspect `failures()` and the log. A report can be
+       successful while catalog warnings appear in the log.
+    2. A model that fails validation keeps its previous values. A failed `onReload()` hook runs
+       after installation and leaves the new values in place.
+    3. Invalid YAML keeps the previous catalogs, while a missing catalog directory clears them.
+       Check the log for `ZERO-5004`.
+    4. If a key-bound schedule did not change, its provider may have failed; the report contains a
+       diagnostic (usually `ZERO-4103`) and the old schedule is kept.
+    5. Fix the file and run `zero.reload()` again. No restart is needed for a successful document. A
+       direct `model.reload()` or `messages.reload()` is narrower and throws instead of returning a
+       report.
+  </Accordion>
+  <Accordion title="A table is empty after start">
+    1. Look for `ZERO-3102`: the file was corrupt and has been quarantined as
+       `<table>.json.corrupt-<timestamp>`; the table starts empty.
+    2. For `ZERO-3103` check disk space and permissions. For `ZERO-3104` check writer latency.
+       Neither proves a transaction was rolled back. Preserve the files and reconcile affected rows
+       before retrying the operation.
+    3. Look for `ZERO-3106`: another store already owns the directory (a second plugin instance, or
+       a previous server process still running).
+    4. Check the configured data directory, plugin name, table name and expected file before writing
+       into an unexpectedly empty table. A never-written table is legitimately empty.
+  </Accordion>
+  <Accordion title="A signal or effect fails">
+    - `ZERO-4202`: a write, computed read, effect or scope operation ran off the global thread. Hop
+      with `scheduler.sync(...)`.
+    - `ZERO-4204`: an illegal operation during an evaluation — a computed wrote a signal, an effect
+      created a node or closed a scope, or a `Ref` was used after its evaluation. Move the operation
+      outside.
+    - `ZERO-4201`: a child scope depends on a sibling or descendant. Keep the dependency in the same
+      scope or an ancestor.
+    - `ZERO-4206`: effects kept invalidating after 100 rounds. Break the loop; `peek()` the value
+      that must not create a dependency.
+    - Other signal codes: `ZERO-4203` use after disposal, `ZERO-4205` an effect or cleanup threw,
+      `ZERO-4207` a scope disposal cleanup failed.
+  </Accordion>
+  <Accordion title="A reload did not change a scheduled task">
+    - Only tasks declared with a `periodKey` or `delayKey` are re-resolved on reload; literal timings
+      stay as declared.
+    - The provider key must be registered with `builder.scheduleTicks(...)` and return a positive
+      period. A failing provider keeps the previous schedule and adds a diagnostic to the report.
+    - Reloading one configuration with `model.reload()` does not restart schedules; use
+      `zero.reload()`.
+    - Changing a task's annotations or its provider registration needs a plugin re-enable, not a
+      reload.
+  </Accordion>
+</Accordions>
+
+## Recovering by phase
+
+<Tabs items={['Activation', 'Command runtime', 'Reload', 'Shutdown']}>
+  <Tab value="Activation">
+    Fix every diagnostic and restart. Rollback released tasks, listeners, components, signals, the
+    data store and the platform, so there is no partial state to chase. Do not catch `Exception`
+    around `enable()` and continue; the plugin would start half-wired.
+  </Tab>
+  <Tab value="Command runtime">
+    The sender gets `command.error` (or an overridden catalog key) and the plugin keeps running. If
+    the failure is a bug, fix the method; if it is expected, catch the domain exception inside the
+    method and send a domain message instead. Do not catch and swallow: the sender then sees nothing
+    and the log loses the context. Usage limits are released and async tasks are tracked and cancelled
+    by the framework; you do not need cleanup for them. Cooldown stamps stay until they expire or the
+    command is uninstalled. Avoid retrying a non-idempotent command automatically.
+  </Tab>
+  <Tab value="Reload">
+    A reload can succeed for one model and fail for another. Log each diagnostic and distinguish
+    validation failures from hook failures. Check the log separately for catalog problems. If the
+    call itself threw, it was an off-thread reload (`ZERO-5001`), a call before activation or after
+    close (`ZERO-5002`), or a direct `model.reload()` whose validation or hook failed. Fix the file
+    and reload again; no restart is required.
+  </Tab>
+  <Tab value="Shutdown">
+    `Zero.close()` runs on the global thread, cancels tasks, unregisters listeners, closes components,
+    disposes signals, flushes the data store and closes the platform. It is idempotent; a second call
+    does nothing. Work scheduled or a service used after close fails with `ZERO-5002`. On Folia,
+    `onDisable` runs on the server's shutdown thread; that context is accepted while the server is
+    stopping. A scope cleanup failure is reported as `ZERO-5007`: the remaining cleanups still run
+    and the scope is closed; use `closeWithFailures()` when you need the failure programmatically.
+  </Tab>
+</Tabs>
+
+## Error handling in your own code
+
+This variant assumes a shop service that throws an application-defined `InsufficientFunds`
+exception with a `missing()` amount. Qualify the text argument to distinguish it from `@Arg`.
+
+```java
+@Subcommand("buy <item> [amount]")
+public void buy(Player player,
+                @Arg("item") Material item,
+                @Arg(value = "amount", defaultValue = "1") int amount) {
+    try {
+        shops.buy(player, item, amount);
+    } catch (InsufficientFunds failure) {
+        messages.send(player, messages.key("shop.no-funds"),
+                dev.akinova.zero.kernel.text.Arg.number("missing", failure.missing()));
+    }
+    // Let unexpected exceptions propagate: the command layer logs ZERO-1106
+    // and sends command.error with the code and a short message.
+}
+```
+
+On an `@Async` route, catch expected failures inside the body and send the message on the thread
+that may touch the audience — player sends belong on the server thread, so wrap them in
+`scheduler.sync(...)`. Let unexpected exceptions propagate: Zero logs them with `ZERO-1106` and
+delivers the receipt back on the server thread.
+
+Rules:
+
+- Catch **expected domain failures** and translate them into a catalog message.
+- Let unexpected exceptions propagate; the framework adds context and a receipt.
+- Do not catch `ZeroException` to hide an activation failure; the plugin would start half-wired.
+- Avoid automatically retrying a non-idempotent command. `@UsageLimit` only prevents concurrent
+  executions. Use a persistent request ID if you need to detect later duplicates.
+- A transaction rollback on a thrown exception is automatic; do not catch inside the callback unless
+  you intend to commit a partial result. After a rollback, reacquire entities instead of reusing
+  stale instances.
+- Do not catch and ignore a `command.error` path in tests either; assert the code, not only that a
+  message arrived.
+
+## Logging conventions
+
+- Log through the injected `Logger`; it is the plugin logger with the plugin name.
+- Never call `Bukkit.getLogger()`, `System.out` or `printStackTrace()`. Log once at the boundary
+  that knows the context; do not log and rethrow.
+- Never log passwords, tokens, chat content, IP addresses or player personal data. Reference files
+  by data-folder-relative paths rather than absolute paths.
+- Framework warnings and errors usually look like `[Zero] ZERO-NNNN <message>`. Command execution
+  failures include the cause stack trace; expected binding, permission and sender failures are not
+  logged. A few pre-validation warnings (for example a config key skipped because its parent is a
+  scalar) include the file location without a code.
+- Your own warnings should include enough context to find the object (player UUID, table name,
+  route) without leaking personal data.
+- A new runtime failure needs an `ErrorCode` constant, a catalog row with trigger, fix and test, and
+  a regression test. The repository policy tests reject string code literals in production code and
+  catalog drift in either direction.
+
+## Testing failure paths
+
+<Steps>
+  <Step>
+    **Activation.** Build a deliberately invalid declaration and call `enable()` (or load the plugin
+    under MockBukkit); assert `ZeroException.diagnostics()` contains the expected `ErrorCode` and
+    location. For a config failure, assert the file was not rewritten.
+  </Step>
+  <Step>
+    **Command binding.** Dispatch a route with a bad argument, an offline player or the wrong sender
+    type; assert the sender receives `command.error` with the expected code and the method did not
+    run. Dispatch a missing required argument and assert generated help arrived instead of a receipt.
+  </Step>
+  <Step>
+    **Command execution.** Make the service throw; assert `ZERO-1106` is logged with the cause and the
+    receipt is sent. Repeat for a cooldown provider that throws and assert the method did not run.
+  </Step>
+  <Step>
+    **Reload.** Write an invalid config, call `zero.reload()`, assert `successful()` is false, the
+    failure carries `file:path`, and the old value is still in effect. Make `onReload()` throw and
+    assert the new values remain installed while the report records the failure. Call `zero.reload()`
+    from a non-global test thread and assert `ZERO-5001`.
+  </Step>
+  <Step>
+    **Catalog.** Point the catalog directory at malformed YAML, reload, and assert the previous text
+    still renders while `ZERO-5004` is logged. Delete the directory, reload, and assert the catalog
+    is empty. Keep the log assertions to the code and message prefix.
+  </Step>
+  <Step>
+    **Data.** In a disposable test folder, truncate a fixture, open the table and assert `ZERO-3102`,
+    that the table is empty and that a `<table>.json.corrupt-*` file exists. Keep concurrency and
+    timeout tests separate from unit tests because they depend on timing.
+  </Step>
+  <Step>
+    **Signals.** Write from a non-global thread in a test with a thread guard that returns false and
+    assert `ZERO-4202`. Assert `ZERO-4204` for a computed that writes and `ZERO-4206` for a loop that
+    keeps invalidating.
+  </Step>
+</Steps>
+
+Keep at least one test per failure class you own. Assert on `ZeroException.code()`,
+`diagnostics()` and the stable `ErrorCode` constants; the human message is not a stable API. The
+[Testing guide](/docs/guides/testing) covers MockBukkit setup and test organization.
+
+## Common mistakes
+
+| Mistake | Consequence | Fix |
+| --- | --- | --- |
+| Catching `Exception` around `enable()` and continuing | A half-wired plugin | Let activation fail; fix declarations |
+| Catching and ignoring a command exception | The sender sees nothing | Translate expected failures; propagate the rest |
+| Logging and rethrowing the same error | Duplicate lines | Log once at the boundary |
+| Using the message text as a stable key | Messages change | Match on `code()` or `ErrorCode` |
+| Treating `diagnostics()` as one item | Fixing one error at a time | Iterate the full list |
+| Assuming a config or command issue produces a receipt | No sender reply for activation errors | Activation throws; receipts are for runtime command failures |
+| Calling `close()` or `reload()` from an async thread | `ZERO-5001` | Move the call to the global thread; async command bodies should hop with `scheduler.sync` |
+| Assuming every reload failure rolls back all models | Data or logic mismatch | Inspect `ReloadReport.failures()`; models reload independently |
+| Calling `model.reload()` and expecting schedules or catalogs to refresh | Only that model reloads | Call `zero.reload()` |
+| Trusting a failed save to keep in-memory edits | Fields are restored to the last successful snapshot | Fix the value and save again; or reload and reapply |
+| Expecting `ZERO-1103` for a missing required argument | No route matched, so generated help is sent | Fix the invocation; look at route format or declare a catch-all route |
+
+## Check the result
+
+Reproduce on a copy. Check the original symptom and one unaffected feature after recovery. Preserve the failed input for a regression test.
+
+**Related pages** · [Error codes](/docs/troubleshooting/codes) · [Test a plugin](/docs/guides/testing)

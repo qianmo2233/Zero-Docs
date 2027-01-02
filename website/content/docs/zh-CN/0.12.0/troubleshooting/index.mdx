@@ -1,0 +1,12 @@
+---
+title: "排错与诊断"
+description: "从故障现象入手，或直接查找错误码。"
+---
+
+保留第一条异常，找出最后一个成功步骤。写入失败时，先暂停写入并备份数据目录，再尝试恢复。报告问题时去除凭据、玩家信息和私有路径。
+
+## 选择排查入口
+
+- [排查首次启动](/docs/troubleshooting/first-run) — 从 Maven 解析到收到问候，找出最早失败的一步。
+- [从失败中恢复](/docs/troubleshooting/errors) — 读懂聚合诊断，判断能否安全重试。
+- [错误码目录](/docs/troubleshooting/codes) — 按 ZERO 编号查触发条件与恢复方法。

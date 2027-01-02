@@ -1,0 +1,248 @@
+---
+title: "Render and persist items"
+description: "Reuse a description without sharing mutable stacks between players."
+---
+
+Build one immutable `ItemSpec` and render a fresh stack for each recipient. Keep the original description if the plugin owns the item. For an arbitrary stack from a player, decide which components must survive a round trip before picking the storage format.
+
+## Build an item
+
+```java
+ItemSpec icon = Items.builder(Material.DIAMOND)
+        .name(Text.parsed("<aqua>Diamond"))
+        .lore(Text.plain("Right-click to buy."), Text.plain("Price: 50 coins"))
+        .amount(1)
+        .build();
+```
+
+`ItemSpec` is immutable. Builder calls mutate and return the builder; `build()` freezes a value.
+`icon.toBuilder().amount(2).build()` derives another spec without changing the first. Two specs are
+equal when every field is equal by value, including text templates, component values and raw
+components. That makes `ItemSpec` safe as a menu cache key, provided any raw component value you
+pass has value equality of its own.
+
+| Builder | Meaning |
+| --- | --- |
+| `builder(Material)` | Starts a spec; legacy materials and `AIR`/`CAVE_AIR`/`VOID_AIR` are rejected |
+| `amount(int)` | Stack size, 1–99 |
+| `name(Text)` | Display name |
+| `lore(Collection<Text>)` / `lore(Text...)` | Replaces lore |
+| `addLore(Text...)` | Appends lore |
+| `glow()` / `glint(Boolean)` | Glint override without an enchantment; `glint(false)` disables it explicitly, `null` clears it |
+| `enchant(Enchantment, int)` / `enchantments(Map)` | The `minecraft:enchantments` component; levels 1–255 |
+| `tooltipHidden(boolean)` / `hiddenComponents(...)` / `addHiddenComponent(...)` | Hides the whole tooltip or selected components |
+| `customModelData(Integer)` | Legacy custom model data; clears the modern component |
+| `customModelDataComponent(CustomModelData)` | Modern custom model data (floats, flags, strings, colors); clears the legacy value |
+| `marker(String)` | Optional plugin marker written to the stack and the snapshot |
+| `component(type, value)` | A controlled valued component |
+| `flag(type)` | The controlled `unbreakable` flag |
+| `data(type, value)` / `data(type)` | Any component outside the allowlist (render-only) |
+| `remove(type)` / `reset(type)` | Removes a component or restores the material prototype |
+| `toBuilder()` | Copies a spec into an independent builder |
+| `build()` | Freezes the spec |
+
+## Render it
+
+```java
+ItemStack stack = zero.items().render(icon);
+```
+
+`zero.items()` is the plugin-scoped renderer. Both overloads use `ItemMarker.forPlugin(plugin)` and
+resolve catalog keys through `Messages`: without a viewer, keys use the fallback locale; with a
+viewer, they use the viewer's locale.
+
+```java
+ItemStack localized = zero.items().render(icon, player);
+```
+
+The static helpers cover code without a `Zero` instance. All render calls require the global thread
+because resolving registry-backed components reads server registries.
+
+| Static call | Marker written | Catalog keys |
+| --- | --- | --- |
+| `Items.render(spec)` | default (`zero:*`) | not resolved; `Text.key`/`Text.of` render as the key text |
+| `Items.render(spec, marker)` | given marker | not resolved |
+| `Items.render(spec, messages, viewer)` | default | resolved for `viewer` |
+| `Items.render(spec, messages, viewer, marker)` | given marker | resolved for `viewer` |
+
+`Items.render(spec)` never looks up a catalog. If a name or lore line uses a key, render through
+`Messages` or through `zero.items()`; otherwise the player sees the raw key text. A catalog key that
+is missing from every catalog locale also renders as the key text and logs one warning, so choose
+`zero.items().render(spec, viewer)` in player-facing code and check your catalogs on reload.
+
+## Markers and reading an item back
+
+A marker is a short string written into persistent data. It is how you recognise an item that your
+plugin owns without relying on its display name:
+
+```java
+ItemSpec shopIcon = Items.builder(Material.EMERALD)
+        .name(Text.parsed("<green>Buy diamond"))
+        .marker("shop:buy-diamond")
+        .build();
+
+ItemMarker marker = ItemMarker.forPlugin(zero.plugin());
+ItemStack stack = zero.items().render(shopIcon, player);
+Optional<ItemSpec> read = Items.read(stack, marker);
+Optional<String> action = marker.readFrom(stack);
+```
+
+`ItemMarker.forPlugin(plugin)` uses two keys in the plugin's namespace: `item_marker` for the
+optional label and `item_spec` for the JSON snapshot. The default marker uses `zero:item_marker` and
+`zero:item_spec`; `ItemMarker.write/read/clear` are the static shortcuts for it. The label is also
+recorded inside the snapshot, so a readable snapshot restores `spec.marker()`. You can clear the
+label without losing the spec, and a spec without a label can still be read back.
+
+| Render call | Read the spec with | Read the optional marker string with |
+| --- | --- | --- |
+| `zero.items().render(spec)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `zero.items().render(spec, player)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `Items.render(spec, marker)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `Items.render(spec, messages, viewer, marker)` | `Items.read(stack, marker)` | `marker.readFrom(stack)` |
+| `Items.render(spec)` | `Items.read(stack)` | `ItemMarker.read(stack)` |
+| `Items.render(spec, messages, player)` | `Items.read(stack)` | `ItemMarker.read(stack)` |
+
+Use the matching key pair for the renderer that produced the stack. Both `zero.items()` overloads
+share the plugin marker, so `zero.items().render(spec)` and `zero.items().render(spec, player)` are
+read back with the same `ItemMarker.forPlugin(plugin)`. The static `Items.render(spec)` entry keeps
+the default marker.
+
+- `Items.read` returns an empty optional when the snapshot key is missing or invalid. It does not
+  require the label key.
+- `ItemMarker.readFrom` returns the label only; it never validates the snapshot. `clearFrom` removes
+  the label and leaves the snapshot untouched.
+- A valid snapshot represents the original spec even if the mutable stack later changes. Removing or
+  resetting a component is recorded by key, so `Items.read` returns the same `removedComponents()` /
+  `resetComponents()` sets.
+- The label must match `[A-Za-z0-9_.:-]{1,64}`. `Items.builder(...).marker(...)`,
+  `ItemMarker.writeTo` and `ItemMarker.write` reject anything else with `IllegalArgumentException`.
+- For custom key names, construct `new ItemMarker(markerKey, specKey)`; both keys must be non-null.
+
+<Callout type="info" title="Read back to inspect, not to clone behaviour">
+`Items.read(stack)` returns the snapshotted intent: typed fields and the controlled table. It does
+not inspect the live stack, so it cannot see raw `data(...)` components, later NBT edits or another
+plugin's mutation. To identify an item, check the marker first; to rebuild it, render the read spec
+and re-apply raw components.
+</Callout>
+
+## Typed persistent data
+
+`ItemMarker` and the item snapshot belong to Zero's item contract. For your own typed values, use
+`Pdc`: keys are bound to your plugin's namespace and work on item stacks, entities (including
+players), tile states, chunks and worlds.
+
+```java
+Pdc.Key<Integer> kills = Pdc.Key.of(zero.plugin(), "kills", PersistentDataType.INTEGER);
+Pdc data = Pdc.of(player);
+data.set(kills, data.get(kills).orElse(0) + 1);
+
+Pdc.View readOnly = Pdc.View.of(stack);
+int current = readOnly.get(kills).orElse(0);
+```
+
+- `Pdc.Key.of(plugin, name, PersistentDataType)` creates a key in the plugin's namespace; a key
+  cannot address another plugin's data. Keys are equal when both the namespaced key and the data
+  type match, and they are immutable values you can keep in `static final` fields.
+- `Pdc.of(holder)` returns a writable handle; `Pdc.View.of(holder)` returns a read-only view.
+  Supported holders are `ItemStack` (its `ItemMeta`), `Entity`/`Player`, `TileState`, `Chunk` and
+  `World`. `Pdc.view()` exposes the read-only view of a writable handle.
+- Reads return empty when the key is absent, stored under a different primitive type, or cannot be
+  decoded by the key's data type. `get`, `has`, `keys`, `isEmpty`, `set` and `remove` cover the
+  handle; `keys()` lists every key in the container across all namespaces.
+- Item writes read the current metadata, apply the change and write it back once; an item without
+  metadata (such as `AIR`) reads as empty and rejects writes with `IllegalArgumentException`. Tile
+  state writes call `update()` once and throw `IllegalStateException` when the server rejects it.
+- `Pdc.Json.encode(plugin, view)` writes a deterministic, version 1 JSON document containing only
+  the plugin's namespace. `Pdc.Json.decode(plugin, json, Pdc.of(holder))` validates the whole
+  document first, then replaces that plugin's top-level keys and commits once; validation failures
+  leave the target unchanged. Keys from another namespace are skipped by encoding and rejected by
+  decoding.
+- The JSON format is `{"version":1,"entries":{...}}`. Each entry maps a full `namespace:key` to
+  `{"type":"...","value":...}`. Supported type tags are `byte`, `short`, `integer`, `long`, `float`,
+  `double`, `string`, `byte_array`, `integer_array`, `long_array` and `container` (nested entries).
+  Booleans use the byte primitive; custom types are written through their supported primitive
+  storage and decode back into built-in primitives; list storage and other unsupported primitives
+  fail encoding with an `IllegalArgumentException` naming the key.
+- Limits are 64 nesting levels and 1,048,576 characters for both directions; nested PDC containers
+  are capped at 30 levels.
+- Use the holder's thread and region ownership; item metadata is caller-owned. `Pdc` does not jump
+  or check threads. `ItemMarker`/`Items` keys and snapshot formats are unchanged.
+
+## Persisting an arbitrary stack
+
+For an item a player obtained, not a spec you built, use the codec:
+
+```java
+String encoded = Items.encode(stack);       // Base64 of Paper's versioned NBT bytes
+ItemStack restored = Items.decode(encoded);
+```
+
+- `encodeAll`/`decodeAll` handle `ItemStack[]` and preserve order and empty slots.
+- `isEncoded` tries to decode a single stack. Avoid decoding twice when you already need the result.
+- `decode`/`decodeAll` throw `IllegalArgumentException` for invalid Base64 or invalid item data;
+  `isEncoded(null)` and `isEncoded("")` return `false`.
+- The payload is versioned by Minecraft, not by Zero, and is bounded by the server's item NBT limits.
+  It migrates across server versions but is not a cross-server protocol and should not be parsed by
+  another tool.
+- Store the string in a column (`@Column("item") private String item;`) and decode on read. Treat
+  the encoded text as opaque persisted data.
+- Do not use `encode` for catalog-built icons; a spec plus a marker is smaller, readable, localisable
+  and inspectable with `Items.read`.
+
+## Items in menus
+
+A menu renders a `Button` from an `ItemSpec`; the platform renders it for the viewing player when the
+menu opens and again whenever the menu is updated:
+
+```java
+Button buy = Button.of(
+        Items.builder(Material.DIAMOND)
+                .name(Text.of(messages.key("shop.buy-name"), Arg.number("price", 50)))
+                .build(),
+        player -> shops.buy(player, Material.DIAMOND, 1));
+```
+
+A menu icon should be a spec, not a stack: the same spec is reused for every player and re-rendered
+per viewer. If you need per-player lore, build the spec inside the click handler or a menu factory,
+not once at module load. See [Menus and dialogs](/docs/guides/menus-and-dialogs) for the button and session
+lifecycle.
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### Data components, glint and tooltips [#case-data-components]
+
+```java
+ItemSpec blade = Items.builder(Material.DIAMOND_SWORD)
+        .name(Text.parsed("<gold>Blade"))
+        .enchant(Enchantment.SHARPNESS, 5)
+        .glint(true)
+        .tooltipHidden(false)
+        .addHiddenComponent(DataComponentTypes.ATTRIBUTE_MODIFIERS)
+        .customModelDataComponent(CustomModelData.customModelData().addString("blade").build())
+        .remove(DataComponentTypes.UNBREAKABLE)
+        .build();
+
+ItemStack stack = zero.items().render(blade, player);
+ItemSpec restored = Items.read(stack, ItemMarker.forPlugin(zero.plugin())).orElseThrow();
+```
+
+Typed fields — glint, enchantments, tooltip hiding, hidden components and modern custom model data —
+are snapshot-safe and come back from `Items.read`. `component(...)` and `flag(...)` cover the small
+controlled allowlist (max stack, max damage, damage, glint override, item model, tooltip style,
+unbreakable); `remove(...)` maps to `unsetData`, `reset(...)` to `resetData`, and both run last.
+`glow()` is shorthand for `glint(true)` and sets `enchantment_glint_override`, not a hidden
+enchantment.
+
+> **Raw components are render-only.** `data(...)` values reach the rendered stack but stay out of
+> the JSON snapshot, so `Items.read` does not return them; use them outside the allowlist, for
+> example `.data(DataComponentTypes.RARITY, ItemRarity.EPIC)`. The snapshot carries `"version": 1`,
+> validates known fields strictly, caps nesting at 64 levels and input at 1 MiB, and rejects
+> non-item materials such as `AIR`. Render items on the global thread.
+
+## Check the result
+
+Change the amount on one rendered stack. Confirm a second render still uses the original amount. In a test inventory, save and restore an item and compare its marker and components.
+
+**Related pages** · [Items and recipes](/docs/api/zero-core/items) · [Register crafting recipes](/docs/guides/recipes) · [Zero Demo](/docs/examples/demo)

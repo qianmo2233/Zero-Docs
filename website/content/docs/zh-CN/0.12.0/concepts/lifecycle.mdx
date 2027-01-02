@@ -1,0 +1,135 @@
+---
+title: "激活与关闭"
+description: "判断注册何时生效，清理工作放在哪里。"
+---
+
+以需要数据库的命令为例。启用插件前可以声明命令，但激活仍可能失败。依赖成功启动的工作放到启用后的回调中。重载只更新受支持的状态，不会重新创建容器。
+
+## 启动顺序
+
+激活顺序固定。第 1 步在 `enable()` 之前完成；第 2–7 步在 `enable()` 内执行，遇到第一个失败即停止并执行回滚。
+
+<Steps>
+  <Step>
+    **选择平台并声明类。** `ZeroPlugin.platform()` 默认返回 `PaperPlatform.create(plugin)`，由它选择
+    Paper 或 Folia 运行时后端。普通 `JavaPlugin` 将平台传入 `Zero.builder(plugin, platform)`，或实现
+    `PlatformFactory` 以使用单参数构建器。`ZeroPlugin` 会在调用 `configure(builder)` 前，把插件描述文件
+    中主类所在的包加入扫描；普通构建器默认不扫描。显式声明与扫描结果按类名合并。即使启动失败，构建器
+    也只能使用一次。
+  </Step>
+  <Step>
+    **发现并校验。** 扫描器按声明的包前缀读取插件 JAR 或类目录中的顶层类，不会运行类初始化器。它会检查
+    类结构和注解，并在构建容器前报告这一轮发现的全部问题。对于只有显式声明的插件，日志中的
+    `Scanned 0 classes` 可能是正常结果：请分别查看组件、配置、命令和路由数量。
+  </Step>
+  <Step>
+    **构建容器并绑定已声明的配置。** Zero 先注册宿主插件、`RuntimeBackend`、`Scheduler`、`Logger`、
+    `Zero` 和延迟初始化的服务提供器，然后创建每个已声明的 `@ConfigFile` 模型、绑定其文件并将其注册为
+    单例。配置模型自身的 `@PostConstruct` 在构造期间运行，**早于**文件绑定；需要读取文件值的逻辑应放在
+    `onBound()`。绑定失败会在创建组件之前中止激活。
+  </Step>
+  <Step>
+    **创建组件并安装命令。** 组件会被构造、注入成员并调用 `@PostConstruct`。命令类同样是由容器管理的
+    实例：它们先被构造和注入，然后所有路由一起编译并安装。即使命令构造器只请求日志记录器，命令仍需要
+    消息目录。标记为 `@Command(runtimeOnly = true)` 的类会被激活扫描跳过；用 `builder.command(...)`
+    声明它会被拒绝，只有在 `ZeroScope` 调用 `scope.command(...)` 时才会登记。
+  </Step>
+  <Step>
+    **注册玩家缓存与监听器。** 扫描受管实例的 `@PlayerCache` 字段；无效字段会以 `ZERO-4104` 中止激活。
+    随后注册所有实现了 Bukkit `Listener` 的受管实例。
+  </Step>
+  <Step>
+    **注册定时任务。** 校验并启动受管实例上的 `@Scheduled` 方法。方法签名错误、时间属性无效、未注册的键
+    或解析出的周期不为正，都会以 `ZERO-4103` 中止激活。
+  </Step>
+  <Step>
+    **标记实例为运行中。** 运行时记录扫描摘要和数量。随后在 `ZeroPlugin` 中调用 `onZeroEnabled(zero)`；
+    若它抛出异常，新实例会被关闭后再向上传播失败。
+  </Step>
+</Steps>
+
+首次注入或访问某个服务时，可能在启动阶段或稍后初始化该服务。例如，`zero.config(ExtraConfig.class)`
+可以在插件运行期间绑定未声明的模型，该模型随后会参与重载。如果启动构造器需要它，应预先声明。按需绑定失败的模型不会加入重载集合，但容器仍拥有已经构造的模型，并可在关闭时调用其 `@PreDestroy`。
+
+## 回滚
+
+构建器参数错误会立即暴露（`IllegalArgumentException`；缺少平台或重复使用构建器时为
+`IllegalStateException`）。发现阶段会检查每个候选类，配置绑定会报告该模型中的全部字段错误，命令编译会在注册任何路由前校验每个命令类。构造器、注入或 `@PostConstruct` 失败会在后续步骤执行前中止激活。请阅读**全部**[诊断](/docs/concepts/errors-and-api-stability)，修复后重启；后续阶段可能在你修完当前问题后暴露更多问题。
+
+运行时激活期间失败时，会执行关闭流程以清理已取得的资源。`ZeroPlugin` 的 `onZeroEnabled` 抛出异常时，也会关闭新建的实例。回滚会移除已注册资源并释放打开的数据目录锁。已经写入的文件，以及构造器或回调产生的副作用可能仍然存在，因此外部注册应配套清理逻辑，并确保清理能处理部分初始化的情况。
+
+如果回滚本身失败，清理错误会作为 suppressed 附加到原始激活异常上，而不是替换它，从而保留真正的声明诊断。
+
+## 重载
+
+```java
+ReloadReport report = zero.reload();
+report.failures().forEach(diagnostic -> zero.logger().warning(diagnostic.format()));
+```
+
+请在全局线程运行重载；其他线程调用会以 `ZERO-5001` 失败。重载会加载消息目录，然后独立尝试每个已绑定配置，最后重启时间来自提供器的定时任务。`ReloadReport` 在 `configs()` 中统计成功重载的模型数，在
+`messageEntries()` 中统计目录条目数；`successful()` 只覆盖模型和定时任务失败，因此即使它为 true，也要检查服务器日志中的消息目录警告。
+
+每个模型独立处理。无效输入会保留旧值；若 `onReload()` 抛出异常，新值已经安装。提供器解析失败时，原有定时任务会继续运行。
+
+重载会保留组件、命令路由和已打开的数据表；字面量 `@Scheduled` 时间不会重新计算。直接调用
+`ConfigModel.reload()` 只刷新该模型，直接调用 `Messages.reload()` 只刷新消息目录。重新启动服务器以加载新的插件构建。
+
+激活完成前或 `close()` 进行中调用重载会以 `ZERO-5002` 失败，与其他关闭中实例的使用一致。完整约定见
+[兼容性策略](/docs/api/compatibility)。
+
+## 关闭
+
+`ZeroPlugin.onEnable` 和 `onDisable` 是 final 方法。请在两个钩子中使用传入的实例。执行
+`onZeroDisabled` 时，插件已清除供 `zero()` 使用的字段。禁用钩子在关闭**之前**运行；即使钩子抛出异常，基类仍会调用关闭流程，并让钩子异常作为主异常。若 `onZeroEnabled` 抛出异常，实例会被关闭，失败继续向外传播。
+
+```java
+@Override
+protected void onZeroEnabled(Zero zero) {
+    zero.logger().info("Shop is ready");
+}
+
+@Override
+protected void onZeroDisabled(Zero zero) {
+    zero.logger().info("Closing the shop");
+}
+```
+
+普通 [JavaPlugin](/docs/examples/plain) 需要自行实现关闭：
+
+```java
+@Override
+public void onDisable() {
+    if (zero != null) {
+        zero.close();
+        zero = null;
+    }
+}
+```
+
+<Callout type="warn" title="关服线程">
+`enable()` 与 `Zero.close()` 必须在服务器全局/启用线程执行；在其他线程调用会在构建或释放任何资源前以
+`ZERO-5001` 失败。Paper 的主线程就是全局线程。Folia 在 `Server` 启用线程调用 `onEnable`，在
+`RegionShutdownThread` 调用 `onDisable`；运行时接受创建平台的那个启用线程、全局 tick 线程，以及关服期间
+（`isStopping()`）的任意线程，因此完整清理仍会执行。区域线程与异步线程仍会被拒绝，正常运行期间从其他非全局线程显式关闭也仍以 `ZERO-5001` 失败。请在 `onEnable` 中创建平台，不要在其他线程创建。
+</Callout>
+
+`close()` 可重复调用：关闭完成后再调用不会做任何事；在全局线程的清理回调中重入关闭会立即返回。关闭顺序会影响行为：
+
+| 步骤 | 影响 |
+| --- | --- |
+| 资源作用域 | 按创建逆序关闭仍存活的顶层 `ZeroScope`。每个作用域内先关闭子作用域，再按登记逆序释放父作用域资源，最后释放作用域拥有的信号图。清理失败按 `ZERO-5007` 记录，其余清理继续执行。 |
+| 注册台账 | 按登记逆序执行清理：取消注解定时任务、注销监听器、移除玩家缓存清理监听器并卸载激活命令。临时的监听器注册表在其登记位置关闭（在运行期间首次构建监听器时最先关闭）；UI 后端最先登记，因此最后关闭。单个失败按 `ZERO-5007` 记录，其余清理继续执行。 |
+| 容器 | 按创建逆序调用 `@PreDestroy`。此时 UI 已关闭，信号、执行服务和数据存储仍可用。 |
+| 信号 | 关闭根 `SignalScope`：先释放子作用域，再按创建逆序释放节点。 |
+| 执行 | 关闭执行服务：取消排队中的执行，之后的提交以 `ZERO-5002` 失败。 |
+| 数据 | 对 JSON 存储，先带警告回滚未完成的手动事务，再同步写入已打开的数据表并释放目录锁。使用 `ZeroBuilder.dataBackend(...)` 选择的后端则关闭其存储。 |
+| 平台 | 关闭平台：实时选择和句柄停止工作，执行服务被幂等地再次关闭，调度器取消通过其外观创建的剩余任务。 |
+
+单个清理失败后 `close()` 仍正常返回。若整个步骤抛出异常（例如数据刷新或 `platform.close()`），剩余步骤仍会执行，第一个整步失败会在最后重新抛出，后续失败作为 suppressed 附加；`ZeroPlugin.onDisable` 会在清理完成后把它传给服务器。
+
+关闭期间不要启动新工作。绑定未声明的配置或首次创建尚未初始化的服务会以 `ZERO-5002` 被拒绝，关闭进行中的 `reload()` 也会被拒绝。已绑定的模型、信号、执行服务和数据存储在各步骤执行前仍可用。
+`Zero.reload()` 不会关闭作用域及其登记。关闭后，通过 `Zero` 的服务访问器会以 `ZERO-5002` 失败；
+`plugin()` 和 `logger()` 仍可用，`isRunning()` 返回 `false`。
+
+**相关文档** · [入口与构建器](/docs/api/zero-core/entry) · [结束会话并释放资源](/docs/guides/scopes)

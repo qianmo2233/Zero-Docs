@@ -1,0 +1,40 @@
+---
+title: "Development guides"
+description: "Pick the behavior to add to an existing plugin."
+---
+
+If you can already load the plugin, start with one small interaction and test it before connecting storage or timers. In the UltiShop fragments, shop services and domain objects belong to your plugin. Imports and surrounding classes may be omitted. For a complete build, use the [example projects](/docs/examples).
+
+## Respond to a player
+
+- [Register a command](/docs/guides/commands) — Route a player command, bind arguments and limit repeated calls.
+- [Validate and reload YAML](/docs/guides/configuration) — Keep a working configuration when an edited value fails validation.
+- [Send localized messages](/docs/guides/messages) — Resolve a key for each recipient and keep user input literal.
+- [Render and persist items](/docs/guides/items) — Reuse a description without sharing mutable stacks between players.
+- [Switch player inventories](/docs/guides/scoped-inventories) — Equip a temporary kit and restore a saved inventory.
+- [Register crafting recipes](/docs/guides/recipes) — Choose between native recipes and per-slot rules in Zero Ultraft.
+- [Bind recipes to machines](/docs/guides/machines) — Control which devices can run each recipe.
+- [Build an interactive menu](/docs/guides/menus-and-dialogs) — Open an inventory, page through choices and collect a response.
+- [Handle an event once or repeatedly](/docs/guides/listeners) — Choose a managed listener or a short-lived registration.
+
+## Keep state across restarts
+
+- [Store plugin data](/docs/guides/data) — Choose JSON or a database, then open a typed repository.
+- [Connect a database](/docs/guides/data/backends) — Supply a JDBC data source or MongoDB client before activation.
+- [Apply a schema migration](/docs/guides/data/migrations) — Create a table on first use and verify that a second run leaves it alone.
+- [Filter and page results](/docs/guides/data/queries) — Build a reusable filter and keep page boundaries predictable.
+- [Transactions and durability](/docs/guides/data/limits) — Check failure behavior before promising atomic writes.
+
+## Manage work and state
+
+- [Schedule recurring work](/docs/guides/scheduling) — Choose ticks, asynchronous I/O and the right return context.
+- [Run work on Folia](/docs/guides/folia) — Move from a background result to the owner of a world location or entity.
+- [Refresh a view when state changes](/docs/guides/signals) — Track a value and stop its effects when a view closes.
+- [Select nearby players](/docs/guides/selection) — Decide when a live selection should become a snapshot.
+- [Close a session cleanly](/docs/guides/scopes) — Tie listeners, tasks and player caches to the right lifetime.
+
+## Integrate and test
+
+- [Wrap a platform](/docs/guides/platforms) — Override one port without taking ownership of the whole server adapter.
+- [Connect an adapter](/docs/guides/adapters) — Choose a builder extension or an explicit platform port.
+- [Test a plugin](/docs/guides/testing) — Separate fast Java tests from behavior requiring a live server.

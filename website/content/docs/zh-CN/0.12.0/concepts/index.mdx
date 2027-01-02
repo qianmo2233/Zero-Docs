@@ -1,0 +1,17 @@
+---
+title: "核心概念"
+description: "理解资源归属、服务可用时间和执行上下文。"
+---
+
+从插件激活开始，沿着依赖解析和服务器回调追踪一次请求。排查问题时，先判断对象何时创建和释放，再判断什么线程可以操作它。
+
+## 启动与关闭
+
+- [激活与关闭](/docs/concepts/lifecycle) — 判断注册何时生效，清理工作放在哪里。
+- [依赖解析](/docs/concepts/dependency-injection) — 从构造器参数追溯到声明的组件或服务。
+- [选择插件入口](/docs/concepts/platform-and-access-modes) — 结合生命周期控制与依赖加载方式选择接入方案。
+
+## 分析运行行为
+
+- [判断操作的线程归属](/docs/concepts/runtime-and-threading) — 分开处理服务器状态与数据库、网络读写。
+- [失败与兼容性](/docs/concepts/errors-and-api-stability) — 区分声明错误与版本契约变化。

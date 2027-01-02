@@ -1,0 +1,204 @@
+---
+title: "结束会话并释放资源"
+description: "让监听器、任务和玩家缓存随各自的生命周期释放。"
+---
+
+玩家仍在线时一场比赛也会结束。给比赛单独创建作用域，再给每回合分配子作用域。需要跨回合保留的状态才交给更长寿的所有者。
+
+## 拥有一组登记项
+
+通过 `zero.scope()` 打开顶层作用域，在整组生命周期结束时关闭它。创建和关闭都应在服务器全局线程执行。
+
+```java
+public final class Match {
+    private final ZeroScope scope;
+    private final Signal<Integer> score;
+
+    public Match(Zero zero, UUID matchId) {
+        this.scope = zero.scope("match-" + matchId);
+        this.score = scope.signals().state(0);
+        scope.listen(PlayerQuitEvent.class, event -> {
+            if (participants.contains(event.getPlayer().getUniqueId())) {
+                finish();
+            }
+        });
+        scope.scheduler().runRepeating(Ticks.of(20), Ticks.of(20), task -> {
+            if (expired()) {
+                finish();
+            }
+        });
+    }
+
+    public void finish() {
+        scope.close();
+    }
+}
+```
+
+`scope.close()` 会先把整个子树标记为关闭，然后关闭子作用域、移除监听器和命令、取消任务、释放拥有的值、运行清理回调，并释放作用域拥有的信号图。重复调用或从两条退出路径调用时，只有第一次生效。`Zero.close()` 会按创建逆序关闭所有仍未关闭的顶层作用域，随后才处理登记台账、组件 `@PreDestroy` 钩子和根信号作用域。`Zero.reload()` 不会关闭作用域，也不会撤销其登记。
+
+顶层作用域归 `Zero` 实例所有；子作用域归父作用域所有。已关闭的作用域不能重新打开；`Zero.close()` 之后再打开作用域会报 `ZERO-5002`。
+
+## 嵌套更短的生命周期
+
+当会话中的一部分比其余部分更早结束时，创建子作用域：
+
+```java
+ZeroScope game = zero.scope("game");
+ZeroScope round = game.child("round");
+round.listen(PlayerJoinEvent.class, event -> { /* ... */ });
+
+round.close(); // only the round ends; game and its other children keep running
+```
+
+关闭父作用域会先关闭全部后代。子作用域可能使用父作用域的资源，因此子作用域总是先于父作用域的监听器、命令和任务关闭。名称只是诊断标签：两个作用域可以重名，未命名子作用域标记为 `#1`、`#2`……，失败路径形如 `game/round`。空白名称会以 `IllegalArgumentException` 拒绝。
+
+<Callout type="info" title="精确的关闭顺序">
+关闭作用域时先把整个子树标记为关闭，然后按创建逆序关闭子作用域，按登记逆序释放父作用域的资源，最后释放作用域拥有的信号作用域。资源包括监听器、命令、任务、拥有的值和清理回调，它们共用同一个逆序登记列表。某个清理失败会被收集，其余清理仍会继续执行。
+</Callout>
+
+## 登记作用域拥有的资源
+
+| 资源 | 调用 | 说明 |
+| --- | --- | --- |
+| 监听器 | `listen(Event.class, event -> ...)` | 优先级 `NORMAL`，处理已取消事件，保持注册直到关闭。处理器异常会记录日志，监听器保持注册。 |
+| 带策略的监听器 | `listen(Event.class, priority, ignoreCancelled, handler)` | 显式指定服务器优先级和已取消事件策略。 |
+| 任务 | `scheduler().runLater(...)`、`runRepeating(...)`、`runAsync(...)`、`runAsyncRepeating(...)`、`sync(...)` | 通过该视图创建的任务都在关闭时取消。尚未开始的排队回调会被拦截，关闭后永不运行。 |
+| 命令 | `command(commandInstance)` | 把已构造的 `@Command` 实例绑定到作用域。 |
+| 可关闭值 | `own(resource)` 或 `own(resource, release)` | 在作用域关闭或提前关闭返回的登记句柄时释放。 |
+| 清理动作 | `onClose(() -> ...)` | 与其他资源一起按登记逆序执行。 |
+| 信号 | `signals()` | 返回归该作用域所有的 `SignalScope`；首次使用时按需创建。 |
+
+每个登记调用都会返回一个句柄，可以提前释放该资源；调度调用则返回任务句柄。监听器和通用资源的登记句柄可在任意线程关闭；命令登记必须在全局线程关闭。释放后的句柄会脱离作用域，作用域关闭时不会再次释放。在非全局线程关闭命令登记会报 `ZERO-5001`，且该登记保持注册状态。
+
+`scope.scheduler()` 是普通 `Scheduler` 的视图：调度遵循调用方线程契约，动作在方法请求的线程运行（`sync`/
+`runLater`/`runRepeating` 为全局，`runAsync*` 为异步）。它不提供区域或实体上下文；那些请使用 `zero.executors()`。通过该视图创建的任务会在关闭时取消，关闭前已排队的回调不会启动。
+
+`scope.signals()` 在首次使用时创建拥有的信号作用域。它是外层作用域信号作用域的子节点（顶层作用域则是根信号作用域的子节点），因此其节点可以依赖祖先 Signal。资源作用域会在其他资源之后释放它。允许直接关闭返回的信号作用域，但之后再次调用会返回这个已关闭的作用域。
+
+`own(AutoCloseable)` 与 `own(value, release)` 只执行一次释放。作用域关闭期间，释放在全局线程运行；提前关闭返回的登记句柄时，释放在你的线程运行，因此需要你自行满足资源的线程要求。`AutoCloseable.close()` 抛出的受检异常会包装为
+`ZERO-5007`；未受检异常会向上传播，若此时作用域正在关闭则被收集。
+
+## 清理失败与关闭顺序
+
+清理失败不会阻止其余资源关闭：
+
+```java
+List<ZeroScope.Failure> failures = scope.closeWithFailures();
+```
+
+每个失败包含作用域路径、动作和原因；子作用域和拥有的信号作用域的失败会按关闭顺序包含在内。`scope.close()` 会把每个失败按 `ZERO-5007` 记录为警告；`closeWithFailures()` 返回列表而不自行记录。已关闭的作用域返回空列表。单独关闭某个登记句柄时，失败会在该调用处抛出，此时句柄已经脱离，作用域关闭时不会重试。
+
+子树在任何清理开始前就被标记为关闭。清理回调中调用 `scope.close()` 是可重入空操作，登记新资源会报 `ZERO-5002`。重复关闭是空操作；关闭后再使用作用域会报 `ZERO-5002`。
+
+关闭不会等待已经开始的事件处理器、命令或异步回调，也不会中断它们；这些回调需要能接受作用域在运行结束时已经关闭。它是生命周期边界，不是阻塞等待。
+
+## 线程与 Folia
+
+创建作用域、创建子作用域、调用 `signals()`、`listen`、`command`、`own`、`onClose`、`close` 和
+`closeWithFailures` 都要求服务器全局线程；违反会报 `ZERO-5001`，且不会改变状态。`isClosed()` 和
+`Registration.isClosed()` 可在任意线程读取。`scheduler()` 沿用 `Scheduler` 的调用方线程规则，任务动作在请求的上下文执行。
+
+在 Folia 上，区域事件或区域命令不在全局线程中运行，需要显式移交关闭：
+
+```java
+zero.executors().global().execute(scope::close);
+```
+
+在全局任务执行之前作用域仍然有效，因此期间不要从其他线程继续登记资源，也不要在移交前继续使用作用域资源。服务端关闭期间，Folia 在关闭线程停用插件；`Zero.close()` 接受该上下文，因此顶层作用域仍会被关闭。
+
+## 玩家缓存 [#player-caches]
+
+有些状态属于单个玩家，必须在他离开时消失：一个会话作用域、记分板模型或投票冷却。把已初始化、可变、非 static
+的字段标注为 `@PlayerCache`，运行时会在玩家退出时移除对应条目：
+
+```java
+@Component
+public final class Sessions {
+    @PlayerCache
+    private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+
+    public Session of(Player player) {
+        return sessions.computeIfAbsent(player.getUniqueId(), id -> new Session());
+    }
+}
+```
+
+支持的形态：
+
+- `Map<UUID, ?>` — 移除退出玩家的条目；
+- `Set<UUID>` — 移除该 UUID；
+- `Map<?, UUID>` — 移除所有值等于该 UUID 的条目。
+
+字段必须已初始化、可变、非 static，且不能同时标注 `@Autowired`；组件生命周期内应保持同一个集合引用。其他形态、
+null 字段、static 字段或 `@Autowired` 字段会在激活时以 `ZERO-4104` 失败。该注解适用于任何受容器管理的实例，包括组件、服务、命令实例和配置实例。
+
+如果被移除的映射值（`Map<UUID, ?>`）或映射键（`Map<?, UUID>`）实现了 `AutoCloseable`，会在移除后被关闭。关闭失败会以 `ZERO-4105` 记录，不影响其余条目。`Map<UUID, SignalScope>` 是每玩家响应式状态的推荐写法；实现
+`AutoCloseable` 的会话记录映射同理。
+
+`@PlayerCache` 只管理内存状态。玩家数据持久化属于 data slice，不由该注解负责。
+
+<Callout type="warn" title="Folia：退出事件可能来自区域线程">
+退出事件位于全局线程时，清理在全局线程执行。在 Folia 上退出事件可能来自区域线程；运行时会通过
+`scheduler.sync(...)` 把整个清理——包括 `AutoCloseable.close()`——移交到全局线程。如果服务端关闭期间调度器已经关闭，清理会在事件线程执行，此时关闭安全的全局检查仍接受该关闭。手写的退出监听器（[监听器](/docs/guides/listeners)）
+不会自动获得这层转交：关闭作用域或其他全局线程资源时，请自行使用 `executors().global().execute(...)`。
+</Callout>
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 用 ZeroScope 管理会话资源 [#case-zeroscope-session]
+
+当一个监听器、任务、命令和状态同时开始并同时结束时，把它们登记到同一个 `ZeroScope` 上。作用域会先关闭子作用域，再按登记的逆序释放自身资源，最后释放信号图。
+
+```java
+public final class MatchSession {
+    private final Zero zero;
+    private final ZeroScope scope;
+    private final Signal<Integer> score;
+    private final Set<UUID> players;
+
+    public MatchSession(Zero zero, Set<UUID> players) {
+        this.zero = zero;
+        this.players = Set.copyOf(players);
+        this.scope = zero.scope("match");
+        this.score = scope.signals().state(0);
+        scope.listen(PlayerQuitEvent.class, event -> {
+            if (this.players.contains(event.getPlayer().getUniqueId())) {
+                end();
+            }
+        });
+        scope.scheduler().runRepeating(Ticks.of(20), Ticks.of(20),
+                task -> score.update(value -> value + 1));
+        scope.command(new EndMatchCommand(this));
+    }
+
+    /** Safe on the main thread and from a Folia region callback. */
+    public void end() {
+        if (zero.executors().global().isCurrent()) {
+            scope.close();
+        } else {
+            zero.executors().global().execute(scope::close);
+        }
+    }
+}
+
+@Command(name = "endmatch", runtimeOnly = true)
+public final class EndMatchCommand {
+    private final MatchSession session;
+
+    public EndMatchCommand(MatchSession session) { this.session = session; }
+
+    @Subcommand("")
+    public void end(@Sender Player player) { session.end(); }
+}
+```
+
+打开作用域、创建子作用域以及登记或关闭资源都需要在全局线程执行；`isClosed()` 可在任意线程读取。关闭时的清理失败会记录 `ZERO-5007`，`closeWithFailures()` 可以返回这些失败。`@Command(runtimeOnly = true)` 让会话命令不进入激活扫描：请通过 `scope.command(...)` 注册实例，不要再用 `builder.command(...)` 声明同一个类。作用域命令由调用方自行构造，不会获得注入或 `@PostConstruct`。在 Folia 上，区域事件或命令不在全局线程运行，请像上面的 `end()` 一样把关闭交给 `zero.executors().global().execute(scope::close)`。`Zero.close()` 会关闭仍未关闭的顶层作用域；`Zero.reload()` 不会改动作用域。
+
+## 验证结果
+
+连续结束同一回合两次，再开始下一回合。确认旧任务已经停止，父级注册仍生效，玩家退出后缓存清空。
+
+**相关文档** · [运行时服务](/docs/api/zero-core/runtime) · [监听一次或持续响应事件](/docs/guides/listeners) · [用信号刷新界面](/docs/guides/signals)

@@ -1,0 +1,38 @@
+---
+title: "升级 Zero"
+description: "先准备恢复方案，再用副本验证升级。"
+---
+
+先确定目标版本，再改构建文件。`zero-paper` 与可选的数据库、Ultraft 构件必须使用同一版本。
+
+## 建立可恢复的基线
+
+1. 记录当前插件、Zero、Java 与服务端版本。停写后备份插件 JAR、配置、消息目录和数据库，在单独实例上确认备份可恢复。
+2. 从当前版本的下一项开始，逐条应用下方清单。先重新编译；不要把中间版本的构建方式直接用在最新版。
+3. 在测试服对照原始结果，检查冷启动、重载、关服与再次启动。失败时暂停写入，成套还原数据和原插件。
+
+## 按升级顺序检查
+
+- [0.2.0 · 类型化数据契约](/docs/migration/changes#v0-2-0)
+- [0.3.0 · 校验与诊断](/docs/migration/changes#v0-3-0)
+- [0.4.0 · 重载与调度](/docs/migration/changes#v0-4-0)
+- [0.5.0 · 公共包名](/docs/migration/changes#v0-5-0)
+- [0.6.0 · 平台入口接口](/docs/migration/changes#v0-6-0)
+- [0.7.0 · 响应式状态](/docs/migration/changes#v0-7-0)
+- [0.8.0 · 显式注册](/docs/migration/changes#v0-8-0)
+- [0.9.0 · 统一 Paper 构件](/docs/migration/changes#v0-9-0)
+- [0.10.0 · 作用域与数据库](/docs/migration/changes#v0-10-0)
+- [0.11.0 · 合成配方](/docs/migration/changes#v0-11-0)
+- [0.12.0 · 玩家背包与机器权限](/docs/migration/changes#v0-12-0)
+
+## 从 0.11.0 升级到 0.12.0
+
+1. 检查所有需要自动合成的 Ultraft 配方。共用条件足够时，在 `.build()` 前加 `.automation(m -> {})`。依赖玩家的配方需要单独设计机器权限和产物。[设备绑定](/docs/guides/machines)本身不会开启自动化。
+2. 分别测试授权通过、授权拒绝和加工中途撤销权限。核对原料和产物。已点燃的燃料可能继续消耗。
+3. 原有背包代码无需改动。启用[作用域背包](/docs/guides/scoped-inventories)后，回滚前关闭会话并等待 `closed()` 完成。将玩家数据与背包记录一起备份，先在测试服还原同一批次的两份数据。
+
+## 弃用与替代
+
+0.x 的接口仍具有实验性。遇到被移除的类型时，先核对对应版本记录里的替代实现。项目计划从 1.0 起提供替代 API 并至少保留一个次版本的过渡期。不要将这项计划当作 0.x 的保证。
+
+**相关文档** · [执行表结构迁移](/docs/guides/data/migrations) · [测试插件](/docs/guides/testing)

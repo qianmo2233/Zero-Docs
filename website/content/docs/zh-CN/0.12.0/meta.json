@@ -1,0 +1,14 @@
+{
+  "title": "0.12.0",
+  "root": "version",
+  "pagesIndex": "index",
+  "pages": [
+    "getting-started",
+    "guides",
+    "concepts",
+    "examples",
+    "api",
+    "troubleshooting",
+    "migration"
+  ]
+}

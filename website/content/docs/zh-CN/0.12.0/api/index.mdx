@@ -1,0 +1,16 @@
+---
+title: "技术参考"
+description: "按模块查阅接口契约，或核对部署限制。"
+---
+
+按导入类型选择模块。即使记录存放在 MySQL 中，`Repository` 和 `QueryBuilder` 也归 Core。JDBC 连接与显式迁移请查 Zero Database。类型目录中的名称可以直达源码。
+
+## 模块
+
+- [Zero Core](/docs/api/zero-core) — 入口、服务及公共值类型。
+- [数据库 API](/docs/api/zero-database) — 后端创建、迁移与事务契约。
+
+## 部署
+
+- [兼容性与限制](/docs/api/compatibility) — 按服务端版本、加载方式和存储保证核对部署条件。
+- [容量规划](/docs/api/capacity) — 用真实负载核对重载、持久化与物品体积。

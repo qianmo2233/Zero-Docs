@@ -1,0 +1,104 @@
+---
+title: "Version history"
+description: "Find a change by release and identify the affected plugins."
+---
+
+Read the entries between your installed version and the target. A change to a third-party platform does not necessarily affect plugins using the built-in adapter. The linked records provide the upstream engineering history.
+
+## 0.12.0 · Player inventories and machine permissions [#v0-12-0]
+
+**Ultraft automation now defaults to off**, including for recipes registered before the upgrade. Explicit device bindings let a machine select its own recipe. Ordinary Core recipes are unchanged.
+
+[Scoped inventories](/docs/guides/scoped-inventories) add temporary kits, named loadouts and per-component restoration. The feature stays off until configured. See [inventory diagnostics](/docs/troubleshooting/codes#zero-4301) for storage or recovery failures.
+
+**Upgrade check** · [Review each machine recipe](/docs/guides/machines) and test permission denial as well as success. Rebuild against matching 0.12.0 artifacts from [GitHub Releases](https://github.com/qianmo2233/Zero/releases/tag/0.12.0).
+
+## 0.11.0 · Crafting recipes [#v0-11-0]
+
+Core adds native recipe registration. Zero Ultraft adds slot costs, tools and player-specific output. Existing plugins need no new settings. The binaries for this release are on GitHub only.
+
+**Upgrade check** · Use matching artifact versions. Register and remove on the global thread. With reload enabled, inspect `ReloadReport.failures()` and verify discoveries. Third-party platforms need recipe support only when using that feature.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.11.0.md)
+
+## 0.10.0 · Scopes and databases [#v0-10-0]
+
+Resource scopes group tasks, listeners and runtime commands. Optional SQL and MongoDB backends add explicit migrations and fluent queries. Items gain components and typed persistent data.
+
+**Upgrade check** · Custom `CommandInstaller` implementations must implement `register(Object)`. Consumers of the built-in installer need no adapter change. Rebuild, exercise scope cleanup and verify storage on a copy. A backend switch does not import JSON.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.10.0.md)
+
+## 0.9.0 · One Paper artifact [#v0-9-0]
+
+Paper and Folia now use `zero-paper`. Execution contexts support region and entity work. Temporary listeners can be registered while the plugin runs.
+
+**Upgrade check** · Replace `zero` or `zero-folia` with `zero-paper`. Import `dev.akinova.zero.platform.paper.ZeroPlugin` and remove the old platform marker. Plain plugins pass `PaperPlatform.create(this)` to the builder. Custom platforms implement `listenerRegistrar()` and `execution()`.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.9.0.md)
+
+## 0.8.0 · Explicit registration [#v0-8-0]
+
+The builder can start with no scan. Services initialize on demand, and commands, components and configs can be declared individually.
+
+**Upgrade check** · Check the first use of UI, storage and undeclared configuration on the global thread. Initialize closeable services before shutdown. Verify that a plain builder registers every intended class.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.8.0.md)
+
+## 0.7.0 · Reactive state [#v0-7-0]
+
+Signals, effects, async values and subscriptions join the API. Configurations gain a binding callback. Player caches close removed resources.
+
+**Upgrade check** · Check `onBound()` after reload and cleanup after logout. Use `closeWithFailures()` to collect signal-scope failures. Code that does not use signals needs no conversion.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.7.0.md)
+
+## 0.6.0 · Entry interfaces [#v0-6-0]
+
+Platform construction moved to factories. Default package discovery and a selection service became available.
+
+**Upgrade check** · At this release use platform factories instead of constructors. Check implicit package discovery. A custom platform must supply `selection()`. Continue to the 0.9.0 entry changes if upgrading further.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.6.0.md)
+
+## 0.5.0 · Public packages [#v0-5-0]
+
+The game API moved to `dev.akinova.zero.api`. Distribution and server adapters were separated. UI shutdown gained a default hook.
+
+**Upgrade check** · Change imports from `game` to `api` and pass an explicit platform to the builder. Use public storage accessors. Revisit the artifact selection at 0.9.0.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.5.0.md)
+
+## 0.4.0 · Reload and scheduling [#v0-4-0]
+
+Runtime reload, configurable schedules, cooldown providers and paged menus were added. Query counts ignore windows while paging respects them.
+
+**Upgrade check** · Recompile calls to `Scheduler.sync`, `Button.click` and form fields. Configure exactly one cooldown or schedule source. Check task replacement after reload, close hooks and query counts with a nonzero offset.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.4.0.md)
+
+## 0.3.0 · Validation and diagnostics [#v0-3-0]
+
+Sender inference, explicit help routes and per-recipient localization changed command behavior. Validation now reports multiple failures together.
+
+**Upgrade check** · Check duplicate registrations, invalid YAML and activation diagnostics. Open all tables before a transaction. Verify exactly one close callback for a menu session.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.3.0.md)
+
+## 0.2.0 · Typed data contracts [#v0-2-0]
+
+Entities and repositories gained ID parameters, marker keys became plugin-specific and dialog-backed interactions changed.
+
+**Upgrade check** · Update the data imports and declare `Entity<ID>` and `Repository<T, ID>`. Use `zero.data(Class)`, migrate marker keys and replace static rendering. Verify player interaction and read old data on a copy.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.2.0.md)
+
+## 0.1.0 · First release [#v0-1-0]
+
+The initial toolkit established the plugin lifecycle and early service contracts. Later versions changed the module structure and entry points.
+
+**Upgrade check** · Start at 0.2.0 for upgrades. For a new plugin use the current installation instructions and matching artifacts.
+
+[Release record](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.1.0.md)
+
+**Related pages** · [Upgrade Zero](/docs/migration/upgrade) · [Compatibility and limits](/docs/api/compatibility)
