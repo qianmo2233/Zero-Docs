@@ -66,7 +66,7 @@ public class MyPlugin extends ZeroPlugin {}
 
     ```yaml
     libraries:
-      - dev.akinova:zero-paper:0.12.0
+      - dev.akinova:zero-paper:0.13.0
     ```
 
     首次启动时，服务端需要能提供该版本的仓库或已填充的本地缓存。不要重定位由服务端解析的构件。示例见
@@ -74,7 +74,7 @@ public class MyPlugin extends ZeroPlugin {}
   </Tab>
   <Tab value="paper-plugin.yml loader">
     以 `provided` 编译，并在 `paper-plugin.yml` 中注册 `PluginLoader`，把
-    `dev.akinova:zero-paper:0.12.0` 加入插件类路径。加载器在 Zero 可用之前运行，因此只能使用 Paper 的
+    `dev.akinova:zero-paper:0.13.0` 加入插件类路径。加载器在 Zero 可用之前运行，因此只能使用 Paper 的
     加载器 API。该方式不可重定位，并且使用 Paper 的实验性加载器 API。示例见
     [插件加载器示例](/docs/getting-started/installation#paper-plugin-loader)。
   </Tab>

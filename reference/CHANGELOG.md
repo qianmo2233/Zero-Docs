@@ -4,6 +4,33 @@ This log follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The [compatibility policy](COMPATIBILITY.md) describes the experimental 0.x API.
 See [release notes](https://qianmo2233.github.io/Zero-Docs/docs/migration/changes/) for upgrade steps.
 
+## [0.13.0] - 2027-01-02
+
+[Release notes and installation](docs/releases/0.13.0.md) · GitHub only, without Maven Central publication.
+
+### Added
+
+- Draw static shapes or play a parsed particle command through `zero.particles()`.
+  The optional [Zero Particle](https://github.com/qianmo2233/Zero/blob/main/examples/zero-particle/README.md) engine adds animations,
+  projectiles, collision callbacks and per-playback editing.
+- [ADR-0032](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0032-particle-effects.md) adds the particle slice and 20 public types.
+  The index now covers 132 top-level and 49 nested types.
+
+### Changed
+
+- Share command patterns, configuration constraints, message catalogs, task tracking and
+  entity validation in the platform-independent kernel. Scheduler and execution service
+  tasks retain independent lifetimes.
+
+### Fixed
+
+- JDBC and MongoDB now page inside the ordered query window just like JSON.
+  A nonzero offset could previously shorten a page or return an empty page despite a positive
+  window total. Page navigation also avoids overflow for large page indices and result counts.
+  See the [pagination example](docs/releases/0.13.0.md#pagination).
+- Command completion and dispatch follow the declared route when handler parameters appear
+  in a different order. Optional arguments still use their declared defaults.
+
 ## [0.12.0] - 2027-01-02
 
 [Release notes and installation](docs/releases/0.12.0.md) · GitHub only, without Maven Central publication.

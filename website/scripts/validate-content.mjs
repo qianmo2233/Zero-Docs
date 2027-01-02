@@ -12,8 +12,11 @@ export const required = {
   'api/zero-database/database': 'zero-database',
   'guides/machines': 'zero-ultraft',
   'examples/ultraft': 'zero-ultraft',
+  'examples/particles': 'zero-particle',
 };
 export const mixed = {
+  'api/zero-core/particles': { animated: 'zero-particle' },
+  'guides/particles': { animated: 'zero-particle' },
   'guides/recipes': { ultraft: 'zero-ultraft', 'station-behavior': 'zero-ultraft', 'test-ultraft': 'zero-ultraft' },
   'api/zero-core/entry': { 'database-backends': 'zero-database' },
   'api/zero-core/items': { ultraft: 'zero-ultraft' },

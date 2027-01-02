@@ -53,6 +53,10 @@ export const sections = [
 export const records = ['COMPATIBILITY.md', 'CHANGELOG.md', 'docs/deprecation.md', 'docs/error-codes/README.md'];
 
 export const apiCatalogs = {
+  particles: {
+    module: "zero-core",
+    slice: "particle"
+  },
   entry: {
     module: "zero-core",
     slice: "entry"

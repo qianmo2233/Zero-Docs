@@ -3,7 +3,7 @@ title: "Check your environment"
 description: "Verify the JDK, test server and availability of dependencies."
 ---
 
-Check `java -version` and `mvn -v` in the same shell. Both should use JDK 25. Use a separate Paper server for your first run. Version 0.12.0 is distributed on GitHub, so plan to install the artifact locally before Maven resolves the plugin.
+Check `java -version` and `mvn -v` in the same shell. Both should use JDK 25. Use a separate Paper server for your first run. Version 0.13.0 is distributed on GitHub, so plan to install the artifact locally before Maven resolves the plugin.
 
 ## Toolchain
 
@@ -76,7 +76,7 @@ Use `zero-paper` for both server families, then choose how the plugin classpath 
   </Tab>
   <Tab value="Paper libraries">
     Best when Paper's configured Maven mirror can serve the exact published coordinate. Set Zero to
-    `provided` and list `dev.akinova:zero-paper:0.12.0` under `libraries` in `plugin.yml`. The first
+    `provided` and list `dev.akinova:zero-paper:0.13.0` under `libraries` in `plugin.yml`. The first
     start fetches it unless the server cache already holds it.
 
     [Installation: Paper libraries](/docs/getting-started/installation#paper-libraries)

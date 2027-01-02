@@ -71,6 +71,8 @@ List<Home> ranked =
 
 ## 窗口与分页
 
+假设筛选后有五条记录，按 ID 排序后依次为 1 到 5。`orders.query().orderBy("id").offset(2).limit(2).page(0, 2)` 返回 ID 3 和 4，`Page.total()` 为 2。把末尾的 `page(0, 2)` 换成 `count()` 则得到 5。自 0.13.0 起，JDBC、MongoDB 与 JSON 的结果一致。
+
 `offset(n)` 在过滤和排序后跳过 `n` 个匹配行；`limit(n)` 最多保留 `n` 个。条件、排序和窗口之间的调用顺序无关：窗口始终在过滤和排序后应用。`offset` 必须大于等于零，`limit` 必须为正；否则抛出
 `IllegalArgumentException`。
 

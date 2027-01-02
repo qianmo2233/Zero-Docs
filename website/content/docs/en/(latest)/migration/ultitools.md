@@ -248,7 +248,7 @@ failed commit can leave an unknown outcome; verify data before retrying. See the
 - Module loading, UltiCloud, `/ul`, `/upm` and the UltiTools panel are not part of Zero.
 - `@ConditionalOnConfig`, `@Bean`/`@Configuration`, `@ContextEntry`, `@AsyncCommand(timeout)` /
   `@RunAsync`, `@ExceptionCatch`, class-level `@CmdTarget`, conditional beans/`BeanProvider` and AOP
-  proxies are not in the `0.12.0` core. Method-level sender policy is expressed by the sender
+  proxies are not in the `0.13.0` core. Method-level sender policy is expressed by the sender
   parameter type. `@UsageLimit`, config-bound `@Cooldown(key = ...)` and config-bound
   `@Scheduled(periodKey = ...)` are supported. See the [non-goals](/docs/api/compatibility).
 - JSON data writes are durable only after `flush()` or `close()`; `save()` mutates memory first.
@@ -265,16 +265,16 @@ failed commit can leave an unknown outcome; verify data before retrying. See the
   surfaces as `ZERO-3111`.
 - A custom `CommandInstaller` must implement `register(Object)` since `0.10.0`; activation
   `install(List)` remains one-shot. See the [upgrade ledger](/docs/migration/upgrade).
-- Public API changes are listed in the [0.12.0 release notes](/docs/migration/changes)
+- Public API changes are listed in the [0.13.0 release notes](/docs/migration/changes)
   and the [changelog](/docs/migration/changes).
 
 ## Before and after
 
-The table maps the UltiTools surface used by the original modules to Zero `0.12.0`. Rows are
+The table maps the UltiTools surface used by the original modules to Zero `0.13.0`. Rows are
 grouped loosely by concern; several Zero features have no direct UltiTools equivalent and are
 covered in the notes after the table.
 
-| UltiTools | Zero `0.12.0` |
+| UltiTools | Zero `0.13.0` |
 | --- | --- |
 | `UltiToolsPlugin` / `@UltiToolsModule` | Extend `ZeroPlugin` for automatic scanning and shutdown; on a plain `JavaPlugin` use `Zero.builder(this, PaperPlatform.create(this))` (or implement `PlatformFactory` and keep `Zero.builder(this)`). |
 | `UltiToolsAPI.connect(this)` | No connection; one `Zero` instance per plugin. |
@@ -335,7 +335,7 @@ covered in the notes after the table.
 
 Two notes on rows that are easy to miss:
 
-- **Runtime commands.** Zero `0.12.0` can install a command after activation. Mark the class
+- **Runtime commands.** Zero `0.13.0` can install a command after activation. Mark the class
   `@Command(runtimeOnly = true)` so the activation scan skips it, construct it with its
   dependencies, then call `zero.scope("session").command(instance)`. Closing the scope removes the
   command and refreshes online command trees. `CommandInstaller.register(Object)` is the

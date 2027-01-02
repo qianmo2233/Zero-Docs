@@ -1,6 +1,6 @@
 # Deprecation and migration ledger
 
-Status: active. Baseline: `0.12.0`.
+Status: active. Baseline: `0.13.0`.
 
 `0.x` releases are experimental, but a public type is still never removed without a changelog entry
 and a replacement. From 1.0, removal requires `@Deprecated(forRemoval = true)`, a replacement API, a
@@ -253,3 +253,16 @@ through [GitHub Releases](https://github.com/qianmo2233/Zero/releases/tag/0.11.0
   before a downgrade. Custom platforms inherit a default method that rejects unsupported use.
 - No public type was removed. Recompile with the same version of all three artifacts you use.
   See the [0.12.0 release notes](releases/0.12.0.md).
+
+## 0.13.0 particles, commands and query windows
+
+- `zero.particles()` draws a static shape with Core. For animations, add `zero-particle` 0.13.0
+  alongside the matching Core and call `builder.particleExtension(ZeroParticle.extension())`
+  before activation. A custom `Platform` inherits a default method that rejects particle use.
+  Existing plugins that do not draw particles need no new setup.
+- Check commands whose Java parameters appear in a different order from their named route
+  arguments. Completion and dispatch follow the route, including optional defaults.
+- JDBC and MongoDB pages now use the same offset and limit window as JSON. Remove any
+  application workaround that adds the query offset a second time. The page total counts only
+  the window. `count()` still counts all matching rows. No schema migration is required.
+  See the [0.13.0 release notes](releases/0.13.0.md).

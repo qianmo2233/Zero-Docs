@@ -1,0 +1,63 @@
+---
+title: "绘制粒子与编排动画"
+description: "从单次火圈绘制到追踪技能，分别控制每次播放。"
+sectionExtensions:
+  animated: zero-particle
+---
+
+先按[安装指南](/docs/getting-started/installation)准备 0.13.0 版的依赖。仅用 `zero-paper` 就能在指定位置或实体脚下绘制一次。每个采样点默认发出一颗粒子。
+
+```java
+import static dev.akinova.zero.api.particle.Particles.*;
+import static org.bukkit.Particle.*;
+
+var fx = zero.particles();
+var halo = ring(FLAME).radius(2).samples(36);
+fx.play(center, halo);
+fx.play(player, sphere(END_ROD).viewers(player));
+```
+
+第一个参数指定锚点。用 `viewers(player)` 限制观看者，或用 `range(16)` 在当前区域内按距离筛选。
+
+## 从原版指令创建效果
+
+可以直接播放一条 Java 版 26.3 的 `particle` 指令，也可以用 `Particles.fromCommand(text)` 获得可复用的 `Shape`。开头的斜杠和 `minecraft:` 可省略。解析器只读取粒子参数，不执行服务器命令。带方块和物品的指令请在服务端上下文解析。
+
+```java
+fx.play(player, "/particle minecraft:heart ^ ^1 ^2 0 0 0 0 1 normal @s");
+
+var sparks = fromCommand(
+    "particle minecraft:dust{color:[1.0,0.25,0.0],scale:1.2} ~ ~1 ~ .25 .5 .25 0 12 force @a");
+fx.play(center, sparks);
+fx.play(player, sparks.count(24).viewers(player));
+```
+
+播放时才读取锚点的世界、位置和朝向。`~` 表示相对坐标，三个 `^` 依次表示向左、向上和向前。绝对 X、Z 整数取方块中心。`count=0` 保留定向发射语义。支持粉尘、渐变、颜色、方块、物品、轨迹和方块振动等数据。一次只接受一条指令，语法错误会抛出 `IllegalArgumentException`。
+
+用玩家作为锚点时，`@s` 指向该玩家。实体锚点的复杂选择器交给 Paper 解析。位置锚点支持玩家名、UUID、`@a`、`@p`、`@r` 以及 `@a[distance=..16]` 这类整数距离上限。在 Folia 上，位置锚点的最近和随机玩家限定在所属区域。位置锚点没有 `@s` 接收者。可用 `viewers(...)` 或 `range(...)` 覆盖原受众。若文本来自玩家，插件应限制接收者和数量。
+
+## 让火圈动起来 [#animated]
+
+用同一前缀打包和重定位同版本的 `zero-particle` 与 Core。在 `configure` 中调用 `builder.particleExtension(ZeroParticle.extension())`。第一次播放动画时才创建引擎。
+
+静态导入 `dev.akinova.zero.particle.ZeroParticle.*`。由插件提供施法者、目标与命中处理函数。
+
+```java
+fx.play(player, repeat(sparks).everyTicks(4).durationTicks(40));
+
+var charge = parallel(
+    repeat(halo).everyTicks(2).durationTicks(20),
+    spiral(END_ROD).durationTicks(20)
+);
+var bolt = projectile(SOUL_FIRE_FLAME)
+    .seekTarget(target)
+    .onBlockHit(bounce(0.7))
+    .onEntityHit(burst(SNOWFLAKE), hit -> skill.onImpact(hit.entity()));
+var playback = fx.play(caster, sequence(charge, bolt));
+```
+
+火圈与螺旋并行播放 20 刻，随后飞弹追踪目标。命中回调在目标实体的执行器上运行。碰撞暂时无法判定时，只有对应粒子等待，失败或超时后消散。
+
+用 `playback.seekTicks(10)` 回退，默认跳过已派发的玩法事件。预览模式暂停回调，重复触发模式允许再次命中。跳转不会撤销世界变化。
+
+[API 与限制](/docs/api/zero-core/particles) · [可运行示例](/docs/examples/particles)

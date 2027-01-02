@@ -8,7 +8,7 @@ extension: zero-ultraft
 
 ## Restrict an arrow recipe to selected crafters
 
-Package `dev.akinova:zero-ultraft:0.12.0` with the same version of `zero-paper` and relocate both together. Back up the test world before changing block data. Keep one configurable extension per plugin. In a `ZeroPlugin` subclass, add the field and register it before activation.
+Package `dev.akinova:zero-ultraft:0.13.0` with the same version of `zero-paper` and relocate both together. Back up the test world before changing block data. Keep one configurable extension per plugin. In a `ZeroPlugin` subclass, add the field and register it before activation.
 
 ```java
 private final Ultraft machines = Ultraft.machines();

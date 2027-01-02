@@ -164,8 +164,8 @@ Page<Order> page = orders.query()
 | --- | --- |
 | `content()` | Immutable list of the page. |
 | `index()` / `size()` / `total()` | Zero-based position, positive page size and total rows in the query window. |
-| `totalPages()` | At least 1. |
-| `hasNext()` / `hasPrevious()` | Navigation; `hasNext` is `index + 1 < totalPages()`, `hasPrevious` is `index > 0`. |
+| `totalPages()` | At least 1, capped at `Integer.MAX_VALUE`. |
+| `hasNext()` / `hasPrevious()` | The next page must have a representable index and more rows in the window. A previous page exists when the index is positive. |
 
 For `page(Query, index, size)`, `total` counts rows in the query window (after filter, order, offset
 and limit) on every backend. For `page(index, size)` it counts all rows. An index past the end

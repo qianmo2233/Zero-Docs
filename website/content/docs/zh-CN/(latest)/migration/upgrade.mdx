@@ -3,7 +3,7 @@ title: "升级 Zero"
 description: "先准备恢复方案，再用副本验证升级。"
 ---
 
-先确定目标版本，再改构建文件。`zero-paper` 与可选的数据库、Ultraft 构件必须使用同一版本。
+先确定目标版本，再改构建文件。`zero-paper` 与各个可选扩展必须使用同一版本。
 
 ## 建立可恢复的基线
 
@@ -24,6 +24,13 @@ description: "先准备恢复方案，再用副本验证升级。"
 - [0.10.0 · 作用域与数据库](/docs/migration/changes#v0-10-0)
 - [0.11.0 · 合成配方](/docs/migration/changes#v0-11-0)
 - [0.12.0 · 玩家背包与机器权限](/docs/migration/changes#v0-12-0)
+- [0.13.0 · 粒子效果与分页修复](/docs/migration/changes#v0-13-0)
+
+## 从 0.12.0 升级到 0.13.0 [#upgrade-013]
+
+1. 从 [GitHub](https://github.com/qianmo2233/Zero/releases/tag/0.13.0) 获取配套的 JAR 和 POM，按[安装说明](/docs/getting-started/installation)重新构建。单次绘制只用 Core。使用[动画](/docs/guides/particles#animated)时，一起重定位 `zero-paper` 和 `zero-particle`，并在启用前调用 `builder.particleExtension(ZeroParticle.extension())`。
+2. 复测带 `offset` 和 `limit` 的[分页查询](/docs/guides/data/queries)。若以前手动补偿了数据库偏移量，请移除重复偏移。无需迁移表结构。
+3. 如果 Java 方法的参数顺序与命令路由不同，请依次测试补全、显式传参和省略可选参数。自定义平台只有在使用粒子效果时才需要实现 `Platform.particles(...)`。
 
 ## 从 0.11.0 升级到 0.12.0
 

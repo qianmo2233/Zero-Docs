@@ -3,7 +3,7 @@ title: "检查开发环境"
 description: "确认 JDK、测试服与依赖来源。"
 ---
 
-在同一终端运行 `java -version` 与 `mvn -v`，确认两者都使用 JDK 25。准备一个独立的 Paper 测试服。0.12.0 通过 GitHub 分发，在 Maven 构建插件前先安装本地构件。
+在同一终端运行 `java -version` 与 `mvn -v`，确认两者都使用 JDK 25。准备一个独立的 Paper 测试服。0.13.0 通过 GitHub 分发，在 Maven 构建插件前先安装本地构件。
 
 ## 工具链
 
@@ -71,7 +71,7 @@ Paper 与 Folia 都使用 `zero-paper`，接下来选择如何把 Zero 放到插
   </Tab>
   <Tab value="Paper libraries">
     适合 Paper 配置的 Maven 镜像能够提供精确已发布坐标的情况。将 Zero 设为 `provided`，并在 `plugin.yml`
-    的 `libraries` 中列出 `dev.akinova:zero-paper:0.12.0`。除非服务器缓存已有该构件，否则首次启动时会下载。
+    的 `libraries` 中列出 `dev.akinova:zero-paper:0.13.0`。除非服务器缓存已有该构件，否则首次启动时会下载。
 
     [安装：使用 Paper 的 libraries 声明](/docs/getting-started/installation#paper-libraries)
   </Tab>

@@ -109,8 +109,8 @@ Page<Order> page = orders.query()
 | --- | --- |
 | `content()` | 不可修改的当前页内容列表。 |
 | `index()` / `size()` / `total()` | 从零开始的页码、正数页大小和查询窗口内的总行数。 |
-| `totalPages()` | 总页数，至少为 1。 |
-| `hasNext()` / `hasPrevious()` | 是否有下一页或上一页；`hasNext` 为 `index + 1 < totalPages()`，`hasPrevious` 为 `index > 0`。 |
+| `totalPages()` | 至少为 1，最多为 `Integer.MAX_VALUE`。 |
+| `hasNext()` / `hasPrevious()` | 下一页索引可表示且窗口中还有行时才有下一页。索引大于 0 时有上一页。 |
 
 对 `page(Query, index, size)`，所有后端上的 `total` 都统计查询窗口内的行数（过滤、排序、offset 和 limit 之后）；对 `page(index, size)`，它统计整张表的行数。页码超出范围会返回空内容，不会被夹取。
 

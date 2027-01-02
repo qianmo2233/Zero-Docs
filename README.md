@@ -14,10 +14,11 @@ Bilingual documentation for the [Zero](https://github.com/qianmo2233/Zero) Java 
 | [Troubleshooting](https://qianmo2233.github.io/Zero-Docs/docs/troubleshooting/) | [排错与诊断](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/troubleshooting/) |
 | [Upgrades and migration](https://qianmo2233.github.io/Zero-Docs/docs/migration/) | [升级与迁移](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/migration/) |
 
-## Zero 0.12.0
+## Zero 0.13.0
 
-[Download the GitHub release](https://github.com/qianmo2233/Zero/releases/tag/0.12.0) · [Upgrade from 0.11.0](https://qianmo2233.github.io/Zero-Docs/docs/migration/upgrade/) · [升级说明](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/migration/upgrade/)
+[Download the GitHub release](https://github.com/qianmo2233/Zero/releases/tag/0.13.0) · [Upgrade from 0.12.0](https://qianmo2233.github.io/Zero-Docs/docs/migration/upgrade/) · [升级说明](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/migration/upgrade/)
 
+- [Draw and animate particles](https://qianmo2233.github.io/Zero-Docs/docs/guides/particles/) · [绘制粒子与编排动画](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/guides/particles/)
 - [Switch player inventories](https://qianmo2233.github.io/Zero-Docs/docs/guides/scoped-inventories/) · [切换玩家背包](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/guides/scoped-inventories/)
 - [Bind recipes to machines](https://qianmo2233.github.io/Zero-Docs/docs/guides/machines/) · [绑定设备配方](https://qianmo2233.github.io/Zero-Docs/zh-CN/docs/guides/machines/)
 
@@ -25,7 +26,7 @@ Bilingual documentation for the [Zero](https://github.com/qianmo2233/Zero) Java 
 
 Use the [writing guide](authoring/README.md), [templates](authoring/templates/), [terminology](authoring/terms.md) and [review checklist](authoring/review.md).
 Update both [English](website/content/docs/en/%28latest%29/) and [简体中文](website/content/docs/zh-CN/%28latest%29/) in the same change.
-See the [content inventory](authoring/inventory.md) for what moved and the [0.12.0 verification notes](authoring/verification-0.12.0.md) for tested environments and limits.
+See the [content inventory](authoring/inventory.md) for what moved and the [0.13.0 verification notes](authoring/verification-0.13.0.md) for tested environments and limits.
 
 Use Node.js 24 and the pnpm version in [package.json](website/package.json).
 
