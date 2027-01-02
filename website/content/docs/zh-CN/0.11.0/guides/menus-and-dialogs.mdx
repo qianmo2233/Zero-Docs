@@ -1,0 +1,290 @@
+---
+title: "构建交互菜单"
+description: "打开背包菜单，分页展示选项并收集玩家输入。"
+---
+
+浏览物品时用菜单，玩家选中后再用对话框确认购买。单独保存选中的业务值，翻页后同一格可能展示另一件物品。
+
+## 构建菜单
+
+```java
+Menu menu = Menu.builder(Text.parsed("<dark_gray>Shop"), 3)
+        .button(13, Button.of(
+                Items.builder(Material.EMERALD)
+                        .name(Text.parsed("<green>Buy diamond"))
+                        .lore(Text.plain("Price: 50 coins"))
+                        .build(),
+                p -> shops.buy(p, Material.DIAMOND, 1)))
+        .fill(Items.builder(Material.GRAY_STAINED_GLASS_PANE)
+                .name(Text.plain(" "))
+                .build())
+        .build();
+
+zero.ui().open(player, menu);
+```
+
+| Builder | 含义 |
+| --- | --- |
+| `builder(Text title, int rows)` | 行数 1 至 6；标题在菜单打开时按查看者渲染 |
+| `button(slot, Button)` | 在原始槽位添加按钮 |
+| `button(row, column, Button)` | 从 0 开始的行列便捷方法 |
+| `button(row, column, ItemSpec, Consumer<Player>)` | 点击后关闭菜单的快捷方式 |
+| `fill(ItemSpec)` | 用无操作刷新按钮填满所有空槽位 |
+| `fillBorder(ItemSpec)` | 用无操作刷新按钮填充最外圈 |
+| `onClose(Consumer<Player>)` | 每个会话关闭时调用一次 |
+| `build()` | 冻结菜单并应用填充与边框 |
+
+`fill` 和 `fillBorder` 在 `build()` 时通过 `putIfAbsent` 填充：无论声明顺序如何，显式按钮始终优先；外圈上边框优先于填充。填充或边框按钮点击会被取消、保持菜单打开且不执行其他操作。`Menu.buttons()` 按登记顺序返回按钮；按槽位查询使用 `button(slot)`。
+
+标题、按钮图标和填充图标都会通过插件的 `Messages` 与物品渲染器按查看者渲染，因此带目录键的文本会按查看者本地化。标题在背包创建后固定；相同行数的 `update` 会保留旧标题。
+
+后端会取消其菜单视图内的点击和拖拽。玩家自己背包中的点击也会被取消，但只有顶部菜单中的点击会路由到按钮。
+Zero 菜单打开时，拖向玩家自己背包的 drag 也会被取消，使拖拽行为与点击策略一致，并防止把渲染出的按钮图标拖出菜单。
+
+## 按钮与点击
+
+<Tabs items={['先关闭再执行', '原位刷新']}>
+  <Tab value="先关闭再执行">
+    ```java
+    Button close = Button.of(icon, player -> player.sendMessage("Bye"));
+
+    Button inspect = Button.of(icon, (player, kind) -> {
+        if (kind == ClickKind.RIGHT) {
+            shops.inspect(player);
+        } else {
+            shops.buy(player);
+        }
+    });
+    ```
+
+    `Button.of` 会取消点击、关闭背包，然后执行操作。由于关闭事件在背包关闭过程中投递，操作执行时菜单的
+    `onClose` 钩子已经运行。这是有意设计的：操作可以打开另一个菜单、执行命令或显示对话框，而不会与旧会话冲突。
+  </Tab>
+  <Tab value="原位刷新">
+    ```java
+    Button refresh = Button.refresh(icon, player -> {
+        // The menu stays open while this runs.
+        zero.ui().update(player, buildMenu(player));
+    });
+    ```
+
+    `Button.refresh` 会取消点击并在操作执行期间保持菜单打开。它本身**不会**重新渲染菜单；需要在操作中调用
+    `UiService.update`。忘记更新时，玩家仍会看到旧背包。分页和填充按钮使用的就是 `Button.refresh`。
+  </Tab>
+</Tabs>
+
+| 工厂 | 点击后的行为 |
+| --- | --- |
+| `Button.of(icon, Consumer<Player>)` | 取消点击、关闭菜单，然后执行操作 |
+| `Button.of(icon, BiConsumer<Player, ClickKind>)` | 同上，并传入点击类型 |
+| `Button.refresh(icon, Consumer<Player>)` | 取消点击、保持菜单打开，然后执行操作 |
+| `Button.refresh(icon, BiConsumer<Player, ClickKind>)` | 同上，并传入点击类型 |
+
+`ClickKind` 包含 `LEFT`、`RIGHT`、`SHIFT_LEFT`、`SHIFT_RIGHT`、`MIDDLE`、`DOUBLE_CLICK` 和 `OTHER`。
+`OTHER` 覆盖数字键、丢弃、交换、创造模式和未知点击。
+
+点击操作在事件投递线程运行。慢操作会阻塞服务端；请把阻塞工作移到异步任务，再把结果切回玩家上下文应用。按钮操作或关闭钩子抛出的异常会被记录，不会破坏会话。
+
+## 打开、更新与关闭
+
+`UiService` 是菜单操作入口：
+
+```java
+zero.ui().open(player, menu);      // opens or replaces the current menu
+zero.ui().update(player, menu);    // re-renders the open menu in place
+zero.ui().close(player);           // closes the current session
+boolean open = zero.ui().isOpen(player);
+Optional<Menu> current = zero.ui().current(player);
+```
+
+| 调用 | 行为 |
+| --- | --- |
+| `open(player, menu)` | 替换已打开的会话；旧会话的 `onClose` 在新菜单显示前运行 |
+| `update(player, menu)` | 行数相同：原位重绘每个槽位并保留标题；行数不同或没有打开会话：关闭旧会话并打开新菜单，执行旧 `onClose` |
+| `close(player)` | 关闭会话、执行一次 `onClose`，并关闭该玩家的 Zero 对话框 |
+| `isOpen(player)` | 该玩家当前是否有打开的会话 |
+| `current(player)` | 该玩家最后打开或更新的 `Menu` 值 |
+
+相同行数的更新会清空新菜单中没有按钮的槽位，因此从菜单中移除的按钮会真正消失。由于背包大小在创建时固定，行数变化必须创建新背包：玩家切换到另一个界面时使用 `open`，刷新同一界面时使用行数稳定的 `update`。
+
+没有打开会话时，`update` 会直接打开菜单，因此延迟刷新不会仅因玩家已经关闭菜单而失败。被取消的
+`InventoryOpenEvent`（其他插件否决打开）不会留下会话：`isOpen` 保持 false，`update` 也不会写入已脱离的背包。打开菜单还会关闭该玩家已打开的 Zero 对话框，且不会执行其确认或取消回调——一个对话框替换另一个对话框时也一样
+（见下方对话框警告）。
+
+## 关闭钩子与会话
+
+```java
+Menu menu = Menu.builder(Text.plain("Shop"), 3)
+        .onClose(p -> shops.release(p))
+        .build();
+```
+
+- `onClose` 每个会话运行一次：玩家关闭背包、退出、调用 `close(player)`、`open` 替换会话、行数变化的 `update`
+  替换会话，或插件关闭时都会运行。
+- 相同行数的 `update` **不会**运行它；行数变化算一次重新打开，会运行。
+- `Zero.close()` 时**会**运行：关闭过程会关闭打开的菜单背包、每个会话执行一次 `onClose`，然后才移除 UI 监听器。关闭顺序是先顶层作用域，再登记台账（含 UI），再组件 `@PreDestroy` 钩子，因此菜单关闭钩子仍在组件销毁前运行。插件级清理仍建议放入组件的 `@PreDestroy`。
+- 会话绑定到玩家。用 `open` 打开另一个菜单会关闭旧会话并执行其钩子。
+- `Zero.reload()` 不会触碰 UI 会话；打开的菜单保持当前菜单值，直到你更新或关闭。
+- `UiService.current(player)` 返回该后端最后打开或更新的菜单值。延迟刷新前请先检查当前会话。
+- `Zero.close()` 之后，`open`、`update`、`notice`、`confirm` 和 `form` 会报 `ZERO-5002`；`close`、`isOpen` 和
+  `current` 仍可安全调用。
+
+<Callout type="warn" title="当前菜单拥有下一次关闭通知">
+`UiService.update` 会替换会话保存的 `Menu` 值。传给 `update` 的**每个**菜单都要保留 `onClose`；关闭通知由会话保存的最后一个菜单值触发。仅为刷新而构建、没有 `onClose` 的菜单可能会悄悄丢掉钩子。
+</Callout>
+
+## 分页
+
+`PagedMenu` 为每一页构建菜单，并使用刷新按钮导航，因此翻页不会关闭再打开背包：
+
+```java
+PagedMenu<Kit> kits = PagedMenu.builder(Text.parsed("<dark_gray>Kits"), 6, kitList)
+        .icon(kit -> Items.builder(kit.icon())
+                .name(Text.plain(kit.name()))
+                .lore(Text.plain("Click to claim"))
+                .build())
+        .onSelect((p, kit) -> shops.give(p, kit))
+        .onClose(p -> shops.release(p))
+        .build();
+
+kits.open(zero.ui(), player, 0);
+```
+
+| 成员 | 含义 |
+| --- | --- |
+| `builder(title, rows, entries)` | 行数 2 至 6；最后一行保留给导航 |
+| `pages()` | 至少为 1，即使列表为空 |
+| `pageSize()` | `(rows - 1) * 9` |
+| `view(page, ui)` | 构建某一页的不可变菜单；页码会被钳制 |
+| `open(ui, player, page)` | 打开某一页；页码会被钳制 |
+| `Builder.icon(Function<T, ItemSpec>)` | 必需的条目渲染器；未设置时 `build()` 失败 |
+| `Builder.onSelect(BiConsumer<Player, T>)` | 菜单关闭后运行；默认无操作 |
+| `Builder.previous(slot, icon)` / `next(slot, icon)` | 覆盖导航槽位与图标 |
+| `Builder.onClose(Consumer<Player>)` | 传入每一页；每个会话运行一次 |
+
+默认导航是最后一行的第一个和最后一个槽位，使用纯文本 `"Previous page"` 和 `"Next page"` 箭头图标。如果服务端不是英文，请用本地化图标覆盖两者。builder 会校验两个导航槽位都位于最后一行且互不相同，否则 `build()` 抛出
+`IllegalArgumentException`。超出范围的页码会被钳制；单页菜单没有导航按钮；空列表仍渲染一个没有按钮的空页。
+`onSelect` 使用关闭型按钮，因此菜单先关闭再执行。`onClose` 对整个分页会话运行一次，而不是每页一次。
+
+如果需要一个不是导航的页脚，把它放进内容行并覆盖两个导航槽位（使用本地化图标）。两个导航槽位都必须留在最后一行且互不相同，builder 会拒绝其他位置。
+
+## 对话框
+
+对话框是 Paper UI，不是背包。后端会按查看者通过 `Messages` 渲染所有标签。
+
+<Tabs items={['通知', '确认', '表单']}>
+  <Tab value="通知">
+    ```java
+    zero.ui().notice(player, new Notice(Text.parsed("<green>Saved.")));
+    // or: Notice.plain("Saved.")
+    ```
+
+    `Notice` 是围绕一段 `Text` 正文的记录；标题为空，唯一按钮是 `OK`。它没有回调，可以用 Escape 关闭。
+  </Tab>
+  <Tab value="确认">
+    ```java
+    Confirm confirm = Confirm.builder(
+                    Text.plain("Teleport?"),
+                    Text.plain("This costs 10 coins."))
+            .labels(Text.plain("Teleport"), Text.plain("Cancel"))
+            .onConfirm(p -> shops.teleport(p))
+            .onCancel(p -> {})
+            .build();
+    zero.ui().confirm(player, confirm);
+    ```
+
+    `Confirm` 包含 `title`、`body`、`confirmLabel`、`cancelLabel`、`onConfirm` 和 `onCancel`。两个回调默认都
+    是空操作；默认标签是英文 `"Confirm"` 和 `"Cancel"`，非英文服务端请传入本地化 `Text`。Escape 被禁用，
+    取消按钮是唯一的关闭控件。
+  </Tab>
+  <Tab value="表单">
+    ```java
+    Form form = Form.builder(Text.plain("Create kit"))
+            .text("name", Text.plain("Kit name"), true)
+            .toggle("enabled", Text.plain("Enabled"), true)
+            .number("amount", Text.plain("Amount"), 1, 64, 1, 8)
+            .choice("type", Text.plain("Type"),
+                    List.of(new Form.Option("basic", Text.plain("Basic")),
+                            new Form.Option("vip", Text.plain("VIP"))),
+                    "basic")
+            .onSubmit(answers -> shops.createKit(answers))
+            .onCancel(p -> p.sendMessage("Cancelled."))
+            .build();
+    zero.ui().form(player, form);
+    ```
+
+    答案以 `Map<String, String>` 按字段键传入。必填文本字段为空时会重新提示，而不是提交或取消。Escape 被禁用，
+    取消按钮是唯一的关闭控件。
+  </Tab>
+</Tabs>
+
+### 表单字段与校验
+
+| Builder | 答案形态 | 说明 |
+| --- | --- | --- |
+| `text(key, label, required[, initial])` | `String` | 必填值为空时重新提示；`initial` 预填输入框 |
+| `toggle(key, label, initial)` | `"true"` / `"false"` | 缺少响应时回退到初始值 |
+| `number(key, label, min, max, step, initial)` | 十进制文本 | 滑块值；有限且位于 32 位 float 范围内；`min < max`、`step > 0`、`initial` 在范围内 |
+| `choice(key, label, options, initial)` | 选项 id | 至少一个选项、id 唯一、`initial` 必须是已声明选项 |
+
+builder 会预先校验表单：键和选项 id 必须匹配 `[a-z0-9_-]+`，字段键必须唯一，表单至少需要一个字段（空表单在
+`build()` 时抛出 `IllegalStateException`）。`onSubmit` 和 `onCancel` 默认为空操作。
+
+数字答案按 Paper 的 float 值以最短十进制形式输出（`0.1` 保持 `0.1`，而不是 `0.10000000149011612`）；整数值没有末尾 `.0`。后端会把你的 `min`/`max`/`step`/`initial` 拓宽到同一个 float 域，因此优先选择能干净往返的值。答案需要自行转换为领域类型：小数步长使用 `Double.parseDouble`，使用前检查范围。
+
+必填字段为空时会调用表单的重新提示动作，按声明的初始值再次显示表单。其他字段中已输入的值**不会**在重新提示之间保留。
+
+<Callout type="warn" title="只有对话框按钮才能保证回调">
+`Confirm` 和 `Form` 禁用了 Escape 关闭，因此按下任一按钮都会恰好运行一个回调。但如果对话框因其他原因关闭——
+玩家退出、插件打开菜单或另一个对话框、插件关闭——两个回调都不会运行。不要只把“任意退出路径都必须执行”的状态回滚放在 `onCancel` 中；请让拥有待处理动作的会话或作用域负责清理。
+</Callout>
+
+Paper 的对话框 API 需要运行中的注册表。在没有注册表的服务端或测试框架（例如 MockBukkit）上，对话框调用会以
+`ZERO-5008` 和可操作的提示失败，而不是泄漏 `NoSuchElementException`。对话框测试请使用真实 Paper 服务端，或使用自定义 `Platform` 让 `ui(...)` 返回假的 `UiBackend`（或使用带记录型 `DialogPresenter` 的
+`BukkitUiBackend`）；内置的 `PaperPlatform` 工厂没有 presenter 钩子。菜单、物品、命令和数据在 MockBukkit 下仍可工作。
+
+<Callout type="info" title="Paper 对话框回调生命周期">
+Paper 层把每个对话框按钮回调注册为单次使用、有效期 10 分钟。请把对话框当作短时提示；需要时重新打开，不要期待按钮无限期有效。
+</Callout>
+
+## 线程与 Folia
+
+- 在 Paper 上，请在主线程调用 `UiService`。背包和对话框回调在事件投递线程运行。
+- 在 Folia 上，玩家背包与对话框属于玩家所在区域，而不是全局区域。请在玩家自己的上下文调用 `open`/`update`/
+  对话框方法（玩家命令或事件处理器已经在该上下文，或使用 `executors().entity(player)`）；不要把 UI 工作移到
+  `executors().global()`。在 Folia 上线菜单前，请阅读 [Folia 与区域调度](/docs/guides/folia)。
+- 慢操作会阻塞服务端或玩家区域；把阻塞工作移到 `executors().async()`，再通过 `thenOn(player, ...)` 或
+  `thenOn(executors.global(), ...)`（共享状态）切回应用。
+- 关闭过程会关闭打开的 Zero 背包、关闭打开的对话框，并执行每个菜单会话的 `onClose` 一次。不要在长生命周期字段中保存 `Player` 引用；会话映射是唯一需要它的地方。
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 用表单收集不同类型的输入 [#case-form]
+
+```java
+Form form = Form.builder(Text.plain("Configure"))
+        .text("name", Text.plain("Name"), true)
+        .toggle("enabled", Text.plain("Enabled"), true)
+        .number("amount", Text.plain("Amount"), 1, 64, 1, 8)
+        .choice("mode", Text.plain("Mode"), List.of(
+                new Form.Option("buy", Text.plain("Buy")),
+                new Form.Option("sell", Text.plain("Sell"))), "buy")
+        .onSubmit(answers -> {
+            boolean enabled = Boolean.parseBoolean(answers.get("enabled"));
+            int amount = Integer.parseInt(answers.get("amount"));
+            String mode = answers.get("mode");
+            player.sendMessage(answers.get("name") + " " + mode + " " + amount + " " + enabled);
+        })
+        .build();
+zero.ui().form(player, form);
+```
+
+答案以 `Map<String, String>` 返回。开关产生 `"true"`/`"false"`，选择项返回选项 ID，必填文本为空时会重新打开表单而不是取消。整数不带末尾 `.0`，小数步长保留最短十进制表示（`0.1` 仍是 `0.1`），因此小数步长请用 `Double.parseDouble` 解析并校验范围。`onCancel` 在点击取消按钮时执行；Escape 不会关闭表单。`Confirm`、`Notice` 以及对话框不可用时的 `ZERO-5008` 见指南。
+
+## 验证结果
+
+在 Zero Demo 里打开 `/shop`，翻页后选择物品。核对收到的物品与当前选项一致，关闭菜单不应再次发放。
+
+**相关文档** · [菜单与对话框接口](/docs/api/zero-core/ui) · [Zero Demo](/docs/examples/demo) · [渲染与保存物品](/docs/guides/items)

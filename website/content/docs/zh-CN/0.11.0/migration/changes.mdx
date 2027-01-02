@@ -1,0 +1,96 @@
+---
+title: "版本与变更记录"
+description: "按版本定位变化和受影响的插件。"
+---
+
+阅读当前版本与目标版本之间的所有条目。第三方平台的接口变化未必影响使用内置适配器的插件。每节末尾可查上游工程记录。
+
+## 0.11.0 · 合成配方 [#v0-11-0]
+
+Core 增加原版配方注册。Zero Ultraft 增加逐格消耗、工具和玩家专属产物。现有插件无需新增配置。本版二进制文件仅通过 GitHub 发布。
+
+**升级检查** · 保持构件版本一致，在全局线程注册与移除配方。开启重载时检查 `ReloadReport.failures()` 并验证已发现的配方。自定义平台仅在使用该功能时需要实现配方支持。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.11.0.md)
+
+## 0.10.0 · 作用域与数据库 [#v0-10-0]
+
+资源作用域统一管理任务、监听器和运行期命令。可选 SQL 与 MongoDB 后端带来显式迁移和流式查询。物品支持组件和类型化持久数据。
+
+**升级检查** · 自定义 `CommandInstaller` 必须实现 `register(Object)`。使用内置实现的插件不必改适配器。重新构建并测试作用域清理，在副本上验证存储。切换后端不会导入 JSON。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.10.0.md)
+
+## 0.9.0 · 统一 Paper 构件 [#v0-9-0]
+
+Paper 与 Folia 共用 `zero-paper`。执行上下文支持按区域和实体调度，启用后也能注册临时监听器。
+
+**升级检查** · 把 `zero` 或 `zero-folia` 改为 `zero-paper`，导入 `dev.akinova.zero.platform.paper.ZeroPlugin` 并移除旧平台标记。普通插件向构建器传入 `PaperPlatform.create(this)`。自定义平台补上 `listenerRegistrar()` 和 `execution()`。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.9.0.md)
+
+## 0.8.0 · 显式注册 [#v0-8-0]
+
+构建器允许不扫描包就启用。服务按需初始化，命令、组件和配置可以逐个声明。
+
+**升级检查** · 首次使用界面、存储和未声明配置时应处于全局线程。可关闭的服务要在关服前初始化。使用普通构建器时核对声明清单。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.8.0.md)
+
+## 0.7.0 · 响应式状态 [#v0-7-0]
+
+新增信号、副作用、异步值与订阅。配置增加绑定回调。玩家缓存会关闭移除的资源。
+
+**升级检查** · 重载后检查 `onBound()`，退出后检查缓存清理。要收集信号作用域的失败项请用 `closeWithFailures()`。未使用信号的代码无需转换。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.7.0.md)
+
+## 0.6.0 · 平台入口接口 [#v0-6-0]
+
+平台改由工厂创建，支持默认包发现与选择服务。
+
+**升级检查** · 在本版中以平台工厂替换构造器，检查默认扫描包。自定义平台补充 `selection()`。继续升级时再应用 0.9.0 的入口变更。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.6.0.md)
+
+## 0.5.0 · 公共包名 [#v0-5-0]
+
+游戏接口迁至 `dev.akinova.zero.api`，发行构件与服务器适配器分离。界面增加默认关闭钩子。
+
+**升级检查** · 将导入从 `game` 改为 `api`，向构建器显式传入平台。通过公开入口使用存储。升级至 0.9.0 时重新选择构件。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.5.0.md)
+
+## 0.4.0 · 重载与调度 [#v0-4-0]
+
+新增运行时重载、可配置调度、冷却提供器和分页菜单。计数忽略窗口，分页仍遵循窗口。
+
+**升级检查** · 重新编译调用 `Scheduler.sync`、`Button.click` 和表单字段的代码。冷却和调度各保留一个来源。测试重载后任务替换、关闭回调以及有偏移量时的查询计数。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.4.0.md)
+
+## 0.3.0 · 校验与诊断 [#v0-3-0]
+
+命令新增发送者推断、显式帮助路由和按接收者本地化的行为。校验会集中报告多项错误。
+
+**升级检查** · 检查重复注册、无效 YAML 和激活诊断。进入事务前打开所有表。确认每次菜单会话只触发一次关闭回调。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.3.0.md)
+
+## 0.2.0 · 类型化数据契约 [#v0-2-0]
+
+实体和仓储新增主键类型，物品标记键按插件隔离，对话框交互发生变化。
+
+**升级检查** · 更新数据导入，声明 `Entity<ID>` 与 `Repository<T, ID>`。改用 `zero.data(Class)`，迁移标记键并替换静态渲染。在副本上验证玩家交互和旧数据读取。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.2.0.md)
+
+## 0.1.0 · 首个版本 [#v0-1-0]
+
+首版确定了插件生命周期和早期服务契约，后续版本调整了模块结构与入口。
+
+**升级检查** · 升级从 0.2.0 开始逐项检查。新建插件请按当前安装说明选择相同版本的构件。
+
+[发布记录](https://github.com/qianmo2233/Zero/blob/main/docs/releases/0.1.0.md)
+
+**相关文档** · [升级 Zero](/docs/migration/upgrade) · [兼容性与限制](/docs/api/compatibility)

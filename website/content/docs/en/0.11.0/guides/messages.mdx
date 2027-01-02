@@ -1,0 +1,262 @@
+---
+title: "Send localized messages"
+description: "Resolve a key for each recipient and keep user input literal."
+---
+
+Start with a single greeting key and two readers. Keep the format in the catalog and supply the player name as a literal argument. Rendering once before broadcasting would fix the language for the entire audience.
+
+## The catalog
+
+The built-in backend reads files in the plugin data folder. For an UltiShop plugin,
+create `plugins/UltiShop/messages/en.yml` with the following content.
+
+```yaml
+shop:
+  bought: "<green>Bought <white><item></white> for <gold><price></gold>."
+  sold: "<green>Sold <white><item></white>."
+  balance: "<gray>Your balance: <gold><amount></gold>."
+  title: "<gradient:#ffd700:#ff8c00>UltiShop"
+  subtitle: "Choose an item"
+  hint: "Use /shop help"
+  announcement: "The shop is open!"
+  price: "<gold><price></gold>"
+```
+
+Add `plugins/UltiShop/messages/zh.yml` for Chinese clients. The missing paths fall back to English.
+
+```yaml
+shop:
+  bought: "<green>已购买 <white><item></white>，花费 <gold><price></gold>。"
+  title: "<gold>商店"
+```
+
+If you bundle catalogs in `src/main/resources/messages`, extract them **before** any service
+loads messages. In a `ZeroPlugin`, put this helper and the hook on the main class. The existence
+check preserves operator edits. A manual lifecycle can call the helper before `builder.enable()`.
+
+```java
+@Override
+protected void configure(ZeroBuilder builder) {
+    installCatalog("messages/en.yml");
+    installCatalog("messages/zh.yml");
+}
+
+private void installCatalog(String path) {
+    if (!new java.io.File(getDataFolder(), path).exists()) {
+        saveResource(path, false);
+    }
+}
+```
+
+The directory defaults to `messages`. Change it with `builder.messages("lang")`; the path is
+relative to the plugin data folder and cannot be absolute or escape that folder. A file name is a locale
+tag: `en.yml`, `en_us.yml`, `zh_cn.yml`, `de-de.yml`; `.yaml` is accepted as well. Underscores are
+normalised to hyphens and tags are lowercased, so `en_us.yml` and `en-US.yml` both load as the
+`en-us` catalog. A file name whose base is not a valid language tag is logged as a `ZERO-5004`
+warning and skipped.
+
+Keys are nested YAML paths written with dots: `shop.bought`. Every leaf value must be a string: a
+number or boolean is skipped with a `ZERO-5004` warning and behaves as a missing key. An empty
+catalog file loads zero entries.
+
+The plugin namespace is derived from the plugin name: lowercased, with characters outside
+`[a-z0-9_-]` replaced by `_`. For `UltiShop` it is `ultishop`, so `messages.key("shop.bought")` is
+the full key `ultishop:shop.bought`. That is also the text a recipient sees when the key is missing.
+
+<Callout type="info" title="When the catalog is loaded">
+Catalogs are read when the text service is first created: during activation if the plugin installs
+activation commands or a component injects `Messages`, `ItemRenderer` or `UiService`, otherwise on
+the first
+`zero.messages()`, `zero.items()` or message call. Extract bundled catalogs in `configure(...)` or
+before `builder.enable()` so that first load sees them. Later file changes need `zero.reload()` or
+`messages.reload()`.
+</Callout>
+
+## Sending
+
+```java
+// One player, their locale.
+messages.send(player, messages.key("shop.bought"),
+        Arg.string("item", item.name()),
+        Arg.number("price", price));
+
+// Every recipient of the server audience, each in their own locale.
+messages.send(server, messages.key("shop.announcement"));
+
+// Render without sending; useful for item names and GUI titles.
+Component rendered = messages.render(player, messages.key("shop.title"));
+```
+
+| Method | Behaviour |
+| --- | --- |
+| `send(audience, text, args...)` | Expands the audience into recipients and renders once per recipient |
+| `send(audience, key, args...)` / `send(audience, "path", args...)` | Catalog lookup per recipient; the path is resolved in the plugin namespace |
+| `sendActionBar(...)` | Same audience path, delivered as an action bar |
+| `sendTitle(audience, title, subtitle, args...)` | Title and subtitle per recipient; default 0.5 s in, 3 s stay, 1 s out |
+| `sendTitle(..., fadeIn, stay, fadeOut, ...)` | Explicit timings; durations must not be negative |
+| `forEachRecipient(audience, text, (recipient, component) -> ...)` | Custom delivery; a simple audience is passed once, a server audience is expanded |
+| `render(text, args...)` | Renders for the configured fallback locale |
+| `render(text, locale, args...)` | Renders for an explicit locale |
+| `render(audience, text, args...)` | Renders for one audience's locale |
+| `renderOrDefault` / `sendOrDefault` | Per-recipient fallback: uses the fallback text when the recipient's locale chain cannot resolve the key |
+| `has(key)` / `has(path)` | Whether the catalog contains the path in **any** locale |
+| `has(key, audience)` / `has(key, locale)` | Whether the locale chain resolves the key for that recipient or locale |
+
+Prefer one `send(server, key)` over a loop of `send(player, key)`: the audience form renders once per
+recipient anyway, and it keeps the broadcast in one place.
+
+`sendTitle` requires a subtitle; pass `Text.plain("")` for a blank one. Both parts are rendered per
+recipient, so a title and subtitle can each be catalog keys and resolve in the player's language.
+`renderOrDefault` and `sendOrDefault` take a `MessageKey` (not a path string) and a fallback `Text`;
+their decision is made per recipient, using the same locale chain as rendering.
+
+## Locale selection and fallback
+
+The default resolver reads `Player#locale()` and falls back to `localeFallback` (default `Locale.US`)
+for non-players and when the client locale is unavailable. A resolver that returns `null` is also
+treated as the fallback. Catalog tags are compared in lowercased BCP 47 form (`en-US` becomes
+`en-us`). For a player whose client is `zh-CN`, the lookup order is:
+
+1. `zh-cn` catalog (from `zh_cn.yml`, `zh-CN.yml` or `zh_cn.yaml`)
+2. `zh` catalog
+3. fallback tag (`en-us` with the default)
+4. fallback language (`en`)
+
+Non-player audiences (console, `Bukkit.getServer()`) use the fallback. Change the fallback with
+`builder.localeFallback(Locale.GERMANY)`; it applies to both the tag and its language.
+
+To store a language per player, install a resolver:
+
+```java
+builder.localeResolver(audience ->
+        audience instanceof Player player
+                ? languages.getOrDefault(player.getUniqueId(), Locale.US)
+                : Locale.US);
+```
+
+The resolver runs on the sending thread for each recipient — twice per recipient for a title, once
+for its title and once for its subtitle. Keep it fast by reading an in-memory map, and return `null`
+when you want the configured fallback.
+
+## Placeholders
+
+Arguments are named; the name in the catalog is the tag name without `<` and `>`. A name must match
+MiniMessage's tag grammar `[a-z0-9_-]+` (lower-case letters, digits, `_` and `-`); dotted,
+capitalised or spaced names are rejected with `IllegalArgumentException` when the `Arg` is created,
+before any render runs. MiniMessage matches tags case-insensitively, so `<Item>` and `<item>` both
+resolve an argument named `item`; write the lowercase name in both the catalog and the code. The
+rule applies to `Arg.string`, `Arg.number` and `Arg.parsed` alike:
+
+```java
+messages.send(player, messages.key("shop.bought"),
+        Arg.string("item", item.name()),
+        Arg.number("price", price));
+```
+
+```yaml
+shop:
+  bought: "<green>Bought <item> for <price>."
+```
+
+| Factory | Escapes MiniMessage | Use for |
+| --- | --- | --- |
+| `Arg.string(name, value)` | Yes | Player names, item names, free text |
+| `Arg.number(name, value)` | — | Numbers |
+| `Arg.parsed(name, value)` | No | A trusted fragment you built yourself |
+
+A `Text` value can carry its own arguments:
+
+```java
+Text.of(messages.key("shop.price"), Arg.number("price", price));
+```
+
+`Text` merges its own arguments with arguments passed to `send`/`render`; the call-site arguments
+win when a name appears twice.
+
+## Titles, action bars and item text
+
+```java
+messages.sendTitle(player, messages.key("shop.title"), messages.key("shop.subtitle"));
+messages.sendActionBar(player, messages.key("shop.hint"));
+```
+
+Item names and lore are rendered by the item renderer. For a viewer-specific render:
+
+```java
+ItemStack icon = Items.render(spec, messages, viewer);
+```
+
+`Items.render(spec)` uses `Text.plain`/`Text.parsed` only; a key-backed name needs the `Messages`
+overload (or the `zero.items().render(spec, viewer)` default, which resolves keys through the
+plugin's catalog). The no-viewer `zero.items().render(spec)` overload resolves keys in the fallback
+locale. Text is resolved when the stack is rendered, so render a fresh stack per viewer rather than
+reusing one rendered for another locale.
+
+Explicit title timings use `Duration`; negative durations throw `IllegalArgumentException` before
+the title is shown:
+
+```java
+messages.sendTitle(player,
+        Text.key(messages.key("shop.title")),
+        Text.key(messages.key("shop.subtitle")),
+        Duration.ofMillis(250), Duration.ofSeconds(2), Duration.ofMillis(500));
+```
+
+## When a key is missing or a template is broken
+
+- A missing key renders as `namespace:path` and logs one `ZERO-5004` warning per key and requested
+  locale. It never throws and never blocks a command. The missing-key warning is deduplicated until
+  the next successful catalog load.
+- A malformed MiniMessage template renders the literal template and logs `ZERO-5004`. The message is
+  shown unformatted rather than lost.
+- A missing catalog directory logs `ZERO-5004` and replaces the catalog with an empty one, clearing
+  any previously loaded entries. Commands keep working with key fallbacks and `sendOrDefault`.
+- A directory that exists but has no `.yml`/`.yaml` files also logs `ZERO-5004` and clears the
+  catalog. Non-string leaf values are skipped with a warning; an empty file loads zero entries.
+- If any YAML file fails to parse, the whole load is discarded and the previous catalog snapshot
+  stays active. A partial set of new catalogs is never published.
+- A reload publishes one immutable catalog snapshot, so a concurrent render sees either the old or
+  the complete new catalog, never a half-applied one. The missing-key warning set is thread-safe.
+- Rendering never throws because of arguments or a bad template: an invalid MiniMessage tag name
+  fails when the `Arg` is created, and a malformed template is shown unformatted.
+
+<Callout type="warn" title="has() is catalog-wide, not recipient-aware">
+`messages.has(key)` and `has(path)` return `true` when the path exists in **any** loaded locale, so a
+recipient whose locale chain cannot resolve it still renders the raw key. Use
+`has(key, audience)` or `has(key, locale)` for a recipient-aware check;
+`sendOrDefault`/`renderOrDefault` already decide per recipient and use the fallback text when the
+chain misses. Define shared keys in your fallback language so every recipient resolves them.
+</Callout>
+
+Use `sendOrDefault` when a missing key is expected, for example a plugin that ships an optional
+catalog:
+
+```java
+messages.sendOrDefault(player, messages.key("shop.optional"),
+        Text.plain("Optional message"));
+```
+
+## Reloading
+
+`zero.reload()` reloads, in order, the message catalog, every bound configuration and key-bound
+schedules, and returns a `ReloadReport`. `messageEntries()` is the entry count across the currently
+loaded locales. Catalog warnings are logged separately from `report.failures()`, so
+`report.successful()` can be `true` while `ZERO-5004` appears in the log. After a malformed reload
+the previous snapshot stays active and the count reflects it; a missing directory clears the catalog
+and reports zero entries.
+
+`messages.reload()` reloads only the catalogs and returns the loaded entry count. It does not touch
+configurations, commands, UI sessions or schedules. It reads the catalog directory on the calling
+thread and publishes one immutable snapshot, so it is safe to schedule off the main thread when the
+directory is large; the usual place is your reload command on the server thread. `zero.reload()`
+must run on the global thread and fails with `ZERO-5001` otherwise.
+
+A command that sends a message after a reload uses the new template without rebuilding any
+component. Reloading does not recompile commands, recreate menus or change bound configuration
+models.
+
+## Check the result
+
+Send the key to two players with different locales. Try a missing translation and a name containing angle brackets. Confirm the fallback and inspect the literal name.
+
+**Related pages** · [Messages and text](/docs/api/zero-core/messages) · [Build HelloZero](/docs/getting-started/first-plugin) · [Diagnose startup](/docs/troubleshooting/first-run)

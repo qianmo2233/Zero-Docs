@@ -1,0 +1,30 @@
+---
+title: "Crafting costs and tool wear"
+description: "Test input costs and player-specific results."
+extension: zero-ultraft
+---
+
+The demo bundles `dev.akinova:zero-ultraft` with the same version of `zero-paper`. Deploy only the built plugin. Do not put the extension JAR in `plugins/` separately.
+
+Use a fresh test inventory. The arrow checks a catalyst that survives crafting. The sword checks a permission, a tool and an actual player.
+
+## Build the demo
+
+Use JDK 25 at the root of the [Zero checkout](https://github.com/qianmo2233/Zero/tree/main/examples/zero-ultraft).
+
+```bash
+./mvnw -B -ntp clean install -P relocation
+./mvnw -B -ntp -f examples/zero-ultraft/pom.xml clean package
+```
+
+Install only `examples/zero-ultraft/target/ultraft-demo-1.0.0.jar` in the test server’s `plugins/` directory. Shade embeds and relocates both artifacts. Start Paper 26.3 or a compatible Folia build.
+
+## Compare two rules
+
+1. Place four flints in one slot and one stick in another. Taking an arrow consumes all four flints and leaves the stick.
+2. Give the player `ultraft.forge`. Place eight emeralds in each of the top two slots of the right column, a stick below them and an iron axe to its left. Check the player name on the sword and one point of durability lost on the axe.
+3. Try the second rule with an automatic crafter. Without a player it must not produce that sword.
+
+Compare [manual registration](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/UltraftDemo.java) with the [managed recipe](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/Forge.java).
+
+**Related pages** · [Register crafting recipes](/docs/guides/recipes) · [Items and recipes](/docs/api/zero-core/items)
