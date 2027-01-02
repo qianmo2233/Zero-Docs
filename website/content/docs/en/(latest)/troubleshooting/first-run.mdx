@@ -11,7 +11,7 @@ First inspect the deployed JAR for the descriptor and main class. If Paper never
    version should be 25. If it differs from `java -version`, check `JAVA_HOME` and your IDE's Maven
    runner.
 2. Compare the plugin POM with the [root POM](https://github.com/qianmo2233/Zero/blob/main/pom.xml):
-   `zero-paper` should be `0.11.0` and `paper-api` `26.3.build.258-stable`. A release note in a
+   `zero-paper` should be `0.12.0` and `paper-api` `26.3.build.258-stable`. A release note in a
    checkout does not tell you whether a repository already serves the artifact.
 3. For a local checkout, run `./mvnw -B -ntp install` in the Zero repository root with JDK 25, then
    rebuild the plugin with the same Maven settings and local repository. The `package` phase alone

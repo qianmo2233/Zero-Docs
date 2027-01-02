@@ -232,6 +232,20 @@ renderer with `builder.itemRenderer(renderer)` or through a custom `Platform`. T
 injected into components and used by the UI backend to display button icons. A custom renderer that
 does not store the same marker and JSON snapshot makes `Items.read` return empty.
 
+## Scoped inventories [#inventories]
+
+Since 0.12.0, enable `ZeroBuilder.scopedInventories()` or inject an `InventoryStore` before activation. Custom platforms implement `Platform.scopedInventories(...)` to return a `ScopedInventory.Backend`. The default method rejects unsupported use.
+
+| API | Contract |
+| --- | --- |
+| `zero.inventory(player)` | Use the one-shot builder on the global thread. Choose `temporary()` or `persistent(key)`, then `open(scope)` on a live scope of the same instance. Nonblank keys allow up to 256 characters and cannot be active twice for a player. |
+| `includeEnderChest()` / `includeExperience()` | Optional components use independent ownership. Keep the selection stable per key. |
+| `initial(Consumer<ScopedInventory.Loadout>)` | Player thread, new contents only. Storage slots are 0–35. Inputs are copied. Do not retain the loadout. |
+| `ready()` / `closed()` | Return `Execution<ScopedInventory>`. Inspect `isCurrent()` before using live contents. Handle methods are thread-safe. `close()` requests removal once and returns immediately. |
+| `ScopedInventory.RecoveryFailure` | Provides the player, recovery ID and cause during the callback. `takeOver()` leaves the session lock in place. |
+
+`InventoryStore.Entry` holds a positive revision, operation UUID and opaque payload. Implement consistent reads and atomic `compareAndSet` on managed workers. Use expected revision zero only for a missing record. Increment by one. Return false only for a known conflict and throw on ambiguous outcomes. Zero checks the operation ID and record before retry. Shutdown must be idempotent and nonblocking. See [recovery and backup](/docs/guides/scoped-inventories#recovery).
+
 ## Native recipes [#recipes]
 
 `Recipes` and `@RegisterRecipe` ship in `zero-paper` since 0.11.0. Return a `Recipes.Spec` from a
@@ -242,9 +256,14 @@ on reload. A failed rebuild preserves the old recipe and adds an entry to `Reloa
 ### Costs and outputs [#ultraft]
 
 For per-slot spending, reusable tools or dynamic results, add the same version of `zero-ultraft`
-and call `builder.recipeExtension(Ultraft.extension())` before activation. Player-dependent
-rules require an explicit automation branch to run on machines. See the
-[recipe guide and station examples](/docs/guides/recipes).
+and call `builder.recipeExtension(Ultraft.extension())` before activation. Since 0.12.0, automation defaults to off. `automation(...)` and `denyAutomation()` replace the previous branch. A recipe using `requirePlayer` or `playerResult` cannot inherit permission from a device.
+
+For runtime binding, register one `Ultraft.machines()` instance instead. Configure its `modelResolver` and `idResolver` before activation. Each reads a location and a `Pdc.View`. Returning null selects a plain model or a generated persistent UUID, respectively. Custom IDs must be unique, stable, nonblank single lines.
+
+- In callbacks, check `ctx.automated()` before reading `machine()`, `machineType()`, `machineModel()` (optional), `machineLocation()` (copy) or `recipeKey()`.
+- After the first Ultraft registration, use `machineId`, `bindings`, `bind` and `unbind` on a loaded device's owning region. Runtime associations live in the block's plugin PDC. The immutable `bindings` snapshot excludes declared selectors and may include inactive keys. Re-registering a key subjects it to the new rules. Unbind explicitly for permanent removal.
+
+[Device selection and authorization](/docs/guides/machines) · [Station examples](/docs/guides/recipes)
 
 ## Notes
 

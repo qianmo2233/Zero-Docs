@@ -23,7 +23,8 @@ Install only `examples/zero-ultraft/target/ultraft-demo-1.0.0.jar` in the test s
 
 1. Place four flints in one slot and one stick in another. Taking an arrow consumes all four flints and leaves the stick.
 2. Give the player `ultraft.forge`. Place eight emeralds in each of the top two slots of the right column, a stick below them and an iron axe to its left. Check the player name on the sword and one point of durability lost on the axe.
-3. Try the second rule with an automatic crafter. Without a player it must not produce that sword.
+3. Pulse a crafter with four flints in one slot and a stick in another. The seasonal recipe binds to `Material.CRAFTER` and calls `.automation(machine -> {})`. Expect one arrow and the original stick.
+4. Try the second rule with an automatic crafter. Without a player it must not produce that sword.
 
 Compare [manual registration](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/UltraftDemo.java) with the [managed recipe](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/Forge.java).
 

@@ -23,6 +23,13 @@ description: "先准备恢复方案，再用副本验证升级。"
 - [0.9.0 · 统一 Paper 构件](/docs/migration/changes#v0-9-0)
 - [0.10.0 · 作用域与数据库](/docs/migration/changes#v0-10-0)
 - [0.11.0 · 合成配方](/docs/migration/changes#v0-11-0)
+- [0.12.0 · 玩家背包与机器权限](/docs/migration/changes#v0-12-0)
+
+## 从 0.11.0 升级到 0.12.0
+
+1. 检查所有需要自动合成的 Ultraft 配方。共用条件足够时，在 `.build()` 前加 `.automation(m -> {})`。依赖玩家的配方需要单独设计机器权限和产物。[设备绑定](/docs/guides/machines)本身不会开启自动化。
+2. 分别测试授权通过、授权拒绝和加工中途撤销权限。核对原料和产物。已点燃的燃料可能继续消耗。
+3. 原有背包代码无需改动。启用[作用域背包](/docs/guides/scoped-inventories)后，回滚前关闭会话并等待 `closed()` 完成。将玩家数据与背包记录一起备份，先在测试服还原同一批次的两份数据。
 
 ## 弃用与替代
 

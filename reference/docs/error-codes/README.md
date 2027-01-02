@@ -1,6 +1,6 @@
 # Error codes
 
-Status: active. Baseline: `0.11.0`. Owner: diagnostics owner. Review: every new code and
+Status: active. Baseline: `0.12.0`. Owner: diagnostics owner. Review: every new code and
 every release.
 
 Look up the code from the exception, command response or server log. For a failed startup
@@ -40,6 +40,7 @@ required fields, test name format and coverage of literal codes in production so
 | `ZERO-3xxx` | data | illegal table names, corrupt files, atomic-write failures, flush timeouts |
 | `ZERO-41xx` | container | circular dependencies, ambiguous implementations, inaccessible constructors |
 | `ZERO-42xx` | reactive state | signal dependencies, thread confinement, disposal, illegal operations, effect failures, unsettled updates |
+| `ZERO-43xx` | scoped inventories | player ownership, persistent keys, state changes, conditional writes and recovery |
 | `ZERO-5xxx` | lifecycle and environment | off-thread lifecycle use, use after close, execution scheduling or callbacks, scope cleanup failures, unavailable UI/dialog API, missing catalog |
 
 ## Catalog
@@ -81,6 +82,11 @@ required fields, test name format and coverage of literal codes in production so
 | `ZERO-4205` | active | Signal effect or cleanup failed | An effect body or a cleanup action threw | Inspect the logged cause; a first-run failure fails the caller, later runs are reported and the effect stays subscribed | SignalEffectTest |
 | `ZERO-4206` | active | Signal update did not settle | Effects kept invalidating signals after 100 dispatch rounds | Break the write loop; read with `peek()` when the value must not create a dependency | SignalEffectTest |
 | `ZERO-4207` | active | Signal scope disposal failed | A cleanup action failed while a scope was closing | Inspect the logged cause; the remaining cleanups already ran | ZeroSignalIntegrationTest |
+| `ZERO-4301` | active | Inventory held by another instance | A participating plugin owns the player | Wait for the owner to release the session | ScopedInventoryIntegrationTest |
+| `ZERO-4302` | active | Persistent inventory conflict | Key already active or component layout changed | Close the prior session or use the original options | ScopedInventoryIntegrationTest |
+| `ZERO-4303` | active | Player state changed | Cursor, container or inventory changed during the handoff | Retry when the player is ready | ScopedInventoryIntegrationTest |
+| `ZERO-4304` | active | Storage commit failed | Write failed or another revision won | Verify storage and inspect the operation ID before retry | InventoryStoreTest |
+| `ZERO-4305` | active | Inventory recovery required | Record or ownership cannot be verified | Preserve player data and restore a matching backup before retry | ScopedInventoryIntegrationTest |
 | `ZERO-5001` | active | Lifecycle operation called off the main thread | `enable()`, `close()`, `reload()`, the first `ui()`/`dataStore()` call, an undiscovered `zero.config(T)` binding, a `ZeroListener#register()` call or a scope structure/registration/close call runs outside the server activation/global thread | Move activation, initialization, reload, shutdown and listener/scope registration to the server main/global thread (Folia: the `Server` activation thread, the global tick thread, or shutdown while stopping) | ZeroReloadAndCacheTest, ProgressiveAdoptionTest, ZeroTemporaryListenerTest, ZeroScopeTest |
 | `ZERO-5002` | active | Service used after close | A container, scheduler, UI, data, temporary-listener or scope operation runs after `close()`/scope close, or a closeable service is first created while `close()` is running | Keep a live instance or re-create it; initialize closeable services and scopes before shutdown/close | ContainerTest, ProgressiveAdoptionTest, ZeroTemporaryListenerTest, ZeroScopeTest |
 | `ZERO-5004` | active | Message catalog missing | A catalog is absent, empty, invalid or cannot be rendered | Check the data folder, YAML, locale, key and MiniMessage template | AdventureTextBackendTest |

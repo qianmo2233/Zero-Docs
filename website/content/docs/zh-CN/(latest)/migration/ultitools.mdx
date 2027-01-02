@@ -217,7 +217,7 @@ JSON 事务在回调提交前抛错时会回滚内存变更；提交期间的磁
 - 模块加载、UltiCloud、`/ul`、`/upm` 和 UltiTools 面板不属于 Zero。
 - `@ConditionalOnConfig`、`@Bean` / `@Configuration`、`@ContextEntry`、`@AsyncCommand(timeout)` /
   `@RunAsync`、`@ExceptionCatch`、类级 `@CmdTarget`、条件 bean/`BeanProvider` 和 AOP 代理不在
-  `0.11.0` 核心库中。方法级目标策略由发送者参数类型表达。核心支持 `@UsageLimit`、按配置绑定的
+  `0.12.0` 核心库中。方法级目标策略由发送者参数类型表达。核心支持 `@UsageLimit`、按配置绑定的
   `@Cooldown(key = ...)` 和 `@Scheduled(periodKey = ...)`。详见[非目标范围](/docs/api/compatibility)。
 - JSON 数据写入只有在 `flush()` 或 `close()` 后才持久化；`save()` 会先修改内存。
   `zero.dataStore().transaction(tx -> ...)` 会在回调返回时提交并 flush；回调内首次通过
@@ -227,15 +227,15 @@ JSON 事务在回调提交前抛错时会回滚内存变更；提交期间的磁
   identity/自增，在 MongoDB 上使用 `zero_counters` 序列。
 - JSON 的相等条件可以使用延迟索引，`key = true` 列还会在内存中强制唯一。使用 Zero Database 时，约束和索引来自迁移，冲突表现为 `ZERO-3111`。
 - 自定义 `CommandInstaller` 从 `0.10.0` 起必须实现 `register(Object)`；激活时的 `install(List)` 仍是一次性的。见[升级记录](/docs/migration/upgrade)。
-- 公开 API 变更见 [0.11.0 发布说明](/docs/migration/changes)和
+- 公开 API 变更见 [0.12.0 发布说明](/docs/migration/changes)和
   [更新日志](/docs/migration/changes)。
 
 ## API 对照
 
-下表把原模块使用的 UltiTools 接口映射到 Zero `0.11.0`。行按关注点大致分组；部分 Zero 功能在
+下表把原模块使用的 UltiTools 接口映射到 Zero `0.12.0`。行按关注点大致分组；部分 Zero 功能在
 UltiTools 中没有直接对应，表后说明会补充。
 
-| UltiTools | Zero `0.11.0` |
+| UltiTools | Zero `0.12.0` |
 | --- | --- |
 | `UltiToolsPlugin` / `@UltiToolsModule` | 继承 `ZeroPlugin` 以自动扫描并管理关闭流程；在普通 `JavaPlugin` 上使用 `Zero.builder(this, PaperPlatform.create(this))`（也可以实现 `PlatformFactory` 并保留 `Zero.builder(this)`）。 |
 | `UltiToolsAPI.connect(this)` | 不需要连接；每个插件各有一个 `Zero` 实例。 |
@@ -296,7 +296,7 @@ UltiTools 中没有直接对应，表后说明会补充。
 
 两点容易遗漏的说明：
 
-- **运行时命令。** Zero `0.11.0` 可以在激活后安装命令。给类标注 `@Command(runtimeOnly = true)`，让激活扫描跳过它；构造实例并满足依赖后，调用 `zero.scope("session").command(instance)`。关闭
+- **运行时命令。** Zero `0.12.0` 可以在激活后安装命令。给类标注 `@Command(runtimeOnly = true)`，让激活扫描跳过它；构造实例并满足依赖后，调用 `zero.scope("session").command(instance)`。关闭
   scope 会移除命令并刷新在线命令树。`CommandInstaller.register(Object)` 是底层的平台接缝；自定义
   installer 实现必须补上该方法。
 - **数据库表结构。** 依赖自动创建或同步 SQL 表的模块需要改写为显式 `@Migration` 类，并在异步启动任务中运行 `database.migrations().scan(...).run()`。Zero 绝不从实体类推导表，也不会自动运行迁移。详见[显式迁移](/docs/guides/data/migrations)和

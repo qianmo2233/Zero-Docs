@@ -5,6 +5,14 @@ description: "Find a change by release and identify the affected plugins."
 
 Read the entries between your installed version and the target. A change to a third-party platform does not necessarily affect plugins using the built-in adapter. The linked records provide the upstream engineering history.
 
+## 0.12.0 · Player inventories and machine permissions [#v0-12-0]
+
+**Ultraft automation now defaults to off**, including for recipes registered before the upgrade. Explicit device bindings let a machine select its own recipe. Ordinary Core recipes are unchanged.
+
+[Scoped inventories](/docs/guides/scoped-inventories) add temporary kits, named loadouts and per-component restoration. The feature stays off until configured. See [inventory diagnostics](/docs/troubleshooting/codes#zero-4301) for storage or recovery failures.
+
+**Upgrade check** · [Review each machine recipe](/docs/guides/machines) and test permission denial as well as success. Rebuild against matching 0.12.0 artifacts from [GitHub Releases](https://github.com/qianmo2233/Zero/releases/tag/0.12.0).
+
 ## 0.11.0 · Crafting recipes [#v0-11-0]
 
 Core adds native recipe registration. Zero Ultraft adds slot costs, tools and player-specific output. Existing plugins need no new settings. The binaries for this release are on GitHub only.

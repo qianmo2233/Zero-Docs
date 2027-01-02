@@ -16,13 +16,14 @@ const errors = new Set();
 const targets = [];
 const normalized = path => path.replace(/\/$/, '') || '/';
 
-function inspect(node, page, inOutline = false) {
+function inspect(node, page, inOutline = false, inSidebar = false) {
   if (inOutline && node.nodeName === '#text' && inlineNotice.test(node.value)) {
     errors.add(`${page.path}: extension notice in outline: ${node.value}`);
   }
   if (node.attrs) {
     const { id, href, lang, src } = Object.fromEntries(node.attrs.map(attr => [attr.name, attr.value]));
-    if (['nd-sidebar', 'nd-sidebar-mobile', 'nd-toc'].includes(id) || /^(h[1-6]|title)$/.test(node.tagName)) inOutline = true;
+    if (id === 'nd-sidebar' || id === 'nd-sidebar-mobile') inSidebar = true;
+    if (inSidebar || id === 'nd-toc' || /^(h[1-6]|title)$/.test(node.tagName)) inOutline = true;
     if (inOutline && node.attrs.some(attr => attr.name === 'data-extension')) {
       errors.add(`${page.path}: extension badge nested in a heading or navigation`);
     }
@@ -35,7 +36,7 @@ function inspect(node, page, inOutline = false) {
     }
     if (id) page.ids.add(id);
     if (node.tagName === 'html' && page.locale !== lang) errors.add(`${page.path}: unexpected lang="${lang}"`);
-    if (node.tagName === 'a' && href) targets.push([page, href]);
+    if (node.tagName === 'a' && href) targets.push([page, href, inSidebar]);
     if (node.tagName === 'img' && src?.startsWith('/')) {
       if (!src.startsWith(prefix + '/') || !existsSync('out' + src.slice(prefix.length))) {
         errors.add(`${page.path}: missing image ${src}`);
@@ -45,7 +46,7 @@ function inspect(node, page, inOutline = false) {
       errors.add(`Missing script ${src}`);
     }
   }
-  for (const child of node.childNodes ?? []) inspect(child, page, inOutline);
+  for (const child of node.childNodes ?? []) inspect(child, page, inOutline, inSidebar);
 }
 
 for (const name of readdirSync('out', { recursive: true })) {
@@ -75,7 +76,7 @@ for (const [path, page] of pages) {
   if (!target) errors.add(`${path}: redirect target is missing ${page.refresh}`);
   else if (target.refresh) errors.add(`${path}: redirect target is itself a redirect ${page.refresh}`);
 }
-for (const [page, href] of targets) {
+for (const [page, href, inSidebar] of targets) {
   const url = new URL(href, origin + prefix + page.path + '/');
   if (url.origin !== origin) continue;
   if (prefix && url.pathname !== prefix && !url.pathname.startsWith(prefix + '/')) {
@@ -95,7 +96,12 @@ for (const [page, href] of targets) {
     errors.add(`${page.path}: missing anchor ${path}${decodeURIComponent(url.hash)}`);
   }
   const versionPath = path.replace(/^\/zh-CN(?=\/docs)/, '');
-  if (page.docsVersion && versionPath.startsWith('/docs')
+  // The historical language notice is excluded from the article tree. Its sidebar
+  // lists version roots. Only verified landing links there may switch snapshots.
+  const versionSwitch = inSidebar && page.path.endsWith('/0.10.0/zero-core/getting-started/zh')
+    && target?.refresh && target.locale === page.locale
+    && versionPath === `/docs/${target.docsVersion}` && !url.hash && !url.search;
+  if (page.docsVersion && !versionSwitch && versionPath.startsWith('/docs')
     && versionPath !== '/docs'
     && versionPath !== `/docs/${page.docsVersion}`
     && !versionPath.startsWith(`/docs/${page.docsVersion}/`)) {
@@ -134,6 +140,11 @@ for (const base of ['docs', 'zh-CN/docs']) {
   assert.match(html(`${base}/api/zero-core/items`), /ItemSpec\.Builder/);
   assert.match(html(`${base}/api/zero-core/items`), /UltraftBuilder/);
   assert.match(html(`${base}/guides/recipes`), /RegisterRecipe/);
+  assert.match(html(`${base}/guides/machines`), /boundInstancesOnly/);
+  assert.match(html(`${base}/guides/scoped-inventories`), /retryInventoryRecovery/);
+  assert.match(html(`${base}/api/zero-core/items`), /InventoryStore.Entry/);
+  assert.match(html(`${base}/0.11.0/api/zero-core/items`), /UltraftBuilder/);
+  assert.doesNotMatch(html(`${base}/0.11.0/api/zero-core/items`), /ScopedInventory/);
   assert.match(html(`${base}/api/zero-database/database`), /MongoZeroDatabase/);
   const locale = zh ? 'zh-CN' : 'en';
   for (const [slug, extension] of Object.entries({ ...required, 'guides/recipes': 'zero-ultraft' })) {
@@ -189,10 +200,13 @@ try {
     const base = locale === 'en' ? '/docs/' : '/zh-CN/docs/';
     const old = await staticClient({ locale, tag: '0.10.0' }).search('ZeroBuilder');
     assert(old.length && old.every(hit => hit.url.startsWith(base + '0.10.0/')), 'Snapshot search escaped version');
-    for (const [term, slug] of [['RegisterRecipe', 'guides/recipes'], ['ZeroBuilder', 'api/zero-core/entry'],
+    const previous = await staticClient({ locale, tag: '0.11.0' }).search('RegisterRecipe');
+    assert(previous.length && previous.every(hit => hit.url.startsWith(base + '0.11.0/')), '0.11.0 search escaped version');
+    for (const [term, slug] of [['RegisterRecipe', 'guides/recipes'],
+      ['ZERO-4305', 'troubleshooting/codes#zero-4305'], ['boundInstancesOnly', 'guides/machines'], ['ZeroBuilder', 'api/zero-core/entry'],
       ['ZERO-3107', 'troubleshooting/codes#zero-3107'], [locale === 'en' ? 'command' : '命令', 'guides/commands']]) {
       const hits = await client.search(term);
-      assert(hits.every(hit => !hit.url.startsWith(base + '0.10.0/')), 'Archived result in latest search');
+      assert(hits.every(hit => !/^\d+\.\d+\.\d+\//.test(hit.url.slice(base.length))), 'Archived result in latest search');
       assert(hits.some(hit => hit.url.startsWith(base + slug)), `No ${locale} result for ${term}`);
       for (const hit of hits) {
         const [path, hash] = hit.url.split('#');

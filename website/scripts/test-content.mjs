@@ -47,9 +47,12 @@ function rejectsMetadata(file, changes, pattern) {
   copy.set(file, { ...article, data: { ...article.data, ...changes } });
   assert.throws(() => check(copy), pattern);
 }
+rejectsMetadata('en/(latest)/guides/machines.md', { extension: undefined }, /incorrect page extension/);
+rejects('migration/changes.mdx', body => body.replace('[#v0-12-0]', ''), /Missing zh-CN release/);
+rejects(codes, body => body.replace(/### ZERO-4305[^]*?(?=### ZERO-5001)/, ''), /missing or stale ZERO-4305/);
 const migration = 'en/(latest)/guides/data/migrations.md';
 rejectsMetadata(migration, { extension: undefined }, /incorrect page extension/);
 rejectsMetadata(migration, { title: 'Migration (Requires Zero Database)' }, /out of the title/);
 rejectsMetadata('zh-CN/(latest)/guides/recipes.md', { sectionExtensions: {} }, /incorrect section extensions/);
 rejects('api/zero-core/data.mdx', body => body.replace('.limit(5).list()', '.limit(4).list()'), /Minimum API example differs/);
-console.log('[docs] 14 invalid content fixtures rejected');
+console.log('[docs] 17 invalid content fixtures rejected');

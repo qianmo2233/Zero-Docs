@@ -23,6 +23,13 @@ Choose the target version before editing your build. Keep `zero-paper` and any o
 - [0.9.0 · One Paper artifact](/docs/migration/changes#v0-9-0)
 - [0.10.0 · Scopes and databases](/docs/migration/changes#v0-10-0)
 - [0.11.0 · Crafting recipes](/docs/migration/changes#v0-11-0)
+- [0.12.0 · Player inventories and machine permissions](/docs/migration/changes#v0-12-0)
+
+## Moving from 0.11.0 to 0.12.0
+
+1. Audit automated Ultraft recipes. Add `.automation(m -> {})` before `.build()` only when shared conditions are enough. For player-specific recipes, define the machine permission and result separately. [Device bindings](/docs/guides/machines) alone do not enable automation.
+2. Test a permitted craft, a denied craft and a timed operation whose permission changes midway. Check materials and output. Already burning fuel may continue to burn.
+3. Existing inventory code needs no change. If you enable [scoped inventories](/docs/guides/scoped-inventories), close sessions and wait for `closed()` before rollback. Save player data and inventory records together. Restore a matching pair on a test server first.
 
 ## Deprecation and replacement
 

@@ -94,8 +94,9 @@ var handle = zero.recipes().register("press", press);
   `keep()`, `returnItem(stack)` or `consumeWith(ctx -> ...)`. Return a **remaining stack** from
   `consumeWith`, or null for an empty cell. One symbol used twice charges each slot separately.
 - `require(ctx -> ...)` applies to players and machines. `dynamicResult(ctx -> ...)` transforms
-  the base output. A player predicate or player result blocks machine processing unless an
-  explicit `automation` branch is declared. Common requirements still apply to both.
+  the base output. **All Ultraft recipes default to manual use in 0.12.0.** A machine needs
+  an `automation` branch or an applicable device default. Player-specific predicates or results
+  always require the explicit branch. See [machine permissions](/docs/guides/machines).
 - Callbacks can run multiple times for preview and validation. Use deterministic calculations on
   the owning thread. Avoid I/O, charging balances, sending messages or editing inventories in a
   callback. Item accessors supply copies. Keep callbacks local to the owning region on Folia.
@@ -116,8 +117,8 @@ rules stop the batch.
 Native devices start processing before completion checks run. Fuel already burnt is not refunded.
 A furnace checks its native output type before another cook starts. If the dynamic result has
 different components or a different type, empty the output slot first, for example with a hopper.
-Use a representative base result. Keep input patterns distinct from competing vanilla and third-party
-recipes. Paper chooses the native candidate before Zero evaluates an advanced rule.
+Use a representative base result. An explicit machine match can override the native candidate when Paper fires a supported event.
+Timed stations recheck the selected recipe and permissions before delivering the result.
 
 ## Factory guide
 

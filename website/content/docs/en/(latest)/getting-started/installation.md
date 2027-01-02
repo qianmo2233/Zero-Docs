@@ -1,6 +1,6 @@
 ---
 title: "Install and package Zero"
-description: "Use a local 0.11.0 dependency and include it in your plugin JAR."
+description: "Use a local 0.12.0 dependency and include it in your plugin JAR."
 ---
 
 Use the Shade path for HelloZero. Install Zero locally, create the POM and descriptor below, then continue with the plugin class. Stop after the Shade section unless your server can already resolve this version from its configured repositories. The library JAR itself does not go into `plugins/`.
@@ -20,9 +20,9 @@ before declaring `folia-supported: true` in its descriptor.
 
 ## Resolve the dependency
 
-[Zero 0.11.0](https://github.com/qianmo2233/Zero/releases/tag/0.11.0) is a GitHub-only release and is unavailable on Maven Central.
+[Zero 0.12.0](https://github.com/qianmo2233/Zero/releases/tag/0.12.0) is a GitHub-only release and is unavailable on Maven Central.
 Use the JAR and POM installation instructions on the release page, or check out the
-[0.11.0 source](https://github.com/qianmo2233/Zero/tree/0.11.0) and run this command from its root with JDK 25.
+[0.12.0 source](https://github.com/qianmo2233/Zero/tree/0.12.0) and run this command from its root with JDK 25.
 
 ```bash
 ./mvnw -B -ntp install
@@ -73,7 +73,7 @@ provides the Paper API and Adventure at runtime.
     <dependency>
       <groupId>dev.akinova</groupId>
       <artifactId>zero-paper</artifactId>
-      <version>0.11.0</version>
+      <version>0.12.0</version>
     </dependency>
     <dependency>
       <groupId>io.papermc.paper</groupId>
@@ -175,7 +175,7 @@ changes:
 
 ```yaml
 libraries:
-  - dev.akinova:zero-paper:0.11.0
+  - dev.akinova:zero-paper:0.12.0
 ```
 
 3. Build as usual and inspect the JAR as described in [Build and verify](/docs/getting-started/first-plugin#build-and-verify). It
@@ -228,7 +228,7 @@ public final class ZeroLoader implements PluginLoader {
         resolver.addRepository(new RemoteRepository.Builder(
                 "central", "default", MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR).build());
         resolver.addDependency(new Dependency(
-                new DefaultArtifact("dev.akinova:zero-paper:0.11.0"), null));
+                new DefaultArtifact("dev.akinova:zero-paper:0.12.0"), null));
         builder.addLibrary(resolver);
     }
 }
