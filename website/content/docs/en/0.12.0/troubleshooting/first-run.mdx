@@ -1,0 +1,142 @@
+---
+title: "Diagnose startup"
+description: "Find the first failure between Maven resolution and the greeting."
+---
+
+First inspect the deployed JAR for the descriptor and main class. If Paper never reaches activation, changing a command annotation cannot help. If the command already replies with a key, start at the catalog.
+
+## The build cannot resolve Zero or Paper [#build-and-dependency]
+
+1. Run `./mvnw --version` inside the Zero checkout, or `mvn --version` in the plugin project. The Java
+   version should be 25. If it differs from `java -version`, check `JAVA_HOME` and your IDE's Maven
+   runner.
+2. Compare the plugin POM with the [root POM](https://github.com/qianmo2233/Zero/blob/main/pom.xml):
+   `zero-paper` should be `0.12.0` and `paper-api` `26.3.build.258-stable`. A release note in a
+   checkout does not tell you whether a repository already serves the artifact.
+3. For a local checkout, run `./mvnw -B -ntp install` in the Zero repository root with JDK 25, then
+   rebuild the plugin with the same Maven settings and local repository. The `package` phase alone
+   leaves JARs in module output directories.
+4. If Maven cannot resolve `paper-api`, check the PaperMC repository and the exact API version in the
+   [example POM](/docs/getting-started/installation#package-zero-with-maven-shade).
+
+Maven resolving the dependency and Paper resolving a server-side library are separate checks. If
+`mvn package` succeeds but the server reports a library resolution failure, see the loading-mode
+notes under [Paper cannot load the plugin](#server-load).
+
+## Paper cannot load the plugin [#server-load]
+
+Inspect **the JAR you copied to the server**. For the shaded tutorial project, run the following in
+the extracted `hello-zero/` directory.
+
+```bash
+jar tf target/hello-zero-1.0.0.jar
+```
+
+| Missing entry or symptom | Likely cause | Next check |
+| --- | --- | --- |
+| `plugin.yml` | A library or sources archive was copied | Deploy the plugin JAR. Zero is a library and has no plugin descriptor. |
+| `com/example/hellozero/HelloZero.class` | The descriptor names a different class or package | Compare `main`, the Java package and the file name, including case. |
+| `com/example/libs/hellozero/zero/Zero.class` | Shade skipped Zero or the `original-` JAR was copied | Keep Zero on compile scope, run `package` and deploy the JAR without the `original-` prefix. |
+| `NoClassDefFoundError` for a Zero class | The loading mode and the JAR disagree, or Zero is missing | Shade: remove `provided` from Zero and check the relocated tree. Libraries or loader: read the earlier server log for the resolution failure, mirror and exact coordinate. |
+| `NoSuchMethodError` or unexpected class casts | Classes from different Zero versions are visible together | Check the dependency tree, descriptor and shaded contents. Keep one artifact, one loading mode and one version. |
+| `UnsupportedClassVersionError` | The server runs an older Java | Start the server on Java 25. |
+| Folia refuses the plugin | Missing opt-in or an incompatible server API | Check [Folia-specific failures](#folia) and read [Folia and regions](/docs/guides/folia). The tutorial targets Paper. |
+| Plugin is disabled without a `[Zero] Scanned` line | The descriptor `main` does not match, a dependency is missing, or activation threw | Read the first exception in the server log; if it is a `ZeroException`, read every diagnostic. |
+
+With [Paper libraries](/docs/getting-started/installation#paper-libraries) or a
+[plugin loader](/docs/getting-started/installation#paper-plugin-loader) the Zero classes should be absent from the
+plugin JAR. Look earlier in the server log for repository resolution failures: the server uses its
+own repository settings and a cache under `libraries/`, so a local `./mvnw install` does not help it.
+A cached copy under `libraries/` can also prevent a fresh download.
+
+If activation fails, the exception starts with a count such as `2 declaration error(s):` followed by
+one line per problem. Fix every entry; declarations are validated together, so fixing one may reveal
+another.
+
+## Zero starts but the command is missing [#command-missing]
+
+Find the line containing `[Zero] Scanned`. For the shaded tutorial it should report
+`1 commands (1 routes)`. The class count measures scanning only: it counts top-level classes under
+the scan prefix (two for HelloZero: `HelloZero` and `HelloCommand`). Explicit declarations can
+register commands even when the line says `Scanned 0 classes`.
+
+- **No summary.** Read the first exception and every diagnostic in its cause. Verify that the plugin
+  extends `ZeroPlugin` or passes a `Platform` to the builder; a custom platform can use the
+  two-argument builder. Check that Paper enabled the plugin and that the descriptor's `main` matches
+  the entry class.
+- **Zero commands.** Check for `HelloCommand.class` in the plugin JAR. Keep the top-level `@Command`
+  class under the main class package with `ZeroPlugin`. With `JavaPlugin`, add
+  `.command(HelloCommand.class)` or a scan before `enable()`. A class marked
+  `@Command(runtimeOnly = true)` is skipped by the scan; register it through `ZeroScope.command(...)`
+  or remove the flag. Disable minimization if the packager removes classes that are only discovered
+  at runtime.
+- **The summary shows a command, but `/hello` is unknown or shows usage.** Try `hello Alex` in the
+  console and `/hello Alex` in game. Check the sender type, permissions and root name collisions:
+  `Player` restricts a route to players unless the parameter is annotated as a target argument, and a
+  duplicate root or route fails activation with `ZERO-1101`. A non-public route method fails with
+  `ZERO-1102`.
+- **The route matches but the invocation fails.** Check `ZERO-1103` (argument cannot be parsed),
+  `ZERO-1104` (sender or target mismatch) and `ZERO-1105` (permission denied). A route method that
+  throws is logged with `ZERO-1106`, and the sender receives the `command.error` reply.
+
+## A key appears or the greeting is stale [#message-key-greeting]
+
+The active catalog is `plugins/HelloZero/messages/en.yml`. The data folder name comes from
+`name: HelloZero` in the descriptor, and the catalog directory defaults to `messages`; change it with
+`ZeroBuilder.messages(...)`. The loader reads files from this folder, not from the JAR.
+
+- **Chat shows a key such as `hellozero:hello.greeting`.** The lookup failed; a missing path renders
+  as the namespaced key and logs `ZERO-5004 missing message key ... for locale ...` once per key and
+  locale. Check that the file exists on disk, the nested key is `hello.greeting`, the value is a
+  string, and the placeholder is `<name>`.
+- **The log reports a missing directory or no catalogs.** Messages such as `message catalog directory
+  is missing` or `no message catalogs were loaded` mean the folder is absent or empty, or the files
+  do not have a `.yml` or `.yaml` extension. Check `plugins/HelloZero/messages/`.
+- **A malformed catalog is skipped.** Duplicate keys and invalid YAML are reported with `ZERO-5004`;
+  on reload the previous catalog stays active. Fix the YAML and restart, or call `zero.reload()` from
+  your own reload command.
+- **A second locale does not apply.** File names are locale tags such as `en.yml`, `en_us.yml` and
+  `zh_cn.yml`. The player's client locale is tried first, then the configured fallback (`en`/`en-US`
+  by default); a `zh.yml` catalog serves Chinese clients.
+- **The greeting is stale after editing.** Edit the server copy and restart, or call `zero.reload()`.
+  Rebuilding the JAR does not overwrite an existing server file because the tutorial copies the
+  bundled resource only when it is absent. Delete the server file and restart to restore the bundled
+  default. `zero.reload()` refreshes catalogs and bound configuration, not commands or components.
+
+Catalog warnings can occur even when a reload report is successful; check the log separately. See
+[Messages](/docs/guides/messages) and [Reload diagnostics](/docs/troubleshooting/errors).
+
+## Folia-specific failures [#folia]
+
+The tutorial targets Paper. On Folia, `zero-paper` selects the regionized backend, but thread
+ownership and the plugin opt-in still belong to your plugin. Read
+[Folia and regions](/docs/guides/folia) before enabling support.
+
+| Symptom or code | Check |
+| --- | --- |
+| Folia refuses to load the plugin | Declare `folia-supported: true` in the descriptor. Folia does not load a plugin that omits the opt-in. |
+| `ZERO-5001` from `enable()` or shutdown | Run `enable()` on the server activation thread; `ZeroPlugin` does this for you and accepts Folia's activation and shutdown threads. An explicit `close()` from a region or async thread during normal operation still fails. |
+| `ZERO-5001` from a listener, command or callback | Move scope registration/close and `ZeroListener.register()` to the global thread, for example `zero.executors().global().execute(...)`. |
+| `ZERO-4202` | Signal writes, computed reads and effects require the global thread. Publish a state value, then read its snapshot elsewhere. |
+| `ZERO-5005` | Live selections and handle properties require the global thread. Take `snapshot()` on the global thread and read the snapshot from other threads. |
+| `ZERO-5006` | A region executor targeted an unloaded world, or an execution supplier or callback threw. Check the world and target lifetime, or inspect the logged cause. |
+| `ZERO-3107` from Zero Database | A database read, write, transaction or migration ran on the global thread. Run it through `zero.executors().async()`. |
+
+A global callback does not own every player, entity or chunk. For per-session work closed from a
+region thread, hand the close to the global context, for example
+`zero.executors().global().execute(scope::close)`. `ZeroPlugin` accepts Folia's shutdown thread so
+cleanup still runs when the server stops.
+
+## What to include in a report
+
+Record the exact Java and server builds, the Zero version or commit, the artifact (`zero-paper` and,
+if used, `zero-database`), the loading method, the first relevant exception with all diagnostics, the
+`[Zero] Scanned` summary if present, diagnostic codes and the smallest reproduction. Remove secrets,
+player data and private paths. Search the [error catalog](/docs/troubleshooting/codes) and
+[existing issues](https://github.com/qianmo2233/Zero/issues) before opening a report.
+
+## Check the result
+
+Repeat the same command after a single change. Compare the first log error and reply with the previous run.
+
+**Related pages** · [Build HelloZero](/docs/getting-started/first-plugin) · [Error codes](/docs/troubleshooting/codes)

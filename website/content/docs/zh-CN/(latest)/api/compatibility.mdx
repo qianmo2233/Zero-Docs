@@ -5,7 +5,7 @@ sectionExtensions:
   optional-database-backends: zero-database
 ---
 
-迁移服务器前先比较 Java 基线、Zero 的加载来源和数据落盘方式，再核对编译时用到的实验性 API。以下约定适用于 Zero 0.12.0。
+迁移服务器前先比较 Java 基线、Zero 的加载来源和数据落盘方式，再核对编译时用到的实验性 API。以下约定适用于 Zero 0.13.0。
 
 ## 平台基线 [#1-platform-baseline]
 
@@ -17,6 +17,7 @@ sectionExtensions:
 | Minecraft API 版本 | `1.21`，由接入 Zero 的插件声明 | 示例 `plugin.yml` |
 | 发行包 | `zero-paper`（Paper 和 Folia，运行时选择后端） | `PublishArtifactIT`、`RelocationIT` |
 | 可选发行包 | `zero-ultraft`（[自定义配方规则](/docs/guides/recipes)） | `PublishArtifactIT`、工作站行为测试 |
+| 可选发行包 | `zero-particle`（[动画与碰撞](/docs/guides/particles)） | 引擎测试、Paper 与 Folia 上的重定位示例 |
 | 可选发行包 | `zero-database`（JDBC 与 MongoDB 存储，显式迁移；需显式选择） | `PublishArtifactIT`、SQLite 实跑测试与数据库适配器测试 |
 
 服务端兼容性承诺仅覆盖上述 Paper API 基线。插件描述文件中的 `api-version` 字段本身无法证明与更早版本的服务端兼容。扩展支持范围需要单独决策，并提供相应的测试矩阵。

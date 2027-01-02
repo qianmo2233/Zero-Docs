@@ -137,6 +137,11 @@ for (const base of ['docs', 'zh-CN/docs']) {
   assert.match(start, /id="build-and-verify"/);
   assert.match(start, /HelloZero/);
   assert.match(html(`${base}/api/zero-core/commands`), /CommandInstaller\.java/);
+  assert.match(html(`${base}/api/zero-core/particles`), /EditablePlayback/);
+  assert.match(html(`${base}/examples/particles`), /ZERO-PARTICLE OK/);
+  assert.match(html(`${base}/migration/changes`), /id="v0-13-0"/);
+  assert.match(html(`${base}/0.12.0/api/zero-core/items`), /ScopedInventory/);
+  assert(!pages.has(`/${base}/0.12.0/guides/particles`), 'Particles must not appear in 0.12.0');
   assert.match(html(`${base}/api/zero-core/items`), /ItemSpec\.Builder/);
   assert.match(html(`${base}/api/zero-core/items`), /UltraftBuilder/);
   assert.match(html(`${base}/guides/recipes`), /RegisterRecipe/);
@@ -202,7 +207,9 @@ try {
     assert(old.length && old.every(hit => hit.url.startsWith(base + '0.10.0/')), 'Snapshot search escaped version');
     const previous = await staticClient({ locale, tag: '0.11.0' }).search('RegisterRecipe');
     assert(previous.length && previous.every(hit => hit.url.startsWith(base + '0.11.0/')), '0.11.0 search escaped version');
-    for (const [term, slug] of [['RegisterRecipe', 'guides/recipes'],
+    const inventories = await staticClient({ locale, tag: '0.12.0' }).search('ScopedInventory');
+    assert(inventories.length && inventories.every(hit => hit.url.startsWith(base + '0.12.0/')), '0.12.0 search escaped version');
+    for (const [term, slug] of [['EditablePlayback', 'api/zero-core/particles'], ['RegisterRecipe', 'guides/recipes'],
       ['ZERO-4305', 'troubleshooting/codes#zero-4305'], ['boundInstancesOnly', 'guides/machines'], ['ZeroBuilder', 'api/zero-core/entry'],
       ['ZERO-3107', 'troubleshooting/codes#zero-3107'], [locale === 'en' ? 'command' : '命令', 'guides/commands']]) {
       const hits = await client.search(term);

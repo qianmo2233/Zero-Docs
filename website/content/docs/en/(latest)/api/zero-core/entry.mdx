@@ -36,6 +36,7 @@ plugin implements `PlatformFactory`.
 | `scopedInventories()` / `scopedInventories(InventoryStore)` | Enable [inventory sessions](/docs/guides/scoped-inventories) once before activation. Zero owns the store. |
 | `onInventoryRecoveryFailure(handler)` | Requires inventory support. The handler runs on the player thread. |
 | `recipeExtension(Recipes.Extension)` | Install a recipe provider such as `Ultraft.extension()` before activation. |
+| `particleExtension(Particles.Extension)` | Register the [Zero Particle](/docs/guides/particles#animated) factory before activation. The first animated play opens the engine. |
 | `dataBackend(DataBackend)` | Selects an explicit data-store factory instead of the platform JSON store (`@since 0.10.0`). The factory receives its context before activation, is opened on the first data access, and its store is closed with this instance; a backend that performs blocking I/O enforces the off-thread contract itself. |
 | `argument(Class<T>, ArgumentType<T>)` | Registers a command argument type. |
 | `suggestion(String, SuggestionProvider)` | Registers a tab-completion key. |
@@ -79,6 +80,7 @@ the `zero-paper` artifact stays driver-free. See the [Zero Database API referenc
 | `data(Class<T>)` | `Repository<T, ID>` | Opens and loads the table on first access; use the global thread. |
 | `messages()` | `Messages` | Catalog facade; the first call loads the catalogs on the calling thread. |
 | `items()` | `ItemRenderer` | Item renderer; with the built-in renderer the first call also loads the message catalog. |
+| `particles()` | `Particles` | Get the [particle service](/docs/api/zero-core/particles) without starting the animation engine. |
 | `plugin()` / `logger()` | `JavaPlugin` / `Logger` | The host plugin and its logger; usable after close. |
 | `isRunning()` | `boolean` | False before activation and after close starts. |
 | `reload()` | `ReloadReport` | Catalogs, bound configs and key-bound schedules. Requires the global thread (`ZERO-5001`); before activation finishes, while closing or after close it fails with `ZERO-5002`. |
@@ -126,6 +128,7 @@ execution service and the scheduler; repeated calls must be idempotent.
 | `config(Map<Class<?>, ConfigConverter<?>>)` | `ConfigBinder` |
 | `commands(Messages, Map<Class<?>, ArgumentType<?>>, Map<String, SuggestionProvider>, Map<String, IntSupplier>)` | `CommandInstaller` |
 | `items(Messages, ItemMarker)` | `ItemRenderer` |
+| `particles(Particles.Extension)` | `Particles` (the default implementation throws `UnsupportedOperationException`) |
 | `ui(Messages, ItemRenderer)` | `UiBackend` |
 | `selection()` | `SelectionService` |
 | `listenerRegistrar()` | `ListenerRegistrar` — the port behind `Zero.listener(Class)` (`@since 0.9.0`) |

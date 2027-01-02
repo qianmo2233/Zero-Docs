@@ -1,0 +1,275 @@
+---
+title: "Commands"
+description: "Resolve route syntax, argument defaults and execution policies."
+---
+
+Use `@Command` for the root and `@Subcommand` for each route. A literal in `@Cooldown(3)` means seconds. A named provider defers that decision until execution. Read the execution policy before combining a cooldown with a usage limit.
+
+## Minimal use
+
+Inside a registered command class this exposes a player-only route. The console cannot supply the player parameter.
+
+```java
+@Subcommand("where")
+public void where(Player player) {
+    player.sendMessage(player.getWorld().getName());
+}
+```
+
+## Type catalog
+
+Select a type to open its Java declaration.
+
+| Type | Kind | Since | Status |
+| --- | --- | --- | --- |
+| [`Arg`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/Arg.java) | annotation | 0.1.0 | experimental |
+| [`ArgumentType`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/ArgumentType.java) | interface | 0.1.0 | experimental |
+| [`Async`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/Async.java) | annotation | 0.1.0 | experimental |
+| [`Command`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/Command.java) | annotation | 0.1.0 | experimental |
+| [`CommandContext`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/command/CommandContext.java) | class | 0.1.0 | experimental |
+| [`CommandInstaller`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/command/spi/CommandInstaller.java) | interface | 0.5.0 | experimental |
+| [`CommandInstaller.Registration`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/command/spi/CommandInstaller.java) | interface | 0.10.0 | experimental |
+| [`Cooldown`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/Cooldown.java) | annotation | 0.1.0 | experimental |
+| [`Sender`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/Sender.java) | annotation | 0.1.0 | experimental |
+| [`Subcommand`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/Subcommand.java) | annotation | 0.1.0 | experimental |
+| [`SuggestionProvider`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/command/SuggestionProvider.java) | interface | 0.1.0 | experimental |
+| [`UsageLimit`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/UsageLimit.java) | annotation | 0.4.0 | experimental |
+| [`UsageLimit.Scope`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/command/annotation/UsageLimit.java) | enum | 0.4.0 | experimental |
+
+## `@Command`
+
+Class-level. Marks a command root. The root and every alias are normalised to lowercase and must
+match `[a-z0-9_-]+`; duplicate aliases or roots are declaration errors. The class is constructed by
+the container and injected, and it takes part in the managed lifecycle: `@PostConstruct`,
+`@PreDestroy`, `@PlayerCache`, `@Scheduled` and listener interfaces on a command class behave like
+on any other managed instance.
+
+<TypeTable
+  id="command-annotation"
+  type={{
+    name: { type: 'String', description: 'Root label. Lowercased and validated against [a-z0-9_-]+.', required: true },
+    aliases: { type: 'String[]', description: 'Alternative root labels. Each is lowercased, validated and must be unique across the plugin.', default: '{}' },
+    permission: { type: 'String', description: 'Default permission for routes that do not declare one; empty means no permission check.', default: '""' },
+    description: { type: 'String', description: 'One-line description shown in generated help.', default: '""' },
+    requireOp: { type: 'boolean', description: 'Require operator status in addition to any permission. A route can only make this requirement stricter.', default: 'false' },
+    runtimeOnly: { type: 'boolean', description: 'Keep the class out of the activation scan; it can only be registered with ZeroScope#command(...). ZeroBuilder.command(...) rejects it.', default: 'false' },
+  }}
+/>
+
+Use `runtimeOnly = true` when a command class lives in the default-scanned package but is only meant
+for a scope-owned runtime registration (a per-session or per-round command). The activation scan
+skips it silently; declaring it with `ZeroBuilder.command(...)` fails with an explicit
+`IllegalArgumentException` pointing at `ZeroScope#command(...)`.
+
+## `@Subcommand`
+
+Method-level. A route relative to the root. Methods must be public, non-static and return `void`.
+At least one valid route is required per command class.
+
+<TypeTable
+  id="subcommand-annotation"
+  type={{
+    value: { type: 'String', description: 'Route pattern, e.g. "buy <item> [amount]". Empty declares the root route.', required: true },
+    permission: { type: 'String', description: 'Replaces the root permission when set; empty inherits it.', default: '""' },
+    description: { type: 'String', description: 'Help text shown next to the usage line.', default: '""' },
+    requireOp: { type: 'boolean', description: 'Adds an operator requirement; it cannot relax a root requireOp.', default: 'false' },
+  }}
+/>
+
+### Route syntax
+
+A route is a sequence of whitespace-separated tokens:
+
+- **Literals** (`buy`, `history`) match case-insensitively and must come before any argument. The
+  route path is the literal tokens joined by spaces; a literal-only route is valid and `@Subcommand("")`
+  declares the root route.
+- **`<name>`** is required and **`[name]`** is optional. Argument names match `[A-Za-z0-9_-]+` and
+  must be unique within a route.
+- A trailing token with `...` is **greedy** and must be the last token: `<name...>` or `[name...]`.
+  A greedy parameter must be `String[]`, `List` or `Text`; `String[]`, `List` and `Text` parameters
+  must be greedy (they need the `...` suffix).
+- A required argument cannot follow an optional one.
+- An optional non-greedy argument **must** declare a `defaultValue`; otherwise the declaration fails
+  validation. Optional greedy arguments do not need a default.
+- A literal cannot appear after an argument; all literals precede the arguments.
+
+Every route argument needs a matching `@Arg` parameter, and every `@Arg` must appear in the route
+format. Duplicate `@Arg` names, duplicate route paths, a route without a matching parameter and an
+`@Arg` missing from the format are declaration errors.
+
+## `@Arg`
+
+Parameter-level. Names the route argument and optionally supplies a default or a suggestion key.
+`@Arg` takes precedence over sender inference, so `@Arg("target") Player target` is a target
+argument, not the sender. Do not combine `@Sender` and `@Arg` on one parameter.
+
+<TypeTable
+  id="arg-annotation"
+  type={{
+    value: { type: 'String', description: 'Argument name used in the route format. Empty uses the Java parameter name, which requires compilation with -parameters; prefer an explicit name.', default: '""' },
+    defaultValue: { type: 'String', description: 'Source-level default; required for a non-greedy optional argument and parsed with the same type.', default: '""' },
+    suggest: { type: 'String', description: 'Suggestion key: players, worlds, materials, booleans or a registered custom key. An unknown key fails declaration validation.', default: '""' },
+  }}
+/>
+
+Built-in scalar types: `String`, `int`/`Integer`, `long`/`Long`, `double`/`Double`, `float`/`Float`,
+`boolean`/`Boolean`, enums, `UUID`, `Player`, `OfflinePlayer`, `World`, `Material`, `NamespacedKey`,
+`Duration` and `Ticks`. Greedy-only types: `String[]`, `List` and `Text`. Custom types are registered
+with `ZeroBuilder.argument(...)`.
+
+| Type | Accepts |
+| --- | --- |
+| `boolean` | `true`/`false`, `on`/`off`, `yes`/`no`, `1`/`0` (case-insensitive) |
+| `Duration` | `100ms`, `30s`, `5m`, `2h`, `3d` or a bare count in seconds. ISO-8601 is only supported in configuration. |
+| `Ticks` | `20t` or `20` |
+| `double` / `float` | A finite decimal number; hex literals and type suffixes are rejected |
+| `UUID` | A standard UUID string |
+| `Player` | An **online** player name (`Bukkit.getPlayer(String)`) |
+| `OfflinePlayer` | A name passed to `Bukkit.getOfflinePlayer(String)` |
+| `World` | A loaded world name (`Bukkit.getWorld(String)`) |
+| `Material` | A Bukkit material name (`Material.matchMaterial`) |
+| `NamespacedKey` | A `namespace:key` string |
+| `Text` | The remaining raw arguments as `Text.plain` (greedy only) |
+| enum | A constant name, case-insensitive |
+
+## Sender inference
+
+An unannotated parameter whose type is a `CommandSender` subtype is the sender. A route method may
+also declare one `CommandContext` parameter; it is filled automatically and is neither a sender nor
+an argument.
+
+| Parameter type | Route becomes |
+| --- | --- |
+| `Player` | player-only |
+| `ConsoleCommandSender` | console-only |
+| `CommandSender` | either |
+| any other subtype | checked with `isInstance` |
+
+`@Sender` remains available for explicitness. A wrong sender is rejected with `ZERO-1104` before the
+method runs. Help and tab completion hide routes the sender cannot use.
+
+## Execution policies
+
+| Annotation | Element | Meaning |
+| --- | --- | --- |
+| `@Cooldown` | `value` (seconds) or `key` | Per-sender, per-command, per-route cooldown. Declare either a positive literal or a registered provider key, never both. The key is resolved on every invocation; a value of `0` or less disables the cooldown. Stamped only after arguments bind. |
+| `@UsageLimit` | `value = Scope.SENDER` (default) or `Scope.ALL` | Refuses a second in-flight invocation instead of queueing it. The refusal sends `command.busy` and returns immediately. The lock is released when the route method returns or throws, including on the async path. |
+| `@Async` | — | Binds arguments on the command dispatch thread, sends `command.processing`, then runs the method asynchronously. A failure is logged and the `command.error` receipt is sent back on the global thread; return through `scheduler.sync(...)` (or `zero.executors().global()`) before touching live state. |
+
+Dispatch order is: route match, access check, argument binding, usage-limit acquisition, cooldown
+check, then execution. Consequences:
+
+- A binding failure never consumes the cooldown, and a `command.busy` rejection never consumes it
+  either.
+- Cooldowns live in memory on the owning `Zero` instance and do not survive a restart. The sender key
+  is the player UUID, or the sender name for the console and other senders.
+- `@UsageLimit` is re-entrant safe: a sender re-entering the same route from inside the method is
+  rejected too, and the console is treated as a sender like any other. With `Scope.SENDER`, other
+  senders can still run the route; with `Scope.ALL`, nobody can.
+- A cooldown hit sends `command.cooldown` with the `seconds` argument. A provider that throws logs
+  `ZERO-1106` and sends `command.error`.
+- `@Cooldown` and `@UsageLimit` are only checked for declared routes; a route without them runs
+  directly on the dispatch thread.
+
+## `CommandContext`
+
+`dev.akinova.zero.api.command.CommandContext` — the execution context passed to a route method that
+declares it. Declare at most one `CommandContext` parameter.
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `sender()` | `CommandSender` | The resolved sender. |
+| `player()` | `Player` | The sender as a player, or `null` for a non-player sender. |
+| `label()` | `String` | The label used to invoke the root. |
+| `route()` | `String` | The matched route path (literal tokens joined by spaces; empty for the root route). |
+| `rawArgs()` | `List<String>` | The raw arguments after the matched literal tokens. |
+| `rawInput()` | `String` | The raw arguments joined by spaces. |
+
+## `ArgumentType` and `SuggestionProvider`
+
+```java
+@FunctionalInterface
+public interface ArgumentType<T> {
+    T parse(String input);
+}
+
+@FunctionalInterface
+public interface SuggestionProvider {
+    List<String> suggest(CommandSender sender, String prefix);
+}
+```
+
+Register them on the builder:
+
+```java
+builder.argument(Money.class, Money::parse);
+builder.suggestion("homes", (sender, prefix) ->
+        homes.names(sender).stream().filter(name -> name.startsWith(prefix)).toList());
+```
+
+A custom parser is selected by the exact parameter type before built-in parsing. Registering a type
+twice throws `IllegalArgumentException`. `parse` may throw to reject a value; the command layer turns
+that into a `ZERO-1103` receipt. `suggest` receives the sender and the current prefix, and the
+returned candidates are filtered case-insensitively by that prefix. The built-in keys are `players`,
+`worlds`, `materials` (item materials) and `booleans`; enum parameters suggest their constants in
+lowercase automatically. Unknown suggestion keys fail declaration validation.
+
+## `CommandInstaller`
+
+`dev.akinova.zero.api.command.spi.CommandInstaller` is the platform port (`@since 0.5.0`). Plugin code
+never calls it; it exists so a custom `Platform` can register commands differently.
+
+| Method | Returns | Meaning |
+| --- | --- | --- |
+| `install(List<Object> commandInstances)` | `int` | Compiles, validates and registers every route; returns the route count. Declaration errors are aggregated before anything is registered, and a failed install rolls back its own registrations. |
+| `register(Object commandInstance)` | `Registration` | Compiles and registers one additional command while the owning `Zero` is active; returns its individual removal handle (`@since 0.10.0`). |
+| `uninstallAll()` | `void` | Removes every command registered by this installer, cancels command-owned asynchronous work and refreshes online command trees. Idempotent. |
+| `Registration.unregister()` | `void` | Removes exactly that runtime-installed command and its per-command state; idempotent; does not interrupt an invocation that already started. |
+
+`install` is the one-shot activation install. A second activation install fails with `ZERO-1201`,
+and a failed install may be retried. `register` is the runtime path used by `ZeroScope.command(...)`;
+it works even when no activation command was declared, shares the root namespace with activation and
+server commands, and conflicts fail without registering anything. After `uninstallAll()`, the
+installer is closed and both `install` and `register` fail with `ZERO-1201`. Online command trees
+are refreshed on registration and individual removal. `install`, `register`, every
+`Registration.unregister()` and `uninstallAll` require the global thread. Custom `CommandInstaller`
+implementations must implement `register`.
+
+## Help, message keys and failures
+
+- With no root route, `/shop` prints generated help. An explicit `help` route overrides generated
+  `/shop help`; unmatched arguments also print help. Use `@Subcommand("")` for a custom root.
+- Help and tab completion hide routes the sender cannot use by permission, OP status or sender type.
+- Commands are registered through the server command map; `plugin.yml` needs no command entries.
+
+Framework messages are sent with `Messages.sendOrDefault`, so a plugin catalog can override them per
+locale; the fallbacks are used when a key is missing.
+
+| Key | Arguments | Fallback |
+| --- | --- | --- |
+| `command.processing` | — | `Processing...` |
+| `command.busy` | `command`, `route` | `This command is already running.` |
+| `command.cooldown` | `seconds` | `Wait <seconds>s before using this again.` |
+| `command.error` | `code`, `message` | `[CODE] message` |
+| `command.help.header` | `command`, `description` | `/command` or `/command - description` |
+| `command.help.line` | `command`, `usage`, `description` | `  /command usage - description` |
+| `command.help.none` | — | `  No accessible subcommands.` |
+
+| Code | Raised when |
+| --- | --- |
+| `ZERO-1100` | Declaration validation failed; activation reports the aggregated diagnostics. |
+| `ZERO-1101` | Duplicate route, duplicate alias, or a root/alias already in use. |
+| `ZERO-1102` | A `@Subcommand` method is not public. |
+| `ZERO-1103` | An argument cannot be parsed or bound (custom or built-in parser rejected the input). |
+| `ZERO-1104` | Sender or target mismatch (for example a player-only route run from the console). |
+| `ZERO-1105` | Permission denied (missing permission or OP status). |
+| `ZERO-1106` | The command method threw, or a cooldown provider failed. |
+| `ZERO-1201` | A command was registered after activation: repeated `install`, use after `uninstallAll`, or a scoped command added after close. |
+
+A failing command method is logged with `ZERO-1106` and the sender receives `command.error`. Binding,
+permission and sender failures send `command.error` with their code but are not logged as execution
+failures. Tab completion is capped at 50 candidates per invocation.
+
+[Build and test a command](/docs/guides/commands) · [API reference](/docs/api/zero-core)
+
+**Related pages** · [Register a command](/docs/guides/commands) · [Error codes](/docs/troubleshooting/codes)

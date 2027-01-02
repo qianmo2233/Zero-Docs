@@ -2,6 +2,7 @@
 export const extensions = {
   'zero-database': 'Zero Database',
   'zero-ultraft': 'Zero Ultraft',
+  'zero-particle': 'Zero Particle',
 };
 
 export function extensionLabel(id, locale, advanced = false) {

@@ -1,0 +1,302 @@
+---
+title: "Error codes"
+description: "Match a ZERO code to its trigger and remedy."
+---
+
+Search for the full number from the exception or server log. `active` means the code is in use. A `planned` entry is reserved. A single activation attempt can report several codes. Address each cause and repeat the failing operation on a test instance.
+
+## Commands and registration [#group-1]
+
+### ZERO-1100 [#zero-1100]
+
+`active` · Discovery, recipe definition or registration failed, or an aggregate lacks a specific diagnostic
+
+**Remedy** · Inspect the cause and the plugin JAR location. For aggregates, read every diagnostic
+
+### ZERO-1101 [#zero-1101]
+
+`active` · A route conflicts with another declaration or the command map rejects a root
+
+**Remedy** · Check names, aliases and descriptor entries
+
+### ZERO-1102 [#zero-1102]
+
+`active` · A command method is not public
+
+**Remedy** · Make the method public
+
+### ZERO-1103 [#zero-1103]
+
+`active` · Input does not match the declared argument type (including non-finite numbers, overflowed durations and exceptions thrown by a custom parser)
+
+**Remedy** · Correct the value or the usage
+
+### ZERO-1104 [#zero-1104]
+
+`active` · Console runs a player-only command, or the target does not exist
+
+**Remedy** · Use the correct sender or target
+
+### ZERO-1105 [#zero-1105]
+
+`active` · The sender lacks the route permission or is not an operator
+
+**Remedy** · Grant the permission or use an allowed sender
+
+### ZERO-1106 [#zero-1106]
+
+`active` · A command method or cooldown provider threw an exception
+
+**Remedy** · Inspect the logged cause and fix the method
+
+### ZERO-1201 [#zero-1201]
+
+`active` · Activation `install(List)` is repeated, or a runtime command is registered after `uninstallAll()` closed the installer
+
+**Remedy** · Declare activation commands before `enable()`, and register scope commands with `ZeroScope.command(...)` while the scope is open
+
+## Configuration [#group-2]
+
+### ZERO-2101 [#zero-2101]
+
+`active` · A path has nested and flat spellings, a save would overwrite a section, or a model declares a scalar path and its child
+
+**Remedy** · Use one spelling and keep sections distinct from scalar paths
+
+### ZERO-2102 [#zero-2102]
+
+`active` · A field violates a range, pattern, size or nullability constraint, or the file cannot be parsed
+
+**Remedy** · Fix the value or the constraint
+
+### ZERO-2103 [#zero-2103]
+
+`active` · The file or directory denies writes, including a failed `ConfigModel.save()`
+
+**Remedy** · Fix permissions or the path
+
+## Persistence [#group-3]
+
+### ZERO-3101 [#zero-3101]
+
+`active` · A table name is empty or contains characters outside `[a-z0-9_]`
+
+**Remedy** · Rename the table
+
+### ZERO-3102 [#zero-3102]
+
+`active` · Opening a table detects an unreadable, corrupt, oversized or too-deeply-nested file
+
+**Remedy** · Preserve the quarantined `.corrupt-*` copy. Stop the plugin, verify a repaired file or backup, then restore it before reopening
+
+### ZERO-3103 [#zero-3103]
+
+`active` · The temporary file cannot be written or renamed
+
+**Remedy** · Check disk space and permissions
+
+### ZERO-3104 [#zero-3104]
+
+`active` · A flush waited on a writer owned by another thread past the configured timeout
+
+**Remedy** · Check writer latency and confirm the persisted state before retrying
+
+### ZERO-3105 [#zero-3105]
+
+`active` · An entity lacks `@Table`, uses an unsupported column type, declares `List` with a non-`String` element type or declares duplicate columns
+
+**Remedy** · Fix the entity class
+
+### ZERO-3106 [#zero-3106]
+
+`active` · A second store opened the same data directory
+
+**Remedy** · Identify the running owner and close it normally, or assign a separate directory
+
+### ZERO-3107 [#zero-3107]
+
+`active` · A database read, write, transaction or migration runs on the server global thread
+
+**Remedy** · Run the operation through the async executor; never block the server thread
+
+### ZERO-3108 [#zero-3108]
+
+`active` · The JDBC or MongoDB driver rejects a statement or the connection fails outside a constraint or migration path
+
+**Remedy** · Check connectivity, permissions, generated SQL and the logged driver cause before retrying
+
+### ZERO-3109 [#zero-3109]
+
+`active` · A migration class, claim, `up`/`down` statement, history prefix or dirty history row is invalid
+
+**Remedy** · Fix the migration or repair the recorded history in a maintenance window; never delete a dirty row blindly
+
+### ZERO-3110 [#zero-3110]
+
+`active` · A table/collection or column is missing, has an incompatible type, or the entity declaration is invalid
+
+**Remedy** · Apply or repair the explicit migration, then align the entity with the schema
+
+### ZERO-3111 [#zero-3111]
+
+`active` · A unique, key, not-null or schema constraint rejects a write
+
+**Remedy** · Resolve the conflicting row or change the value/constraint; retry only after the cause is fixed
+
+### ZERO-3112 [#zero-3112]
+
+`active` · `DataStore.transaction()` is called on a standalone MongoDB deployment
+
+**Remedy** · Use a replica set or sharded cluster, or run the writes without a transaction
+
+## Components and signals [#group-4]
+
+### ZERO-4101 [#zero-4101]
+
+`active` · The container found a constructor or field cycle
+
+**Remedy** · Break the cycle with a value object or a different ownership
+
+### ZERO-4102 [#zero-4102]
+
+`active` · Several beans match an injection point without a unique `@Priority` or `@Name`
+
+**Remedy** · Disambiguate the injection
+
+### ZERO-4103 [#zero-4103]
+
+`active` · A component has no usable constructor, injects a missing bean, declares an invalid injection point, or carries an invalid `@Scheduled` declaration (both or neither timing source, an unregistered key, a non-positive resolved period, a provider that throws, or a method with parameters/a static or invalid shape)
+
+**Remedy** · Fix the component or schedule declaration, and register the provider through `ZeroBuilder.scheduleTicks`
+
+### ZERO-4104 [#zero-4104]
+
+`active` · A `@PlayerCache` field is not `Map<UUID, ?>`, `Set<UUID>` or `Map<?, UUID>`, is null, is static, is also `@Autowired`, or cannot be purged
+
+**Remedy** · Declare an initialized mutable collection with a UUID key, element or value
+
+### ZERO-4105 [#zero-4105]
+
+`active` · An `AutoCloseable` value or key removed from a `@PlayerCache` collection threw while closing
+
+**Remedy** · Inspect the logged cause; the entry was already removed and the remaining entries continue
+
+### ZERO-4201 [#zero-4201]
+
+`active` · A computed value or effect depends on itself, on a descendant or sibling scope, or on a signal implementation outside the library
+
+**Remedy** · Read the signal through `Ref.watch` and keep the dependency in the same scope or an ancestor scope
+
+### ZERO-4202 [#zero-4202]
+
+`active` · A write, computed read, effect or scope operation runs outside the server global thread
+
+**Remedy** · Run it on the server thread, or read a state signal as a snapshot
+
+### ZERO-4203 [#zero-4203]
+
+`active` · A signal, effect or scope is used after its scope was closed
+
+**Remedy** · Keep the scope alive for as long as its nodes are read, or create a new scope
+
+### ZERO-4204 [#zero-4204]
+
+`active` · A computed value writes a signal, a node is created or a scope is closed during an evaluation, a batch is open at close, or a `Ref` is used after its evaluation
+
+**Remedy** · Move the operation outside the evaluation or batch and use `Ref.onDispose` for cleanup
+
+### ZERO-4205 [#zero-4205]
+
+`active` · An effect body or a cleanup action threw
+
+**Remedy** · Inspect the logged cause; a first-run failure fails the caller, later runs are reported and the effect stays subscribed
+
+### ZERO-4206 [#zero-4206]
+
+`active` · Effects kept invalidating signals after 100 dispatch rounds
+
+**Remedy** · Break the write loop; read with `peek()` when the value must not create a dependency
+
+### ZERO-4207 [#zero-4207]
+
+`active` · A cleanup action failed while a scope was closing
+
+**Remedy** · Inspect the logged cause; the remaining cleanups already ran
+
+## Scoped inventories [#inventories]
+
+### ZERO-4301 [#zero-4301]
+
+`active` · Another participating plugin owns the player’s inventory.
+
+**Remedy** · Wait for the owning plugin to close its session. Leave the ownership marker intact.
+
+### ZERO-4302 [#zero-4302]
+
+`active` · The named inventory is already active or its optional components changed.
+
+**Remedy** · Wait for the existing session to close. Reopen the key with the same ender chest and experience settings.
+
+### ZERO-4303 [#zero-4303]
+
+`active` · The cursor, open container or inventory changed during the switch.
+
+**Remedy** · Return held items, clear the crafting grid and close the container. Retry once the player is ready.
+
+### ZERO-4304 [#zero-4304]
+
+`active` · A store write failed or another revision won.
+
+**Remedy** · Check the store and compare the operation ID and revision before retrying. A timed-out write may have committed.
+
+### ZERO-4305 [#zero-4305]
+
+`active` · Zero could not verify ownership or reconcile the recovery record.
+
+**Remedy** · Isolate the player and preserve both player data and the inventory record. Restore a matching backup if needed, then [retry recovery](/docs/guides/scoped-inventories#recovery).
+
+## Runtime and UI [#group-5]
+
+### ZERO-5001 [#zero-5001]
+
+`active` · `enable()`, `close()`, `reload()`, the first `ui()`/`dataStore()` call, an undiscovered `zero.config(T)` binding, a `ZeroListener#register()` call or a scope structure/registration/close call runs outside the server activation/global thread
+
+**Remedy** · Move activation, initialization, reload, shutdown and listener/scope registration to the server main/global thread (Folia: the `Server` activation thread, the global tick thread, or shutdown while stopping)
+
+### ZERO-5002 [#zero-5002]
+
+`active` · A container, scheduler, UI, data, temporary-listener or scope operation runs after `close()`/scope close, or a closeable service is first created while `close()` is running
+
+**Remedy** · Keep a live instance or re-create it; initialize closeable services and scopes before shutdown/close
+
+### ZERO-5004 [#zero-5004]
+
+`active` · A catalog is absent, empty, invalid or cannot be rendered
+
+**Remedy** · Check the data folder, YAML, locale, key and MiniMessage template
+
+### ZERO-5005 [#zero-5005]
+
+`active` · A live selection, a handle or a handle property is evaluated outside the server global thread
+
+**Remedy** · Evaluate it on the server thread, or take a snapshot on that thread and use the snapshot elsewhere
+
+### ZERO-5006 [#zero-5006]
+
+`active` · A region executor resolves a world that is no longer loaded, or an execution supplier/callback throws
+
+**Remedy** · Check the world and target lifetime, or inspect the logged cause from the callback
+
+### ZERO-5007 [#zero-5007]
+
+`active` · A listener, command, task, owned value, cleanup callback or signal-scope cleanup throws while a scope closes
+
+**Remedy** · Inspect the logged cause; the remaining cleanups already ran and the scope is closed. Use `closeWithFailures()` to handle failures programmatically
+
+### ZERO-5008 [#zero-5008]
+
+`active` · Paper's dialog registry/`DialogInstancesProvider` is unavailable (for example under MockBukkit) so a dialog cannot be created
+
+**Remedy** · Run the dialog path on a real Paper server, or supply a custom `Platform`/`UiBackend` in tests (the built-in builder has no presenter hook)
+
+**Related pages** · [Recover from a failure](/docs/troubleshooting/errors) · [Apply a schema migration](/docs/guides/data/migrations) · [Test a plugin](/docs/guides/testing)

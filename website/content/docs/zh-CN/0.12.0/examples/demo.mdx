@@ -1,0 +1,167 @@
+---
+title: "Zero Demo"
+description: "在 Paper 上验证家园存储、菜单、命令和物品持久化。"
+---
+
+先用 `/spawn` 检查命令发现，再用 `/shop` 检查分页菜单。等插件启动且消息能正常渲染后再验证持久化。下方本地测试包没有重定位，只用于测试服。
+
+[打开示例工程](https://github.com/qianmo2233/Zero/tree/main/examples/zero-demo)
+
+## 前置条件
+
+- `PATH` 中使用 JDK 25；Maven 与 `jar` 都应运行在 JDK 25 上（见[环境要求](/docs/getting-started/requirements)）。
+- 在仓库根目录执行命令，Maven Wrapper `./mvnw` 位于此处。
+- 一台 Paper `26.3` 测试服务器和游戏客户端（用于游戏内检查），或为[冒烟脚本](#smoke-scripts)准备服务端 JAR。
+- 首次构建需要访问 PaperMC 仓库和 Maven Central。
+
+<Steps>
+  <Step title="构建库与示例">
+
+    在仓库根目录执行：
+
+    ```bash
+    ./mvnw -B -ntp install
+    ./mvnw -B -ntp -f examples/zero-demo/pom.xml clean package
+    ```
+
+    第一条命令把当前检出安装为本地仓库中的 `dev.akinova:zero-paper:0.12.0`，使示例的 `provided` 依赖可以解析；若该产物已经安装，可跳过。第二条生成 `examples/zero-demo/target/zero-demo-0.12.0.jar`。
+
+  </Step>
+  <Step title="组装本地测试 JAR">
+
+    在仓库根目录使用 JDK 25 的 `jar`：
+
+    ```bash
+    out=examples/zero-demo/target
+    jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.12.0.jar \
+        --dir "$out/zero" dev/akinova/zero
+    jar --create --file "$out/zero-demo-local.jar" \
+        -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
+    jar tf "$out/zero-demo-local.jar"
+    ```
+
+    确认列表包含 `plugin.yml`、`messages/en.yml`、`messages/zh.yml`、`com/example/zerodemo/ZeroDemoPlugin.class`、`com/example/zerodemo/SmokeCommand.class` 和 `dev/akinova/zero/Zero.class`。该测试包保留 Zero 的原始包名，请只在自建测试服务器使用。停止测试服务器后，只把 `zero-demo-local.jar` 放入 `plugins/`。
+
+  </Step>
+  <Step title="安装消息目录">
+
+    Zero 在运行时从插件数据文件夹读取消息目录，而不是从 JAR 读取。示例打包了 `messages/en.yml` 与 `messages/zh.yml` 但不会自动解压，因此首次启动前需要复制到服务器。把 `SERVER` 设为测试服务器根目录，然后在仓库根目录执行：
+
+    ```bash
+    SERVER=/path/to/test-server
+    mkdir -p "$SERVER/plugins/ZeroDemo/messages"
+    cp -n examples/zero-demo/src/main/resources/messages/*.yml "$SERVER/plugins/ZeroDemo/messages/"
+    ```
+
+    目录缺失时启动日志会记录 `ZERO-5004` 警告，插件仍会启用，但消息键会按字面渲染（例如 `zerodemo:spawn.success`）。复制文件后重启即可。语言文件独立于 `config.yml`，修改时请改服务器 `plugins/ZeroDemo/messages/` 下的副本，而不是 JAR 中的文件。
+
+  </Step>
+  <Step title="启动服务器并检查激活">
+
+    启动 Paper `26.3` 并等待 `Done (`。首次启动时 Zero 会创建 `plugins/ZeroDemo/config.yml`，并输出类似下面的摘要：
+
+    ```text
+    [Zero] Scanned 13 classes in 12 ms: 3 components, 1 configs, 5 commands (10 routes), 1 listeners, 2 scheduled tasks.
+    ```
+
+    耗时取决于机器；声明数量应与此一致：3 个组件、1 个配置、5 条命令、1 个监听器和 2 个定时任务。配置文件中包含 `demo.greeting`、`demo.welcome-delay`、`demo.shop-title`、`demo.heartbeat-ticks` 与 `demo.heartbeat-delay`，另有一个类型化的 `demo.owner` UUID 和一个本示例不读取的 `demo.welcome` 条目（加入欢迎语来自 `demo.welcome` 消息目录键）。
+
+  </Step>
+</Steps>
+
+## 运行冒烟检查与游戏内命令
+
+在服务器控制台执行 `zero-smoke`。空服务器应输出 **ZERO-SMOKE OK selection=0**。[冒烟命令](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SmokeCommand.java)会写入并读回 `zero_smoke` 表中的一条记录、渲染一块石头并统计在线玩家数；`selection=N` 是在线玩家数，因此有玩家在线时为 `1`。该命令不会调用 `zero.reload()`。
+
+| 游戏内命令 | 作用 | 验证要点 |
+| --- | --- | --- |
+| `/spawn` 或 `/hub` | 传送到当前世界的出生点，发送 `spawn.success`，再显示 `demo.greeting` 文本。 | 三秒内重复执行，查看内置的 `command.cooldown` 回复。 |
+| `/home set base` | 保存当前位置；同名会替换旧记录，每位玩家最多保留 10 个家园。 | 应显示 `home.saved`，随后 `/home list` 能看到它。 |
+| `/home tp base` | 传送到已保存的家园；Tab 补全会提示该玩家的家园名称。 | 在 `tp` 后试用 Tab 补全；不存在的名称会显示 `home.missing`。 |
+| `/home list` | 按名称列出玩家的家园。 | 标题显示数量，随后每个家园一行。 |
+| `/home menu` | 打开三行菜单，中间一行显示前七个家园，外圈为填充边框。 | 点击床只发送 `home.selected`，不会传送。 |
+| `/home delete base` | 按名称删除家园。 | 显示 `home.deleted`；不存在时显示 `home.missing`。 |
+| `/shop` 或 `/items` | 打开六行分页浏览器（每页 45 个物品），最后一行为导航。 | 用箭头翻页后选择物品：获得一个物品，动作栏显示 `shop.taken`，浏览器关闭。图标使用原始 Paper `RARITY` 组件。 |
+| `/kit save` | 把手持物品保存到 `kits` 表。 | 空手时显示 `kit.empty`；成功时显示 `kit.saved`。 |
+| `/kit give` | 取回保存的物品并显示 `kit.title` / `kit.subtitle` 标题。 | 尚未保存过物品时显示 `kit.missing`。 |
+
+消息键位于 [messages/en.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/en.yml) 与 [messages/zh.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/zh.yml)；客户端语言为 `zh-CN` 的玩家会收到中文文本。示例不会调用 Vault、权限或经济接口。
+
+### 持久化检查
+
+1. 用 `/home set base` 保存一个家园，再用 `/kit save` 保存一件物品。
+2. 在控制台执行 `stop` 正常停服，不要直接结束进程。
+3. 重启服务器，执行 `/home list` 与 `/kit give`。
+
+预期结果：家园和保存的物品仍然存在。数据行位于 `plugins/ZeroDemo/data/`（`homes.json`、`kits.json`、`zero_smoke.json`）。普通保存会在后台合并写盘，关服时 `zero.close()` 会同步重写所有已打开的表；因此强制结束进程可能丢失最新记录。
+
+### 重载行为
+
+`DemoConfig` 在 `onReload()` 中清除缓存的商店标题，心跳任务使用键控提供器 `demo.heartbeat` 与 `demo.heartbeat-delay`。示例本身没有重载命令，因此修改 `config.yml` 后需要重启服务器。若插件提供重载命令，调用 `zero.reload()` 可以在不重启的情况下应用新标题并重新安排心跳周期；只修改磁盘文件而不再调用该方法不会生效。
+
+## 冒烟脚本 [#smoke-scripts]
+
+[scripts/paper-smoke.sh](https://github.com/qianmo2233/Zero/blob/main/scripts/paper-smoke.sh) 与 [scripts/folia-smoke.sh](https://github.com/qianmo2233/Zero/blob/main/scripts/folia-smoke.sh) 会组装同一个自包含包，把它作为唯一插件连同两份消息目录安装到临时服务器目录，写入最小的 `eula.txt` 与 `server.properties`，等待 `Done (`，发送 `zero-smoke`，等待 `ZERO-SMOKE OK`，然后发送 `stop`。超时、插件加载/启用/禁用错误或缺少标记都会使脚本失败。
+
+<Tabs items={['Paper', 'Folia']}>
+  <Tab value="Paper">
+    ```bash
+    # 只构建并校验测试包：不需要服务端 JAR 或下载密钥（CI 运行的就是这一步）。
+    ./scripts/paper-smoke.sh --bundle-only
+
+    # 在真实 Paper 服务器上运行：把 PAPER_JAR 指向已缓存的服务端 JAR，或设置 PAPER_DOWNLOAD_URL。
+    PAPER_JAR=/path/to/paper.jar ./scripts/paper-smoke.sh
+    ```
+  </Tab>
+  <Tab value="Folia">
+    ```bash
+    ./scripts/folia-smoke.sh --bundle-only
+
+    # 在真实 Folia 服务器上运行：把 FOLIA_JAR 指向已缓存的服务端 JAR，或设置 FOLIA_DOWNLOAD_URL。
+    FOLIA_JAR=/path/to/folia.jar ./scripts/folia-smoke.sh
+    ```
+  </Tab>
+</Tabs>
+
+`SMOKE_REBUILD=1` 会先强制重建库与示例；`SMOKE_READY_TIMEOUT` 可修改默认的 240 秒就绪等待时间。临时目录为 `target/paper-smoke` 与 `target/folia-smoke`，默认端口为 25577 与 25578（可用 `SMOKE_PORT` 覆盖）。
+
+**Folia。** `plugin.yml` 声明了 `folia-supported: true`，Zero 在 Folia 上会自动选择区域化后端，因此同一个包可以在两类服务器加载。Folia 脚本只验证控制台启动、`zero-smoke` 与干净停服。上面的游戏内流程以 Paper 为目标：在 Folia 上玩家命令运行在区域线程，而本示例中的仓库契约假定全局线程，因此 Folia 上的玩家与区域交互尚未验证。在 Folia 服务器启用前，请先阅读 [Folia 与区域调度](/docs/guides/folia)，并补上插件所需的线程交接。
+
+## 了解实现
+
+| 文件 | 演示内容 |
+| --- | --- |
+| [ZeroDemoPlugin.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/ZeroDemoPlugin.java) | 通过 `ZeroPlugin` 扫描包，注册 `homes` 补全提供器和键控定时提供器。 |
+| [DemoConfig.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/DemoConfig.java) | 带路径、注释、`@NotEmpty`/`@Range` 的类型化配置，以及 `onReload()` 缓存失效。 |
+| [JoinListener.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/JoinListener.java) | 同时是 Bukkit 监听器的组件；按 `demo.welcome-delay` 调度 `demo.welcome` 欢迎消息。 |
+| [Home.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/Home.java) 与 [HomeCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/HomeCommand.java) | 实体与仓库查询、输入建议、Tab 补全，以及带 `fillBorder` 的行列菜单。 |
+| [Kit.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/Kit.java) 与 [KitCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/KitCommand.java) | 在仓库列中使用 `Items.encode`/`decode`，并从消息目录发送标题。 |
+| [ShopCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/ShopCommand.java) | 带原始数据组件图标的 `PagedMenu`、`onSelect` 发放与动作栏反馈。 |
+| [MarketStock.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/MarketStock.java) | `SignalScope`、计算信号与 `@Scheduled` 更新。它没有命令，可作为信号参考阅读。 |
+| [SmokeCommand.java](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/java/com/example/zerodemo/SmokeCommand.java) | 控制台检查：数据往返、物品渲染和在线玩家计数。 |
+
+<Accordions>
+  <Accordion title="日志显示插件加载失败，或出现 NoClassDefFoundError: dev/akinova/zero/...">
+    部署的是精简的 `zero-demo-0.12.0.jar` 或库 JAR，而不是测试包。只把 `zero-demo-local.jar` 放入 `plugins/`，必要时重新执行第 2 步。
+  </Accordion>
+  <Accordion title="出现 ZERO-5004 message catalog directory is missing，或聊天里显示 zerodemo:spawn.success 之类的键">
+    `plugins/ZeroDemo/messages/` 缺失或为空。执行第 3 步复制消息文件并重启。若日志提示 `ZERO-5004 missing message key`，说明该键不在服务器副本或对应语言中，请对照 [messages/en.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/en.yml) 恢复。
+  </Accordion>
+  <Accordion title="/home、/shop、/kit 或 zero-smoke 提示未知命令">
+    插件没有启用，或命令根名称被其他插件占用。检查更早的日志中是否有激活摘要和失败原因。
+  </Accordion>
+  <Accordion title="重启后保存的家园消失">
+    服务器是被强制结束而不是正常停服，或 `plugins/ZeroDemo/data/` 不可写。请用 `stop` 停服并检查目录权限。
+  </Accordion>
+  <Accordion title="出现指向 config.yml 的 ZERO-2102">
+    `config.yml` 中的某个值转换失败或违反约束。查看消息中的 `file:path`；修复该值或删除文件以重新生成默认配置。
+  </Accordion>
+</Accordions>
+
+示例之外的启动问题见[故障排查](/docs/troubleshooting/first-run)与[错误处理指南](/docs/troubleshooting/errors)。
+
+## 验证结果
+
+保持数据目录不变，正常重启后再次查询家园。修改已保存物品前先备份。
+
+**相关文档** · [注册命令](/docs/guides/commands) · [数据与存储](/docs/guides/data) · [渲染与保存物品](/docs/guides/items)

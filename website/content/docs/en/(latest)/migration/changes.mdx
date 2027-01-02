@@ -5,6 +5,14 @@ description: "Find a change by release and identify the affected plugins."
 
 Read the entries between your installed version and the target. A change to a third-party platform does not necessarily affect plugins using the built-in adapter. The linked records provide the upstream engineering history.
 
+## 0.13.0 · Particle effects and pagination [#v0-13-0]
+
+Use `zero.particles()` in Core to draw a shape or play a parsed particle command. For loops, target tracking, collision callbacks or live edits, add the matching [Zero Particle extension](/docs/guides/particles#animated) before activation. The engine starts with the first animation.
+
+JDBC and MongoDB now apply query offsets and limits before paging, matching JSON. Command completion and dispatch respect argument order in the route even when the Java method lists its parameters in another order.
+
+**Upgrade check** · [Check paginated results and optional arguments](/docs/migration/upgrade#upgrade-013). [Zero 0.13.0](https://github.com/qianmo2233/Zero/releases/tag/0.13.0) is available on GitHub only. Maven Central does not host this version.
+
 ## 0.12.0 · Player inventories and machine permissions [#v0-12-0]
 
 **Ultraft automation now defaults to off**, including for recipes registered before the upgrade. Explicit device bindings let a machine select its own recipe. Ordinary Core recipes are unchanged.

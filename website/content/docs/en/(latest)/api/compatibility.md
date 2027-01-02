@@ -5,7 +5,7 @@ sectionExtensions:
   optional-database-backends: zero-database
 ---
 
-Before moving a plugin to another server, compare the Java baseline, how the plugin obtains Zero and how data reaches disk. Then check any experimental API you compile against. These guarantees apply to Zero 0.12.0.
+Before moving a plugin to another server, compare the Java baseline, how the plugin obtains Zero and how data reaches disk. Then check any experimental API you compile against. These guarantees apply to Zero 0.13.0.
 
 ## Platform baseline
 
@@ -17,6 +17,7 @@ Before moving a plugin to another server, compare the Java baseline, how the plu
 | Minecraft API version | `1.21` | Declared by consumer plugins; example `plugin.yml` |
 | Artifact | `zero-paper` (Paper and Folia, backend selected at runtime) | `PublishArtifactIT`, `RelocationIT` |
 | Optional artifact | `zero-ultraft` (custom crafting rules and station events) | `PublishArtifactIT` and [station checks](/docs/guides/recipes) |
+| Optional artifact | `zero-particle` ([animation and collision handling](/docs/guides/particles)) | Engine tests and the relocated demo on Paper and Folia |
 | Optional artifact | `zero-database` (JDBC and MongoDB stores, explicit migrations; selected explicitly) | `PublishArtifactIT`, SQLite live tests and database adapter tests |
 
 The server promise covers only this Paper API baseline. The `api-version` field in a plugin

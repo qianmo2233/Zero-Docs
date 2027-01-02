@@ -1,0 +1,244 @@
+---
+title: "物品与配方接口"
+description: "区分物品描述、渲染结果与配方注册入口。"
+sectionExtensions:
+  ultraft: zero-ultraft
+---
+
+`Items.builder(Material.STONE)` 创建描述构建器，渲染得到的物品堆有独立生命周期。持久化前逐项核对组件能否被读回。Ultraft 的行为见配方部分。
+
+## 最小用法
+
+先创建不可变描述。文本需要本地化时，逐个接收者渲染。
+
+```java
+ItemSpec icon = Items.builder(Material.STONE).amount(2).build();
+```
+
+## 类型目录
+
+点击类型名称查看对应的 Java 源码。
+
+| 类型 | 种类 | 引入版本 | 状态 |
+| --- | --- | --- | --- |
+| [`CraftContext`](https://github.com/qianmo2233/Zero/blob/main/zero-ultraft/src/main/java/dev/akinova/zero/ultraft/CraftContext.java) | 类 | 0.11.0 | 实验性 |
+| [`InventoryStore`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/spi/InventoryStore.java) | 接口 | 0.12.0 | 实验性 |
+| [`InventoryStore.Entry`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/spi/InventoryStore.java) | 记录类 | 0.12.0 | 实验性 |
+| [`ItemMarker`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ItemMarker.java) | 类 | 0.2.0 | 实验性 |
+| [`ItemRenderer`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/spi/ItemRenderer.java) | 接口 | 0.1.0 | 实验性 |
+| [`Items`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Items.java) | 类 | 0.1.0 | 实验性 |
+| [`ItemSpec`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ItemSpec.java) | 类 | 0.1.0 | 实验性 |
+| [`ItemSpec.Builder`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ItemSpec.java) | 类 | 0.1.0 | 实验性 |
+| [`MachineRules`](https://github.com/qianmo2233/Zero/blob/main/zero-ultraft/src/main/java/dev/akinova/zero/ultraft/MachineRules.java) | 类 | 0.11.0 | 实验性 |
+| [`Pdc`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Pdc.java) | 类 | 0.10.0 | 实验性 |
+| [`Pdc.Json`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Pdc.java) | 类 | 0.10.0 | 实验性 |
+| [`Pdc.Key`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Pdc.java) | 类 | 0.10.0 | 实验性 |
+| [`Pdc.View`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Pdc.java) | 接口 | 0.10.0 | 实验性 |
+| [`Recipes`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 类 | 0.11.0 | 实验性 |
+| [`Recipes.Active`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 类 | 0.11.0 | 实验性 |
+| [`Recipes.Builder`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 类 | 0.11.0 | 实验性 |
+| [`Recipes.Extension`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 接口 | 0.11.0 | 实验性 |
+| [`Recipes.Ingredient`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 类 | 0.11.0 | 实验性 |
+| [`Recipes.Kind`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 枚举 | 0.11.0 | 实验性 |
+| [`Recipes.Registration`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 接口 | 0.11.0 | 实验性 |
+| [`Recipes.Registry`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 接口 | 0.11.0 | 实验性 |
+| [`Recipes.Rules`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 接口 | 0.11.0 | 实验性 |
+| [`Recipes.Spec`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/Recipes.java) | 类 | 0.11.0 | 实验性 |
+| [`RegisterRecipe`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/RegisterRecipe.java) | 注解 | 0.11.0 | 实验性 |
+| [`ScopedInventory`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ScopedInventory.java) | 接口 | 0.12.0 | 实验性 |
+| [`ScopedInventory.Backend`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ScopedInventory.java) | 接口 | 0.12.0 | 实验性 |
+| [`ScopedInventory.Builder`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ScopedInventory.java) | 接口 | 0.12.0 | 实验性 |
+| [`ScopedInventory.Loadout`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ScopedInventory.java) | 接口 | 0.12.0 | 实验性 |
+| [`ScopedInventory.RecoveryFailure`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/item/ScopedInventory.java) | 接口 | 0.12.0 | 实验性 |
+| [`Ultraft`](https://github.com/qianmo2233/Zero/blob/main/zero-ultraft/src/main/java/dev/akinova/zero/ultraft/Ultraft.java) | 类 | 0.11.0 | 实验性 |
+| [`UltraftBuilder`](https://github.com/qianmo2233/Zero/blob/main/zero-ultraft/src/main/java/dev/akinova/zero/ultraft/UltraftBuilder.java) | 类 | 0.11.0 | 实验性 |
+
+## `ItemSpec`
+
+`dev.akinova.zero.api.item.ItemSpec` 是富文本物品的不可变描述（`@since 0.1.0`）。带类型的数据组件字段可以写入快照，受控白名单覆盖其余可移植组件，原始组件则只保留在运行期。
+
+| 成员 | 返回值 | 说明 |
+| --- | --- | --- |
+| `static builder(Material)` | `ItemSpec.Builder` | 开始构建；旧版材质、`AIR`、`CAVE_AIR` 和 `VOID_AIR` 会以 `IllegalArgumentException` 拒绝。 |
+| `toBuilder()` | `Builder` | 基于现有 spec 派生修改后的 spec，无需重建所有字段（`@since 0.3.0`）。 |
+| `material()` | `Material` | 基础材质。 |
+| `amount()` | `int` | 1–99，与 `minecraft:max_stack_size` 范围一致。 |
+| `name()` | `Optional<Text>` | 显示名称模板。 |
+| `lore()` | `List<Text>` | 不可变列表，按显示顺序排列。 |
+| `glow()` | `boolean` | 最终生效的发光状态：仅当解析后的覆盖值为 `true` 时为 `true`；未设置或显式关闭时为 `false`。按 typed `glint`、受控组件、原始组件、`remove`/`reset` 的顺序解析。 |
+| `glint()` | `Optional<Boolean>` | 经过 typed、受控和原始阶段后的最终 `minecraft:enchantment_glint_override`；未设置或被后续 `remove`/`reset` 清除时为空（`@since 0.10.0`）。 |
+| `enchantments()` | `Map<Enchantment, Integer>` | `minecraft:enchantments` 组件，保持插入顺序；空表示未设置（`@since 0.10.0`）。 |
+| `tooltipHidden()` / `hiddenComponents()` | `boolean` / `Set<DataComponentType>` | `minecraft:tooltip_display`；可隐藏任意组件类型（`@since 0.10.0`）。 |
+| `customModelData()` | `OptionalInt` | 旧版整数形式；与现代形式互斥（后设置的生效）。 |
+| `customModelDataComponent()` | `Optional<CustomModelData>` | 现代形式（`@since 0.10.0`）；同时包含两者的快照会读取现代组件。 |
+| `marker()` | `Optional<String>` | 插件作用域的标记文本。 |
+| `components()` / `flags()` | `Map<DataComponentType, Object>` / `Set<DataComponentType>` | 通过 `component(...)` / `flag(...)` 添加的条目；带类型字段由各自的访问器返回。 |
+| `rawComponents()` / `rawFlags()` | 同上 | 通过 `data(...)` 添加的条目（`@since 0.4.0`）。 |
+| `removedComponents()` / `resetComponents()` | `Set<DataComponentType>` | 通过 `remove` 移除或通过 `reset` 恢复的组件（`@since 0.10.0`）。 |
+| `static allowedComponent(String key)` | `DataComponentType` | 在受控白名单中查找键；未知键返回 `null`。 |
+| `equals` / `hashCode` / `toString` | | 对所有属性做值相等比较；原始组件值需要具备值相等语义，菜单缓存才能正常工作（`@since 0.10.0`）。 |
+
+构建器方法：`amount`、`name`、`lore`（集合或可变参数）、`addLore`（追加而不替换）、`glow`/`glint`、`enchant`/`enchantments`、`tooltipHidden`/`hiddenComponents`/`addHiddenComponent`、`customModelData`（旧版）、`customModelDataComponent`、`marker`、`component`/`flag`（受控）、`data`（原始）、`remove`/`reset` 与 `build`。
+
+- `amount` 接受 1–99，`enchant` 等级为 1–255，`customModelData` 不能为负，现代 `CustomModelData` 不能包含非有限浮点数。
+- 设置带类型字段会清除该组件先前的 `remove`/`reset` 记录，包括空值形式（`glint(null)`、`enchantments(Map.of())`、`tooltipHidden(false)`、`hiddenComponents(List.of())`、`customModelData(null)`、`customModelDataComponent(null)`）。`name`/`lore` 也会以同样方式清除对 `minecraft:custom_name`/`minecraft:lore` 的待移除记录。
+- `customModelData(Integer)` 与 `customModelDataComponent(...)` 互斥；非空设置会清除另一种形式。
+- `remove(type)` 会清除该组件对应的 typed 值、受控条目和原始条目，然后记录移除；`reset(type)` 同样清除并记录重置。之后再次设置该组件会重新覆盖。
+- `component(...)` 与 `flag(...)` 只接受受控白名单内的组件；`data(...)` 接受任意组件。`component(MAX_STACK_SIZE, value)` 会校验 1–99。
+
+受控白名单包括 `minecraft:max_stack_size`、`minecraft:max_damage`、`minecraft:damage`、`minecraft:enchantment_glint_override`、`minecraft:item_model`、`minecraft:tooltip_style` 以及 `minecraft:unbreakable` 标志。`data(...)` 用于极少数需要白名单之外组件的场景；优先使用带类型字段或 `component(...)`。
+
+渲染顺序为：`ItemMeta` 的名称/描述/旧版自定义模型数据 → typed 字段 → 受控标志与组件 → 原始标志与组件 → `remove`/`reset`。后一阶段在冲突时覆盖前一阶段；`remove(type)` 对应 `ItemStack#unsetData`，`reset(type)` 对应 `ItemStack#resetData`。
+
+### 快照格式
+
+JSON 快照带 `"version": 1`；没有版本字段的快照按 v1 读取，其他版本一律无效。快照保存材质、数量、名称、描述、标记、typed 字段、受控组件/标志以及 removed/reset 集合；原始条目会应用到物品堆，但有意不写入快照，因此 `Items.read` 不会返回它们。
+
+已知字段会严格校验类型：JSON 类型错误、整数字段出现小数、未知材质、非法的 `item_model`/`tooltip_style` 键，或嵌套过深/文档过大，都会让整个快照无效（`Items.read` 返回空）。未知顶层键、未知附魔/组件注册键以及未知组件条目会被跳过，以保持向前兼容。旧版 `glow: true` 字段会读取为真实的发光覆盖；两者同时存在时以 `glint` 为准。物品编解码器把解析限制在 64 层嵌套和 1 MiB 输入以内。读取 `AIR` 物品堆会返回空。
+
+## `Items`
+
+`dev.akinova.zero.api.item.Items` 提供静态辅助方法（`@since 0.1.0`）。渲染物品堆、读写元数据、序列化和反序列化（包括 `isEncoded`）都应使用服务器线程。
+
+| 方法 | 返回值 | 说明 |
+| --- | --- | --- |
+| `builder(Material)` | `ItemSpec.Builder` | 开始构建。 |
+| `render(ItemSpec)` | `ItemStack` | 使用默认标记渲染，不做目录解析。 |
+| `render(ItemSpec, Messages, Audience)` | `ItemStack` | 为查看者解析目录键，并使用共享默认标记。 |
+| `render(ItemSpec, Messages, Audience, ItemMarker)` | `ItemStack` | 同上，但使用插件作用域标记。 |
+| `render(ItemSpec, ItemMarker)` | `ItemStack` | 使用插件作用域标记渲染，不做目录解析。 |
+| `read(ItemStack)` / `read(ItemStack, ItemMarker)` | `Optional<ItemSpec>` | 从指定键下读取 JSON 快照；标记文本可以为空。 |
+| `encode(ItemStack)` / `encodeAll(ItemStack[])` | `String` | Paper 版本化 NBT 字节的 Base64；`encodeAll` 保留顺序和空槽位（`@since 0.2.0`）。 |
+| `decode(String)` / `decodeAll(String)` | `ItemStack` / `ItemStack[]` | `encode` 的逆操作；Base64 或物品数据非法时抛出 `IllegalArgumentException`。 |
+| `isEncoded(String)` | `boolean` | 尝试解码单个物品堆；null、空白或非法值返回 false（`@since 0.2.0`）。 |
+| `renderer()` | `ItemRenderer` | 静态默认渲染器（`Items::render`），适合用作配置默认值。 |
+
+编码后的数据是 Paper 会跨 Minecraft 版本迁移的版本化 NBT，不是跨服协议，也不应交给其他工具解析。`encodeAll`/`decodeAll` 使用 Paper 的物品数组序列化，因此空槽位会保留。
+
+快照通过 Paper 的只读注册表解析附魔和组件键。未知键会被跳过；已知字段或组件值格式错误、`item_model`/`tooltip_style` 键非法、文档嵌套过深或过大，或者物品缺少元数据，都会使快照无效并返回空 `Optional`，不会泄漏运行时异常。
+
+## `ItemMarker`
+
+`dev.akinova.zero.api.item.ItemMarker` 保存标记文本与 JSON 快照所用的键。`zero.items()` 的无查看者重载使用回退语言解析目录键；两个 `zero.items()` 重载都使用 `ItemMarker.forPlugin(zero.plugin())`，而静态 `Items.render(spec)` 使用 `ItemMarker.defaultMarker()`。请按照[物品指南](/docs/guides/items)成对调用渲染和读取。
+
+| 成员 | 说明 |
+| --- | --- |
+| `ItemMarker(NamespacedKey markerKey, NamespacedKey specKey)` | 使用两个显式键创建标记。 |
+| `static forPlugin(Plugin)` | 使用插件命名空间的键（`<plugin>:item_marker`、`<plugin>:item_spec`）。 |
+| `static defaultMarker()` | 共享默认标记（`zero:item_marker`、`zero:item_spec`）。 |
+| `static write(ItemStack, String)` / `read(ItemStack)` / `clear(ItemStack)` | 使用默认标记的静态辅助方法；`clear` 不会改动快照。 |
+| `writeTo`、`readFrom`、`clearFrom` | 按实例键操作的实例方法。 |
+
+标记是形如 `shop:blade` 的字符串，必须匹配 `[A-Za-z0-9_.:-]{1,64}`，保存在持久化数据容器中，不从显示名称推导。插件作用域保存在键中而不是值中，因此两个插件可以使用相同的标记文本而不冲突。非法标记会以 `IllegalArgumentException` 拒绝；null 物品堆或标记会抛出 `NullPointerException`。
+
+## 持久化数据
+
+`dev.akinova.zero.api.item.Pdc` 是插件作用域的带类型持久化数据 API（`@since 0.10.0`）。它封装 Paper 的持久化数据容器，覆盖物品元数据、实体（包括玩家）、方块实体状态、区块和世界。键始终位于所属插件的命名空间中；不暴露 `ItemMeta`、可变容器和 Paper 的 PDC 视图接口。
+
+```java
+Pdc.Key<Integer> kills = Pdc.Key.of(zero.plugin(), "kills", PersistentDataType.INTEGER);
+Pdc data = Pdc.of(player);
+data.set(kills, data.get(kills).orElse(0) + 1);
+
+Pdc.View readOnly = Pdc.View.of(tileState);
+int current = readOnly.get(kills).orElse(0);
+```
+
+### `Pdc`
+
+使用 `Pdc.of(ItemStack)`、`Pdc.of(Entity)`（覆盖 `Player`）、`Pdc.of(TileState)`、`Pdc.of(Chunk)` 或 `Pdc.of(World)` 创建可写句柄。句柄提供下方的读取方法，以及用于交出只读视图的 `view()`。
+
+| 成员 | 说明 |
+| --- | --- |
+| `static of(holder)` | 为一个持有者（`ItemStack`、`Entity`、`TileState`、`Chunk` 或 `World`）打开可写句柄。 |
+| `view()` | 返回同一数据的只读视图。 |
+| `get(Key<T>)` | 读取带类型的值；缺失、类型不同或无法解码时返回空。 |
+| `has(Key<?>)` | 是否存在与键类型完全一致的值。 |
+| `keys()` | 容器内所有命名空间键的不可变快照（跨所有命名空间）。 |
+| `isEmpty()` | 容器是否没有任何条目。 |
+| `set(Key<T>, T)` | 写入值。物品写入会读取当前 `ItemMeta`，应用修改后写回；方块实体写入会调用一次 `update()`。 |
+| `remove(Key<?>)` | 移除键；移除不存在的键是空操作。 |
+
+写入在持有者边界统一提交。没有元数据的 `ItemStack`（例如 `AIR`）写入会抛出 `IllegalArgumentException`；被拒绝的方块实体更新或物品元数据写入会抛出 `IllegalStateException`。物品缺少元数据时读取返回空视图。线程规则遵循持有者自身的 Paper/Bukkit 线程与区域所有权；物品元数据属于调用方。该 API 不会切换线程，也不会检查线程。
+
+### `Pdc.Key<T>`
+
+| 成员 | 说明 |
+| --- | --- |
+| `static of(Plugin, String, PersistentDataType<P, T>)` | 在插件命名空间中创建键，返回 `Key<T>`。 |
+| `key()` | 完整的 `NamespacedKey`。 |
+| `type()` | 绑定的 `PersistentDataType`。 |
+
+命名空间键和数据类型都相等时，两个键才相等。非法名称会由 `NamespacedKey` 拒绝；null 参数抛出 `NullPointerException`。键是不可变值，可保存在 `static final` 字段中并在任意线程使用；通过键读写数据仍遵循持有者的线程所有权。
+
+### `Pdc.View`
+
+只读视图接口。`Pdc.View.of(ItemStack)`、`of(Entity)`、`of(TileState)`、`of(Chunk)` 和 `of(World)` 返回无法改动持有者的视图。`ItemStack` 的视图每次调用都会读取物品堆当前的元数据（因为 `getItemMeta()` 返回副本）；其他持有者的视图读取实时容器。`get`、`has`、`keys` 和 `isEmpty` 的行为与 `Pdc` 相同，物品没有元数据时同样返回空/false。
+
+### `Pdc.Json`
+
+`Pdc.Json.encode(Plugin, Pdc.View)` 编码该插件的条目；`Pdc.Json.decode(Plugin, String, Pdc)` 验证文档后替换目标上该插件的顶层键，其他命名空间保持不变。格式如下：
+
+```json
+{"version":1,"entries":{"myplugin:level":{"type":"integer","value":7}}}
+```
+
+类型标签包括 `byte`、`short`、`integer`、`long`、`float`、`double`、`string`、`byte_array`、`integer_array`、`long_array` 和 `container`（值为嵌套 entries 对象）。每一层都只编码或解码该插件的命名空间：编码跳过其他命名空间键，解码拒绝它们。布尔值使用 byte 存储并写成 `byte`；自定义类型通过其支持的原始存储往返；列表存储会以 `IllegalArgumentException` 拒绝并指出键名。编码是确定性的（按键排序）。
+
+JSON 解析器把文档嵌套限制在 64 层、输入限制在 1 MiB；编码还额外限制嵌套容器为 30 层。非法、外部命名空间或超出限制的输入会在改动目标前抛出 `IllegalArgumentException`；目标拒绝提交的改动会抛出 `IllegalStateException`，没有元数据的物品目标会抛出 `IllegalArgumentException`。
+
+## `ItemRenderer`
+
+`dev.akinova.zero.api.item.spi.ItemRenderer` 是平台端口（`@since 0.1.0`）。
+
+| 方法 | 说明 |
+| --- | --- |
+| `render(ItemSpec)` | 生成物品堆。 |
+| `render(ItemSpec, Audience)` | 默认委托给 `render(spec)`；渲染器可重写以为查看者本地化文本。 |
+
+`zero.items()` 返回的平台渲染器会解析目录键（无查看者时使用回退语言，有查看者时使用查看者语言），并在两个重载中都使用插件作用域标记。可用 `builder.itemRenderer(renderer)` 或自定义 `Platform` 替换渲染器。渲染器还会注入组件，并被 UI 后端用于渲染按钮图标。自定义渲染器若不保存相同的标记与 JSON 快照，`Items.read` 将返回空。
+
+## 作用域背包 [#inventories]
+
+从 0.12.0 起，在激活前调用 `ZeroBuilder.scopedInventories()` 或注入 `InventoryStore`。自定义平台可实现 `Platform.scopedInventories(...)`，返回 `ScopedInventory.Backend`。默认实现会拒绝不支持的请求。
+
+| 接口 | 约定 |
+| --- | --- |
+| `zero.inventory(player)` | 在全局线程使用一次性构建器，选择 `temporary()` 或 `persistent(key)`，再用同一个 Zero 实例的有效作用域调用 `open(scope)`。键不能为空白，最多 256 个字符，同一玩家不能同时打开两个同名背包。 |
+| `includeEnderChest()` / `includeExperience()` | 两项可选组件分别记录归属。同一个键每次选择的组件应一致。 |
+| `initial(Consumer<ScopedInventory.Loadout>)` | 只在创建新内容时调用，在玩家所属线程运行。储物槽编号为 0–35。传入的物品会被复制。请勿保留初始化对象。 |
+| `ready()` / `closed()` | 返回 `Execution<ScopedInventory>`。操作当前物品前检查 `isCurrent()`。会话句柄的方法可跨线程调用。`close()` 只请求一次移除，随即返回。 |
+| `ScopedInventory.RecoveryFailure` | 回调期间提供玩家、恢复 ID 和异常原因。调用 `takeOver()` 后仍保留会话锁。 |
+
+`InventoryStore.Entry` 保存正修订号、操作 UUID 和不透明内容。需要在托管工作线程上实现一致读取和原子 `compareAndSet`。只有记录不存在时预期修订号才为零，每次写入递增一。确认冲突时返回 false，结果不明时抛出异常。Zero 会在重试前核对操作 ID 和记录。关闭操作必须幂等且不能阻塞线程。参阅[恢复与备份](/docs/guides/scoped-inventories#recovery)。
+
+## 原版合成配方 [#recipes]
+
+`Recipes` 和 `@RegisterRecipe` 从 0.11.0 起随 `zero-paper` 提供。在托管组件中返回 `Recipes.Spec`，或在全局线程调用
+`zero.recipes().register(key, spec)`。通过返回的句柄替换或移除配方。标有 `reloadable = true` 的工厂在重载时重新执行，失败时保留旧配方，并将诊断写入 `ReloadReport.failures()`。
+
+### 自定义消耗与产物 [#ultraft]
+
+如需每个槽位独立消耗、保留工具或动态产物，添加同版本的 `zero-ultraft`，启用前调用
+`builder.recipeExtension(Ultraft.extension())`。从 0.12.0 起，自动合成默认关闭。`automation(...)` 和 `denyAutomation()` 会替换前一次机器分支设置。使用 `requirePlayer` 或 `playerResult` 的配方不能继承设备的自动化许可。
+
+需要运行时绑定时，改为注册一个 `Ultraft.machines()` 实例。激活前配置 `modelResolver` 和 `idResolver`，两者都接收位置和 `Pdc.View`。型号解析器返回 null 表示普通设备，ID 解析器返回 null 时会生成并持久化 UUID。自定义 ID 必须唯一、稳定、非空白且不含换行。
+
+- 回调中先检查 `ctx.automated()`，再读取 `machine()`、`machineType()`、`machineModel()`（可选）、`machineLocation()`（副本）或 `recipeKey()`。
+- 首次注册 Ultraft 配方后，在已加载设备的所属区域线程调用 `machineId`、`bindings`、`bind` 和 `unbind`。运行时关联存入方块 PDC 的插件命名空间。`bindings` 返回只读快照，包含暂停的键，排除声明式绑定。重新注册同键配方后按新规则校验。永久移除关联请显式解绑。
+
+[设备选择与授权](/docs/guides/machines) · [工作站示例](/docs/guides/recipes)
+
+## 说明
+
+- 构建器是可变的。调用 `spec.toBuilder().amount(2).build()` 可创建新的 spec。
+- `addLore(...)` 追加；`lore(...)` 替换。
+- `glow()` 设置发光覆盖，不会添加附魔；`glow()`/`glint()` 返回最终生效状态，而不只是 typed setter 的值。
+- 物品名称与描述中的目录键请使用 `Items.render(spec, messages, viewer)`。静态 `Items.render(spec)` 会把键文本渲染为 `namespace:path`；`zero.items().render(spec)` 会按回退语言解析键。
+- 成对调用 `render` 与 `read` 时要使用相同标记：`zero.items()` 使用插件作用域标记，静态 `Items` 辅助方法默认使用共享标记（除非显式传入）。
+- `0.10.0` 之前写入的快照保留 `glow` 标志，读回时会成为真实的发光覆盖。
+- `Items.encode` 用于持久化，不适合直接发送给客户端。
+
+[构建并持久化物品](/docs/guides/items) · [API 参考](/docs/api/zero-core)
+
+**相关文档** · [渲染与保存物品](/docs/guides/items) · [注册合成配方](/docs/guides/recipes)

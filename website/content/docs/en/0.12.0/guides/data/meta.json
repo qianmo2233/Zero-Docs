@@ -1,0 +1,10 @@
+{
+  "title": "Store plugin data",
+  "pagesIndex": "index",
+  "pages": [
+    "backends",
+    "migrations",
+    "queries",
+    "limits"
+  ]
+}

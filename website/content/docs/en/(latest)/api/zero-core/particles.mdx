@@ -1,0 +1,27 @@
+---
+title: "Particle API"
+description: "Distinguish reusable shapes, editable animations and individual playback handles."
+sectionExtensions:
+  animated: zero-particle
+---
+
+Get `Particles` through `zero.particles()`. The service accepts a location or entity and an immutable effect. `point`, `line`, `ring`, `sphere` and `burst` return Core shapes. Use `samples` for positions and `count` for particles per position.
+
+Use `Particles.fromCommand(text)` for a reusable shape. Inspect its resolved coordinates with `positionAt(anchor)` and `deltaAt(anchor)`. Use `fx.play(player, text)` to parse and play once.
+
+<include cwd>content/generated-assets/api-catalog/en/particles.md</include>
+
+## Editing and playback [#animated]
+
+Compose shapes and animations with `sequence` and `parallel`. Use `parts()` to inspect names and `edit` to derive an independent definition. Each play returns an `EditablePlayback` with its own timeline.
+
+```java
+var effect = blackHole().edit(DISK.then(OUTER_EMITTER), e -> e.ratePerTick(1));
+var session = zero.particles().play(center, effect);
+session.replace(DISK, spiral(SNOWFLAKE));
+session.edit(tree -> tree.insertBefore(COLLAPSE, shockwave()));
+```
+
+The default extension limits each play to 8,192 live particles, 4,096 rendered particles per tick and 65,536 event IDs. Rendering may omit samples. Check `state()`, `failure()` and `unresolved()` for errors and collision timeouts.
+
+[Particle guide](/docs/guides/particles)

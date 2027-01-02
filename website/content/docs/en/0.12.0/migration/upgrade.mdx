@@ -1,0 +1,38 @@
+---
+title: "Upgrade Zero"
+description: "Plan an upgrade, test it on a copy and keep a rollback path."
+---
+
+Choose the target version before editing your build. Keep `zero-paper` and any optional database or Ultraft artifacts on the same version.
+
+## Establish a recovery point
+
+1. Record plugin, Zero, Java and server versions. Pause writes, copy the plugin JAR, configuration, catalogs and database, and rehearse restoring the copy on an isolated instance.
+2. Start at the next release after yours. Recompile before testing. An intermediate release’s packaging instructions may have been superseded.
+3. Compare cold start, reload, shutdown and restart with the baseline. If validation fails, pause writes and restore the matching plugin and data together.
+
+## Work through the releases in order
+
+- [0.2.0 · Typed data contracts](/docs/migration/changes#v0-2-0)
+- [0.3.0 · Validation and diagnostics](/docs/migration/changes#v0-3-0)
+- [0.4.0 · Reload and scheduling](/docs/migration/changes#v0-4-0)
+- [0.5.0 · Public packages](/docs/migration/changes#v0-5-0)
+- [0.6.0 · Entry interfaces](/docs/migration/changes#v0-6-0)
+- [0.7.0 · Reactive state](/docs/migration/changes#v0-7-0)
+- [0.8.0 · Explicit registration](/docs/migration/changes#v0-8-0)
+- [0.9.0 · One Paper artifact](/docs/migration/changes#v0-9-0)
+- [0.10.0 · Scopes and databases](/docs/migration/changes#v0-10-0)
+- [0.11.0 · Crafting recipes](/docs/migration/changes#v0-11-0)
+- [0.12.0 · Player inventories and machine permissions](/docs/migration/changes#v0-12-0)
+
+## Moving from 0.11.0 to 0.12.0
+
+1. Audit automated Ultraft recipes. Add `.automation(m -> {})` before `.build()` only when shared conditions are enough. For player-specific recipes, define the machine permission and result separately. [Device bindings](/docs/guides/machines) alone do not enable automation.
+2. Test a permitted craft, a denied craft and a timed operation whose permission changes midway. Check materials and output. Already burning fuel may continue to burn.
+3. Existing inventory code needs no change. If you enable [scoped inventories](/docs/guides/scoped-inventories), close sessions and wait for `closed()` before rollback. Save player data and inventory records together. Restore a matching pair on a test server first.
+
+## Deprecation and replacement
+
+The 0.x API is experimental. Check the matching release for replacements before deleting calls. Starting with 1.0, the project plans to offer a replacement and at least one minor release of overlap. Do not rely on that future policy for 0.x.
+
+**Related pages** · [Apply a schema migration](/docs/guides/data/migrations) · [Test a plugin](/docs/guides/testing)

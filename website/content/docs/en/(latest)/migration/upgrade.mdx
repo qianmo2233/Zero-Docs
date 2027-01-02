@@ -3,7 +3,7 @@ title: "Upgrade Zero"
 description: "Plan an upgrade, test it on a copy and keep a rollback path."
 ---
 
-Choose the target version before editing your build. Keep `zero-paper` and any optional database or Ultraft artifacts on the same version.
+Choose the target version before editing your build. Keep `zero-paper` and all optional extensions on the same version.
 
 ## Establish a recovery point
 
@@ -24,6 +24,13 @@ Choose the target version before editing your build. Keep `zero-paper` and any o
 - [0.10.0 · Scopes and databases](/docs/migration/changes#v0-10-0)
 - [0.11.0 · Crafting recipes](/docs/migration/changes#v0-11-0)
 - [0.12.0 · Player inventories and machine permissions](/docs/migration/changes#v0-12-0)
+- [0.13.0 · Particle effects and pagination](/docs/migration/changes#v0-13-0)
+
+## Moving from 0.12.0 to 0.13.0 [#upgrade-013]
+
+1. Download matching JARs and POMs from [GitHub](https://github.com/qianmo2233/Zero/releases/tag/0.13.0) and [rebuild your plugin](/docs/getting-started/installation). Core handles single draws. For [animations](/docs/guides/particles#animated), relocate `zero-paper` and `zero-particle` together and call `builder.particleExtension(ZeroParticle.extension())` before activation.
+2. Retest [paged queries](/docs/guides/data/queries) with both `offset` and `limit`. Remove any workaround that adds a second offset for database backends. No schema migration is required.
+3. If your Java parameters follow a different order from the command route, test completion, dispatch and omitted optional arguments. Custom platforms only need to override `Platform.particles(...)` to support particles.
 
 ## Moving from 0.11.0 to 0.12.0
 

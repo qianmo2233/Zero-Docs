@@ -55,4 +55,7 @@ rejectsMetadata(migration, { extension: undefined }, /incorrect page extension/)
 rejectsMetadata(migration, { title: 'Migration (Requires Zero Database)' }, /out of the title/);
 rejectsMetadata('zh-CN/(latest)/guides/recipes.md', { sectionExtensions: {} }, /incorrect section extensions/);
 rejects('api/zero-core/data.mdx', body => body.replace('.limit(5).list()', '.limit(4).list()'), /Minimum API example differs/);
-console.log('[docs] 17 invalid content fixtures rejected');
+rejectsMetadata('en/(latest)/examples/particles.md', { extension: undefined }, /incorrect page extension/);
+rejects('guides/particles.mdx', body => body.replace('[#animated]', ''), /missing or duplicate extension anchor/);
+rejects('migration/changes.mdx', body => body.replace('[#v0-13-0]', ''), /Missing zh-CN release/);
+console.log('[docs] 20 invalid content fixtures rejected');

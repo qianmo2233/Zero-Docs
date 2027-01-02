@@ -1,0 +1,63 @@
+---
+title: "Draw and animate particles"
+description: "Reuse a single ring in a tracking spell and control each play independently."
+sectionExtensions:
+  animated: zero-particle
+---
+
+Follow the [installation guide](/docs/getting-started/installation) to set up Zero 0.13.0. With `zero-paper`, draw once at a location or at an entity’s current position. Each sample emits one particle by default.
+
+```java
+import static dev.akinova.zero.api.particle.Particles.*;
+import static org.bukkit.Particle.*;
+
+var fx = zero.particles();
+var halo = ring(FLAME).radius(2).samples(36);
+fx.play(center, halo);
+fx.play(player, sphere(END_ROD).viewers(player));
+```
+
+The first argument sets the origin. Use `viewers(player)` for a private effect. Use `range(16)` for a distance query within the owning region.
+
+## Create effects from vanilla commands
+
+Pass a single Java Edition 26.3 `particle` command to `play` or use `Particles.fromCommand(text)` to obtain a reusable `Shape`. The slash and `minecraft:` prefix are optional. The parser reads particle arguments only. It never dispatches a command. Use the server context for item and block data.
+
+```java
+fx.play(player, "/particle minecraft:heart ^ ^1 ^2 0 0 0 0 1 normal @s");
+
+var sparks = fromCommand(
+    "particle minecraft:dust{color:[1.0,0.25,0.0],scale:1.2} ~ ~1 ~ .25 .5 .25 0 12 force @a");
+fx.play(center, sparks);
+fx.play(player, sparks.count(24).viewers(player));
+```
+
+The anchor supplies the world, location and rotation at playback. Use `~` for relative coordinates or three `^` values for left, up and forward. Absolute X and Z integers select block centers. A count of zero is preserved for directional particles. Supported data includes dust, transitions, colors, blocks, items, trails and block vibrations. Only one command is accepted. Invalid syntax raises `IllegalArgumentException`.
+
+Use a player anchor for `@s`. For entity anchors, Paper resolves filtered selectors. With a location, use a name, UUID, `@a`, `@p`, `@r`, or an integer upper distance bound such as `@a[distance=..16]`. Nearest and random player selection with a location is restricted to the owning region on Folia. A location has no `@s` recipient. `viewers(...)` or `range(...)` overrides the command audience. For user-provided text, restrict recipients and counts in the plugin.
+
+## Animate the ring [#animated]
+
+Shade the matching `zero-particle` artifact alongside Core with the same relocation. In `configure`, register `builder.particleExtension(ZeroParticle.extension())`. The first animated play opens the engine.
+
+Import `dev.akinova.zero.particle.ZeroParticle.*` statically. Supply the caster, target and your own hit handler.
+
+```java
+fx.play(player, repeat(sparks).everyTicks(4).durationTicks(40));
+
+var charge = parallel(
+    repeat(halo).everyTicks(2).durationTicks(20),
+    spiral(END_ROD).durationTicks(20)
+);
+var bolt = projectile(SOUL_FIRE_FLAME)
+    .seekTarget(target)
+    .onBlockHit(bounce(0.7))
+    .onEntityHit(burst(SNOWFLAKE), hit -> skill.onImpact(hit.entity()));
+var playback = fx.play(caster, sequence(charge, bolt));
+```
+
+The ring and spiral run together for 20 ticks. A projectile then seeks the target. Its entity callback runs on the target executor. Only the affected particle waits when a sweep cannot complete. It dissipates on failure or timeout.
+
+Use `playback.seekTicks(10)` to rewind without repeating gameplay events. Preview suppresses callbacks. Retrigger mode allows another hit. Seeking leaves world changes intact.
+
+[API and limits](/docs/api/zero-core/particles) · [Runnable plugin](/docs/examples/particles)

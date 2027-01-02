@@ -1,0 +1,17 @@
+{
+  "title": "Zero Core",
+  "pagesIndex": "index",
+  "pages": [
+    "entry",
+    "commands",
+    "configuration",
+    "messages",
+    "items",
+    "data",
+    "ui",
+    "runtime",
+    "execution",
+    "signals",
+    "selection"
+  ]
+}

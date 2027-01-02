@@ -1,0 +1,193 @@
+---
+title: "选择附近玩家"
+description: "决定何时固定一组玩家，以及何时重新查询。"
+---
+
+范围广播按发送时的位置选择玩家，比赛奖励则应按冲线时的名单发放。先确定玩法需要哪个时刻的成员，再决定何时创建快照。
+
+## 广播给附近玩家
+
+```java
+SelectionService selection = zero.selection();
+
+selection.playersNear(spawn, 10)
+        .filter(player -> !player.equals(sender))
+        .filter(player -> player.hasPermission("ultishop.notify"))
+        .forEach(player -> player.sendMessage("Shop restocked!"));
+```
+
+`playersNear` 按距离排序；距离相同时按 UUID 排序，因此顺序稳定。两个筛选器按照调用顺序应用于实时结果；这次
+`forEach` 只执行一次查询。
+
+## 阶段按调用顺序执行
+
+`filter` 和 `limit` 不能随意调换顺序：
+
+```java
+// First five online players, then the VIPs among them.
+selection.onlinePlayers().limit(5).filter(this::isVip).toList();
+
+// All VIPs, then the first five.
+selection.onlinePlayers().filter(this::isVip).limit(5).toList();
+```
+
+`limit(0)` 合法，结果为空。负数限制会抛出 `IllegalArgumentException`。筛选谓词抛出的异常会继续传播，已经发生的副作用不会回滚；请保持谓词无副作用。`filter` 和 `limit` 会保持 Selection 的类型：实时 Selection 仍然实时，快照仍然是快照，单元素 Selection 仍然是单元素（谓词拒绝其元素或应用 `limit(0)` 时变为空）。
+
+## 实时、快照与单元素
+
+<Tabs items={['实时', '快照', '单元素']}>
+  <Tab value="实时">
+    ```java
+    LiveSelection<Player> nearby = selection.playersNear(arena, 20);
+
+    // Re-queries on every terminal operation:
+    long count = nearby.count();
+    nearby.forEach(p -> p.sendMessage("Arena restock in 1 minute."));
+    ```
+
+    实时 Selection 是延迟查询。加入、退出、移动和权限变化会在下一次执行时可见，每个终端操作都会重新查询。它要求
+    全局线程。
+  </Tab>
+  <Tab value="快照">
+    ```java
+    SnapshotSelection<Player> participants = selection.playersNear(arena, 20).snapshot();
+    List<UUID> ids = participants.toList().stream().map(Player::getUniqueId).toList();
+
+    zero.scheduler().runAsync(() -> report(ids)); // safe: only UUIDs cross the thread
+    ```
+
+    `snapshot()` 在全局线程捕获当前成员集合。之后的加入、退出、移动和世界变化不会改变它，且其操作可在任意线程读取。
+  </Tab>
+  <Tab value="单元素">
+    ```java
+    SingleSelection<Player> winner = selection
+            .playersNear(arena, 20)
+            .filter(Player::isOnline)
+            .first();
+
+    winner.ifPresent(p -> p.sendMessage("You won!"));
+    String name = winner.toOptional().map(Player::getName).orElse("nobody");
+    ```
+
+    `first()` 捕获零个或一个元素。`isPresent`、`get`、`orElse`、`orElseThrow`、`toOptional` 和 `ifPresent` 覆盖
+    缺席情况且不会因缺席抛异常；空结果时 `get` 与 `orElseThrow` 抛出 `NoSuchElementException`。单元素 Selection
+    不是句柄：它不会重新解析元素。
+  </Tab>
+</Tabs>
+
+- 对实时 Selection 调用 `snapshot()` 和 `first()` 会立即执行查询，因此要求全局线程；对快照调用时只读取已捕获结果，可在任意线程调用。
+- 元素引用不是副本：捕获的 `Player` 仍是实时玩家。成员与引用被冻结，但玩家状态没有。快照保留原始对象，因此把快照传给异步报告并不会让对这些对象的调用变得安全。
+- 传给快照的谓词和动作在调用线程运行；从它们访问服务端状态由你负责。
+- 结果需要跨线程、需要在遍历时修改世界、或需要用于分页的稳定计数时，使用快照；操作应作用于“现在谁在这里”时，使用实时 Selection。
+
+## 句柄：跨时间引用一个对象
+
+句柄是按标识符解析的实时引用：
+
+```java
+PlayerHandle handle = selection.player(uuid);
+
+if (handle.isPresent()) {
+    String name = handle.name().get();
+    double health = handle.health().get();
+    zero.logger().info(name + " has " + health + " health.");
+}
+```
+
+与 `Player` 引用不同，句柄每次调用都会重新解析玩家。玩家断开后重新连接，同一个句柄仍可见；离线时则**缺席**。
+`EntityHandle` 在实体未加载时缺席。
+
+| 成员 | 含义 |
+| --- | --- |
+| `uuid()` | 稳定标识符；任意线程 |
+| `isPresent()` / `toOptional()` / `ifPresent(action)` | 当前是否存在；不会因缺席抛异常 |
+| `name()` / `location()` | `ReadOnlyProperty`；`location()` 读取返回防御性副本 |
+| `health()` | `NumericProperty`：`get`、`set`、`toOptional` |
+| `teleport(destination)` | 对当前玩家/实体执行传送；返回服务端结果 |
+| `execute(action)` | 在全局线程或所属区域解析，然后在实体上下文排队执行 |
+| `EntityHandle.type()`、`isValid()`、`remove()` | 实体类型、有效性与移除 |
+
+缺席规则：
+
+- `isPresent()`、`toOptional()` 和 `ifPresent(...)` 不会因缺席抛异常；`EntityHandle.isValid()` 在缺席时返回 false。
+- 属性的 `get()`、`teleport`、`remove` 和 `execute` 在目标缺席时抛出 `NoSuchElementException`。
+- 获取访问器对象（`handle.name()`、`handle.health()`、`handle.location()`）不会解析目标，也不会抛异常。
+- `PlayerHandle.health().set(NaN)` 或无穷值会在触碰 Bukkit 之前以 `IllegalArgumentException` 拒绝；范围校验交给
+  `Player#setHealth`。
+- `Zero.close()` 之后，句柄访问会报 `ZERO-5002`。
+
+需要把目标存起来以后再用时（比赛参与者、邮件收件人、商店所有者）使用句柄；操作立即发生且玩家必须已在线时使用普通对象。
+
+`execute` 是句柄方式回到对象上下文。解析句柄会读取服务端状态，因此必须在全局线程或 Folia 上拥有目标的区域运行；
+动作本身在实体上下文排队，如果目标在运行前被移除则跳过：
+
+```java
+PlayerHandle handle = selection.player(uuid);
+handle.execute(() -> handle.health().set(20));
+```
+
+在已经持有实时 `Player` 的 Folia 区域回调中，优先使用 `zero.executors().entity(player).execute(...)`，避免额外的解析步骤。
+
+## 线程
+
+| 操作 | 线程 |
+| --- | --- |
+| 调用工厂，`Selection.empty()` | 任意 |
+| `filter` / `limit` | 任意（不执行查询） |
+| 实时 Selection 的终端操作 | 全局 |
+| 对实时 Selection 调用 `snapshot()` / `first()` | 全局 |
+| 读取快照或单元素 Selection | 任意 |
+| 句柄存在性、解析、动作、属性 | 全局，或 Folia 上目标所属区域线程 |
+| 句柄 `uuid()` 与获取访问器 | 任意 |
+
+线程违规会抛出带 `ZERO-5005` 的 `ZeroException`。在 Folia 上，句柄可在全局线程或拥有目标的区域线程访问，两者都符合服务端归属规则。`execute` 在这些上下文解析，然后在实体上下文排队；已经持有实时实体的区域工作请直接使用
+`zero.executors().entity(entity)`。
+
+`Zero.close()` 之后，实时查询、句柄访问和工厂方法会报 `ZERO-5002`。关闭前捕获的快照或单元素 Selection 仍保留冻结成员并可读取，但访问其中捕获的服务端对象仍遵循服务端线程规则。
+
+在全局线程冻结成员，交给 worker 之前先复制标识符：
+
+```java
+SnapshotSelection<Player> captured = selection.playersNear(arena, 16).snapshot();
+List<UUID> participantIds = captured.toList().stream().map(Player::getUniqueId).toList();
+zero.scheduler().runAsync(() -> report(participantIds));
+```
+
+在 worker 内对实时 Selection 调用 `snapshot()` 会报 `ZERO-5005`。捕获的快照仍持有实时玩家对象，因此不要在 worker
+中调用玩家方法。
+
+## 性能
+
+- 实时 Selection 在**每个**终端操作时都会重新求值。先 `count()` 再 `toList()` 会执行两次查询；应快照一次并复用。
+- `toList()` 会把结果复制成不可变列表，不要在遍历玩家时循环调用。
+- `exists()` 找到匹配元素后立即停止；`count()` 仍会求值整条流水线并统计全部元素。
+- 底层查询会先收集并排序候选，再应用各阶段。`limit` 可以减少下游谓词与动作的工作量，但不会减少服务端扫描。
+- 权限检查会对每个元素走权限系统。把便宜筛选放在昂贵筛选之前；距离重要时，从 `playersNear`/`entitiesNear` 开始，而不是扫描 `onlinePlayers()`。
+- `loadedChunksNear` 永远不会加载区块；半径覆盖到未加载地形时，那部分不会出现。需要时请先加载区块。
+- `entitiesNear` 包含玩家；只需要生物时请过滤掉玩家。
+- 句柄属性每次读取都会解析对象。同一 tick 内多次使用时先读入局部变量；区域回调中优先使用
+  `executors().entity(player)`。
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 选择附近的玩家或实体 [#case-selection]
+
+```java
+@Subcommand("near")
+public void near(Player sender) {
+    zero.selection()
+            .playersNear(sender.getLocation(), 10)
+            .filter(other -> !other.equals(sender))
+            .forEach(other -> other.sendMessage("You are near " + sender.getName()));
+}
+```
+
+`playersNear(location, radius)` 以方块为单位测量距离，按由近到远排序并返回实时选择；`entitiesNear(...)` 也包含玩家。`filter` 与 `limit` 按调用顺序执行，终结操作（`forEach`、`toList`、`count`、`exists`）需要在全局线程调用。`snapshot()` 固定成员集合，但保留的是活引用，因此把结果交给工作线程前应先复制 UUID。工厂方法可在任意线程调用；空的 location 或负半径会被拒绝。
+
+## 验证结果
+
+记录快照后让玩家跨过边界，比较实时选择与快照成员。让快照中的一位玩家离线，再检查句柄解析结果。
+
+**相关文档** · [选择器接口](/docs/api/zero-core/selection) · [在 Folia 上调度任务](/docs/guides/folia)

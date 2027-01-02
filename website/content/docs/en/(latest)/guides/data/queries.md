@@ -87,6 +87,8 @@ List<Home> ranked =
 
 ## Windows and paging
 
+Suppose the five matching rows have IDs 1 through 5. The call `orders.query().orderBy("id").offset(2).limit(2).page(0, 2)` returns IDs 3 and 4 with `Page.total()` equal to 2. Replacing `page(0, 2)` with `count()` returns 5. Since 0.13.0 this works the same way on JDBC, MongoDB and JSON.
+
 `offset(n)` skips `n` matching rows after filtering and ordering; `limit(n)` keeps at most `n`.
 Call order between conditions, ordering and the window does not matter: the window always applies
 after filtering and ordering. `offset` must be zero or greater and `limit` must be positive; both

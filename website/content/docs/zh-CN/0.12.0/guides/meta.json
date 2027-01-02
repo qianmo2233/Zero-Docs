@@ -1,0 +1,28 @@
+{
+  "title": "开发指南",
+  "pagesIndex": "index",
+  "pages": [
+    "---交互---",
+    "commands",
+    "configuration",
+    "messages",
+    "items",
+    "scoped-inventories",
+    "recipes",
+    "machines",
+    "menus-and-dialogs",
+    "listeners",
+    "---存储---",
+    "data",
+    "---运行时---",
+    "scheduling",
+    "folia",
+    "signals",
+    "selection",
+    "scopes",
+    "---集成---",
+    "platforms",
+    "adapters",
+    "testing"
+  ]
+}

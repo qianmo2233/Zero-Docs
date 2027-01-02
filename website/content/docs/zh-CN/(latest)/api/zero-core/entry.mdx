@@ -34,6 +34,7 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 | `scopedInventories()` / `scopedInventories(InventoryStore)` | 激活前调用一次以开启[背包会话](/docs/guides/scoped-inventories)。存储由 Zero 管理。 |
 | `onInventoryRecoveryFailure(handler)` | 需要先启用背包功能。回调在玩家所属线程运行。 |
 | `recipeExtension(Recipes.Extension)` | 激活前安装配方扩展，例如 `Ultraft.extension()`。 |
+| `particleExtension(Particles.Extension)` | 激活前注册 [Zero Particle](/docs/guides/particles#animated) 引擎工厂，首次播放动画时创建实例。 |
 | `dataBackend(DataBackend)` | 选择显式的数据存储工厂，替代平台自带的 JSON 存储（`@since 0.10.0`）。工厂会在激活前收到上下文，在首次访问数据时打开，其存储随实例一起关闭；执行阻塞 I/O 的后端需自行落实线程约定。 |
 | `argument(Class<T>, ArgumentType<T>)` | 注册命令参数类型。 |
 | `suggestion(String, SuggestionProvider)` | 注册 Tab 补全键。 |
@@ -71,6 +72,7 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 | `data(Class<T>)` | `Repository<T, ID>` | 首次访问时打开并加载数据表；请使用全局线程。 |
 | `messages()` | `Messages` | 消息目录门面；首次调用会在调用线程加载目录。 |
 | `items()` | `ItemRenderer` | 物品渲染器；使用内置渲染器时，首次调用还会加载消息目录。 |
+| `particles()` | `Particles` | [粒子播放服务](/docs/api/zero-core/particles)，获取服务不会启动动画引擎。 |
 | `plugin()` / `logger()` | `JavaPlugin` / `Logger` | 宿主插件及其日志记录器；关闭后仍可使用。 |
 | `isRunning()` | `boolean` | 激活前以及关闭开始后返回 false。 |
 | `reload()` | `ReloadReport` | 重载消息目录、已绑定配置和按键绑定时间的定时任务。要求全局线程（`ZERO-5001`）；激活完成前、关闭进行中或关闭后调用会报 `ZERO-5002`。 |
@@ -107,6 +109,7 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 | `config(Map<Class<?>, ConfigConverter<?>>)` | `ConfigBinder` |
 | `commands(Messages, Map<Class<?>, ArgumentType<?>>, Map<String, SuggestionProvider>, Map<String, IntSupplier>)` | `CommandInstaller` |
 | `items(Messages, ItemMarker)` | `ItemRenderer` |
+| `particles(Particles.Extension)` | `Particles`（默认实现抛出 `UnsupportedOperationException`） |
 | `ui(Messages, ItemRenderer)` | `UiBackend` |
 | `selection()` | `SelectionService` |
 | `listenerRegistrar()` | `ListenerRegistrar`：`Zero.listener(Class)` 背后的端口（`@since 0.9.0`） |

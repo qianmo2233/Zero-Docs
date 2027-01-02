@@ -8,7 +8,7 @@ extension: zero-ultraft
 
 ## 只允许指定的自动合成器制箭
 
-把 `dev.akinova:zero-ultraft:0.12.0` 与同版本的 `zero-paper` 一起打包，使用相同的重定位规则。写入方块数据前先备份测试世界。每个插件保留一个可配置的扩展实例。在 `ZeroPlugin` 子类中声明字段，并在激活前注册。
+把 `dev.akinova:zero-ultraft:0.13.0` 与同版本的 `zero-paper` 一起打包，使用相同的重定位规则。写入方块数据前先备份测试世界。每个插件保留一个可配置的扩展实例。在 `ZeroPlugin` 子类中声明字段，并在激活前注册。
 
 ```java
 private final Ultraft machines = Ultraft.machines();

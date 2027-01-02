@@ -1,0 +1,40 @@
+---
+title: "开发指南"
+description: "从现有插件出发，选择要实现的功能。"
+---
+
+能加载插件后，先完成一个小交互，再接入存储或定时任务。UltiShop 片段中的商店服务和业务对象由插件提供，片段可能省略导入及外围类。要从完整工程构建，请查看[实战案例](/docs/examples)。
+
+## 响应玩家操作
+
+- [注册命令](/docs/guides/commands) — 为玩家命令绑定参数、检查权限并限制重复执行。
+- [校验并重载 YAML](/docs/guides/configuration) — 编辑后的值未通过校验时，保留上次可用的配置。
+- [发送本地化消息](/docs/guides/messages) — 按接收者语言解析消息键，避免把玩家输入解析成标签。
+- [渲染与保存物品](/docs/guides/items) — 复用物品描述，避免玩家之间共享可变物品堆。
+- [切换玩家背包](/docs/guides/scoped-inventories) — 发放临时装备，退出后恢复原有背包。
+- [注册合成配方](/docs/guides/recipes) — 按原料消耗和产物规则选择原版配方或 Zero Ultraft。
+- [绑定设备配方](/docs/guides/machines) — 决定哪台机器能使用哪条配方。
+- [构建交互菜单](/docs/guides/menus-and-dialogs) — 打开背包菜单，分页展示选项并收集玩家输入。
+- [监听一次或持续响应事件](/docs/guides/listeners) — 按持续时间选择组件监听器或临时注册。
+
+## 跨重启保留状态
+
+- [数据与存储](/docs/guides/data) — 选择 JSON 或数据库后端，再打开类型化仓储。
+- [连接数据库](/docs/guides/data/backends) — 在激活前提供 JDBC 数据源或 MongoDB 客户端。
+- [执行表结构迁移](/docs/guides/data/migrations) — 首次创建表，再执行一次以确认同一迁移不会重复应用。
+- [筛选与分页查询](/docs/guides/data/queries) — 复用筛选条件，让分页结果保持稳定。
+- [事务与持久性](/docs/guides/data/limits) — 先核对后端能力和失败行为，再决定能否使用原子写入。
+
+## 管理工作与状态
+
+- [安排周期任务](/docs/guides/scheduling) — 安排周期、异步 I/O 与返回服务器的执行上下文。
+- [在 Folia 上调度任务](/docs/guides/folia) — 从后台任务返回位置或实体的归属线程。
+- [用信号刷新界面](/docs/guides/signals) — 跟踪状态变化，在界面关闭时停止副作用。
+- [选择附近玩家](/docs/guides/selection) — 决定何时固定一组玩家，以及何时重新查询。
+- [结束会话并释放资源](/docs/guides/scopes) — 让监听器、任务和玩家缓存随各自的生命周期释放。
+
+## 接入与验证
+
+- [包装平台实现](/docs/guides/platforms) — 只替换一个接口，保留原有服务器适配器的其他行为。
+- [接入适配器](/docs/guides/adapters) — 判断何时使用构建器扩展，何时需要平台接口。
+- [测试插件](/docs/guides/testing) — 区分纯 Java 测试、模拟环境与真实服务端验证。

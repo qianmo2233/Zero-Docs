@@ -1,6 +1,6 @@
 ---
 title: "安装并打包 Zero"
-description: "使用本地 0.12.0 依赖，把 Zero 一起打进插件 JAR。"
+description: "使用本地 0.13.0 依赖，把 Zero 一起打进插件 JAR。"
 ---
 
 HelloZero 选择 Shade。先在本地安装 Zero，按下文准备 POM 和插件描述文件，完成 Shade 配置后直接进入下一篇。只有服务器能从配置的仓库解析此版本时才选择其他加载方式。不要把库 JAR 单独放进 `plugins/`。
@@ -16,9 +16,11 @@ HelloZero 选择 Shade。先在本地安装 Zero，按下文准备 POM 和插件
 [Folia 的线程要求](/docs/guides/folia)，之后才能在插件描述文件中声明
 `folia-supported: true`。
 
+单次粒子绘制和原版合成配方都包含在 Core 中。需要[粒子动画](/docs/guides/particles#animated)时加入 `zero-particle`，需要[自定义合成规则](/docs/guides/recipes)时加入 `zero-ultraft`。扩展与 Core 采用同一版本和重定位前缀。
+
 ## 解析依赖 [#resolve-the-dependency]
 
-[Zero 0.12.0](https://github.com/qianmo2233/Zero/releases/tag/0.12.0) 仅在 GitHub 发布，未上传 Maven Central。可以按照发布页说明安装 JAR 和 POM，也可以下载 [0.12.0 源码](https://github.com/qianmo2233/Zero/tree/0.12.0)，用 JDK 25 在仓库根目录运行以下命令。
+[Zero 0.13.0](https://github.com/qianmo2233/Zero/releases/tag/0.13.0) 仅在 GitHub 发布，未上传 Maven Central。可以按照发布页说明安装 JAR 和 POM，也可以下载 [0.13.0 源码](https://github.com/qianmo2233/Zero/tree/0.13.0)，用 JDK 25 在仓库根目录运行以下命令。
 
 ```bash
 ./mvnw -B -ntp install
@@ -62,7 +64,7 @@ HelloZero 选择 Shade。先在本地安装 Zero，按下文准备 POM 和插件
     <dependency>
       <groupId>dev.akinova</groupId>
       <artifactId>zero-paper</artifactId>
-      <version>0.12.0</version>
+      <version>0.13.0</version>
     </dependency>
     <dependency>
       <groupId>io.papermc.paper</groupId>
@@ -153,7 +155,7 @@ POM 与 `plugin.yml` 出发，做三处修改：
 
 ```yaml
 libraries:
-  - dev.akinova:zero-paper:0.12.0
+  - dev.akinova:zero-paper:0.13.0
 ```
 
 3. 照常构建，并按[构建与验证](/docs/getting-started/first-plugin#build-and-verify)检查 JAR。JAR 中不应出现 `dev/akinova/zero/`
@@ -201,7 +203,7 @@ public final class ZeroLoader implements PluginLoader {
         resolver.addRepository(new RemoteRepository.Builder(
                 "central", "default", MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR).build());
         resolver.addDependency(new Dependency(
-                new DefaultArtifact("dev.akinova:zero-paper:0.12.0"), null));
+                new DefaultArtifact("dev.akinova:zero-paper:0.13.0"), null));
         builder.addLibrary(resolver);
     }
 }

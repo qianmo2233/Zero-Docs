@@ -23,9 +23,9 @@ Start with `/spawn` to test command discovery, then try `/shop` for a paged menu
 ./mvnw -B -ntp -f examples/zero-demo/pom.xml clean package
 ```
 
-The first command installs the checkout as `dev.akinova:zero-paper:0.12.0` in your local Maven
+The first command installs the checkout as `dev.akinova:zero-paper:0.13.0` in your local Maven
 repository so the sample's `provided` dependency resolves; skip it when that artifact is already
-installed. The second produces `examples/zero-demo/target/zero-demo-0.12.0.jar`.
+installed. The second produces `examples/zero-demo/target/zero-demo-0.13.0.jar`.
 
 ## Assemble the local test JAR
 
@@ -33,7 +33,7 @@ Run from the repository root with JDK 25's `jar`:
 
 ```bash
 out=examples/zero-demo/target
-jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.12.0.jar \
+jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.13.0.jar \
     --dir "$out/zero" dev/akinova/zero
 jar --create --file "$out/zero-demo-local.jar" \
     -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
@@ -165,7 +165,7 @@ and add the thread hand-offs your plugin needs before enabling it on a Folia ser
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Server log says the plugin failed to load or `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-demo-0.12.0.jar` or the library JAR was deployed instead of the bundle. | Deploy only `zero-demo-local.jar`; re-run the assembly instructions. |
+| Server log says the plugin failed to load or `NoClassDefFoundError: dev/akinova/zero/...` | The thin `zero-demo-0.13.0.jar` or the library JAR was deployed instead of the bundle. | Deploy only `zero-demo-local.jar`; re-run the assembly instructions. |
 | `ZERO-5004 message catalog directory is missing` or keys such as `zerodemo:spawn.success` appear in chat | `plugins/ZeroDemo/messages/` is missing or empty. | Run the catalog instructions and restart. |
 | `ZERO-5004 missing message key` in the log | The key is absent from the server's catalog copy or from the requested locale. | Compare with [messages/en.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo/src/main/resources/messages/en.yml) and restore the key. |
 | `/home`, `/shop`, `/kit` or `zero-smoke` are unknown | The plugin did not enable, or another plugin owns the command root. | Check earlier log lines for the activation summary and the failure cause. |

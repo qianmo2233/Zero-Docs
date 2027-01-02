@@ -1,0 +1,227 @@
+---
+title: "Select nearby players"
+description: "Decide when a live selection should become a snapshot."
+---
+
+A proximity announcement should use whoever is nearby at send time. A reward for finishing a race should use the set recorded at the finish. Capture membership at the moment that matches the game rule.
+
+## A nearby broadcast
+
+```java
+SelectionService selection = zero.selection();
+
+selection.playersNear(spawn, 10)
+        .filter(player -> !player.equals(sender))
+        .filter(player -> player.hasPermission("ultishop.notify"))
+        .forEach(player -> player.sendMessage("Shop restocked!"));
+```
+
+`playersNear` sorts by distance; equal distances break ties by UUID, so the order is deterministic.
+The two filters run in call order, on the live result. The query runs once for this `forEach`.
+
+## Stages run in call order
+
+`filter` and `limit` are not commutative:
+
+```java
+// First five online players, then the VIPs among them.
+selection.onlinePlayers().limit(5).filter(this::isVip).toList();
+
+// All VIPs, then the first five.
+selection.onlinePlayers().filter(this::isVip).limit(5).toList();
+```
+
+`limit(0)` is legal and yields nothing. A negative limit throws `IllegalArgumentException`. A filter
+predicate that throws propagates the exception; partially applied side effects are not rolled back.
+Keep predicates side-effect free. `filter` and `limit` keep the selection flavour: a live selection
+stays live, a snapshot stays a snapshot and a single selection stays single (and becomes empty when
+the predicate rejects its element or `limit(0)` is applied).
+
+## Live versus snapshot versus single
+
+<Tabs items={['Live', 'Snapshot', 'Single']}>
+  <Tab value="Live">
+    ```java
+    LiveSelection<Player> nearby = selection.playersNear(arena, 20);
+
+    // Re-queries on every terminal operation:
+    long count = nearby.count();
+    nearby.forEach(p -> p.sendMessage("Arena restock in 1 minute."));
+    ```
+
+    A live selection is a deferred query. Joins, quits, moves and permission changes are visible on
+    the next execution, and each terminal operation runs the query again. It requires the global
+    thread.
+  </Tab>
+  <Tab value="Snapshot">
+    ```java
+    SnapshotSelection<Player> participants = selection.playersNear(arena, 20).snapshot();
+    List<UUID> ids = participants.toList().stream().map(Player::getUniqueId).toList();
+
+    zero.scheduler().runAsync(() -> report(ids)); // safe: only UUIDs cross the thread
+    ```
+
+    `snapshot()` captures the current membership on the global thread. Later joins, quits, moves and
+    world changes do not change it, and its operations may be read from any thread.
+  </Tab>
+  <Tab value="Single">
+    ```java
+    SingleSelection<Player> winner = selection
+            .playersNear(arena, 20)
+            .filter(Player::isOnline)
+            .first();
+
+    winner.ifPresent(p -> p.sendMessage("You won!"));
+    String name = winner.toOptional().map(Player::getName).orElse("nobody");
+    ```
+
+    `first()` captures zero or one element. `isPresent`, `get`, `orElse`, `orElseThrow`, `toOptional`
+    and `ifPresent` cover absence without throwing for it; `get` and `orElseThrow` throw
+    `NoSuchElementException` when empty. A single selection is not a handle: it never re-resolves its
+    element.
+  </Tab>
+</Tabs>
+
+- `snapshot()` and `first()` on a live selection execute the query immediately and therefore require
+  the global thread. On a snapshot they read the captured result and may be called from any thread.
+- Element references are not copies: a captured `Player` is still the live player. Membership and
+  references are frozen; the player's state is not. A snapshot retains the original objects, so
+  passing it into an asynchronous report does not make calls on those objects safe.
+- Predicates and actions supplied to a snapshot run on the calling thread; accessing server state
+  from them is your responsibility.
+- Use a snapshot when the result crosses a thread boundary, when you iterate and mutate the world, or
+  when you need a stable count for a page. Use a live selection when the operation should act on "who
+  is here now".
+
+## Handles: one object over time
+
+A handle is a live reference by identifier:
+
+```java
+PlayerHandle handle = selection.player(uuid);
+
+if (handle.isPresent()) {
+    String name = handle.name().get();
+    double health = handle.health().get();
+    zero.logger().info(name + " has " + health + " health.");
+}
+```
+
+Unlike a `Player` reference, a handle resolves the player on every call. A player who disconnects and
+reconnects is visible through the same handle; while offline it is **absent**. An `EntityHandle` is
+absent while the entity is not loaded.
+
+| Member | Meaning |
+| --- | --- |
+| `uuid()` | Stable identifier; any thread |
+| `isPresent()` / `toOptional()` / `ifPresent(action)` | Current presence; never throws for absence |
+| `name()` / `location()` | `ReadOnlyProperty`; `location()` reads return defensive copies |
+| `health()` | `NumericProperty`: `get`, `set`, `toOptional` |
+| `teleport(destination)` | Action on the current player/entity; returns the server's result |
+| `execute(action)` | Resolves on the global thread or owning region, then queues on the entity context |
+| `EntityHandle.type()`, `isValid()`, `remove()` | Entity type, validity and removal |
+
+Absence rules:
+
+- `isPresent()`, `toOptional()` and `ifPresent(...)` never throw for absence; `EntityHandle.isValid()`
+  returns false when absent.
+- `get()` on a property, `teleport`, `remove` and `execute` throw `NoSuchElementException` on an
+  absent target.
+- Obtaining an accessor object (`handle.name()`, `handle.health()`, `handle.location()`) never
+  resolves the target and never throws.
+- `PlayerHandle.health().set(NaN)` or an infinite value is rejected with `IllegalArgumentException`
+  before Bukkit is touched; range validation is delegated to `Player#setHealth`.
+- After `Zero.close()`, handle access fails with `ZERO-5002`.
+
+Use a handle when you store a target for later: an arena participant, a mail recipient, a shop owner.
+Use a plain object when the operation is immediate and the player must already be online.
+
+`execute` is the handle-based way to return to the object's context. Resolving the handle reads server
+state, so it must run on the global thread or, on Folia, the region that owns the target; the action
+itself is queued on the entity context and is skipped if the target is removed first:
+
+```java
+PlayerHandle handle = selection.player(uuid);
+handle.execute(() -> handle.health().set(20));
+```
+
+For a Folia region callback that already holds the live `Player`, prefer
+`zero.executors().entity(player).execute(...)`; it avoids the extra resolution step.
+
+## Threading
+
+| Operation | Thread |
+| --- | --- |
+| Factory calls, `Selection.empty()` | Any |
+| `filter` / `limit` | Any (no query) |
+| Terminal operations on a live selection | Global |
+| `snapshot()` / `first()` on a live selection | Global |
+| Read on a snapshot or single selection | Any |
+| Handle presence, resolution, actions, properties | Global, or the target's owning region thread on Folia |
+| Handle `uuid()` and obtaining an accessor | Any |
+
+An off-thread violation throws `ZeroException` with `ZERO-5005`. On Folia a handle may be accessed on
+the global thread or on the region that owns the target; both match the server's ownership rules.
+`execute` resolves there and then queues on the entity context; for regional work that already holds
+the live entity, use `zero.executors().entity(entity)` instead.
+
+After `Zero.close()`, live queries, handle access and the factory methods fail with `ZERO-5002`. A
+snapshot or single selection captured before the close still carries its frozen membership and can
+be read, but accessing the captured server objects still follows the server's thread rules.
+
+Freeze membership on the global thread. Copy identifiers **before** handing work to a worker.
+
+```java
+SnapshotSelection<Player> captured = selection.playersNear(arena, 16).snapshot();
+List<UUID> participantIds = captured.toList().stream().map(Player::getUniqueId).toList();
+zero.scheduler().runAsync(() -> report(participantIds));
+```
+
+Evaluating `snapshot()` *inside* the worker on a live selection throws `ZERO-5005`. A captured
+snapshot still holds live player objects, so do not call player methods on it from the worker.
+
+## Performance
+
+- A live selection is re-evaluated on **every** terminal operation. `count()` then `toList()` runs the
+  query twice; snapshot once and reuse.
+- `toList()` copies the result into an immutable list. Do not call it inside a loop over players.
+- `exists()` stops as soon as a matching element is found; `count()` still evaluates the whole
+  pipeline and materialises the count.
+- The underlying query gathers and orders its candidates before the stages run. `limit` can reduce
+  downstream predicate and action work, but it does not make the server scan less.
+- Permission checks walk the permission system per element. Put cheap filters before expensive
+  ones; when distance matters, start from `playersNear`/`entitiesNear` instead of scanning
+  `onlinePlayers()`.
+- `loadedChunksNear` never loads chunks; a radius that reaches unloaded terrain simply does not
+  include it. Load the chunks first if you need them.
+- `entitiesNear` includes players; filter them out if you only want mobs.
+- A handle property read resolves the object each time. Read a value once into a local variable when
+  you use it repeatedly in the same tick, and prefer `executors().entity(player)` inside a region
+  callback.
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### Select nearby players or entities [#case-selection]
+
+```java
+@Subcommand("near")
+public void near(Player sender) {
+    zero.selection()
+            .playersNear(sender.getLocation(), 10)
+            .filter(other -> !other.equals(sender))
+            .forEach(other -> other.sendMessage("You are near " + sender.getName()));
+}
+```
+
+`playersNear(location, radius)` measures blocks, sorts nearest first and returns a live selection;
+`entitiesNear(...)` includes players. `filter` and `limit` run in call order, and terminal operations
+(`forEach`, `toList`, `count`, `exists`) require the global thread. `snapshot()` freezes membership
+but keeps live references, so copy UUIDs before handing the result to a worker.
+
+## Check the result
+
+Move a player across the boundary after capturing a snapshot. Compare the live membership with the snapshot, then disconnect a captured player and verify handle resolution.
+
+**Related pages** · [Selections](/docs/api/zero-core/selection) · [Run work on Folia](/docs/guides/folia)

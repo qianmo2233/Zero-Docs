@@ -1,0 +1,140 @@
+---
+title: "Execution contexts"
+description: "Select an executor for global, entity, location or worker tasks."
+---
+
+Use `zero.executors().async()` for blocking work. Choose the owner of the destination object for the continuation. Check the failure path as well as the successful handoff.
+
+## Minimal use
+
+Queue a short operation for a live player. Keep blocking I/O outside the callback.
+
+```java
+zero.executors().entity(player).execute(() -> player.sendMessage("Ready"));
+```
+
+## Type catalog
+
+Select a type to open its Java declaration.
+
+| Type | Kind | Since | Status |
+| --- | --- | --- | --- |
+| [`Execution`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/execution/Execution.java) | interface | 0.9.0 | experimental |
+| [`ExecutionService`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/execution/ExecutionService.java) | interface | 0.9.0 | experimental |
+| [`Executor`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/runtime/execution/Executor.java) | interface | 0.9.0 | experimental |
+
+## Contexts
+
+| Intent | Factory | Paper | Folia |
+| --- | --- | --- | --- |
+| Global tick or global state | `global()` | main thread | global region thread |
+| Blocking I/O | `async()` | async pool | async pool |
+| Chunk or location-owned state | `region(location)` | main thread | region owning the captured chunk |
+| Entity or player-owned state | `entity(entity)` | main thread | region owning the entity, following teleports |
+
+An entity or region executor grants ownership of that entity or chunk only. It does not make
+cross-region state, global configuration, repositories, signals or another entity's state safe.
+
+<Callout type="warn" title="Folia ownership is narrow">
+On Folia, `global()` owns no entity, chunk or inventory. Use `entity(entity)` or `region(...)` for
+that state, and remember that the ownership can change while a task is queued. A region task does
+not make another region's entities safe.
+</Callout>
+
+## `ExecutionService`
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `global()` | `Executor` | Paper main thread or Folia global region; not a main-thread alias. |
+| `async()` | `Executor` | Worker pool; never touch live server state. |
+| `region(Location location)` | `Executor` | Copies the world name and chunk coordinates at creation; later mutation of the location has no effect. Rejects a null location or world. |
+| `region(World world, int chunkX, int chunkZ)` | `Executor` | The world is resolved again when the task is submitted. |
+| `entity(Entity entity)` | `Executor` | Follows teleports and retires when the entity is removed. |
+| `async(Supplier<T>)` | `Execution<T>` | Convenience for `async().submit(supplier)`. |
+| `global(Supplier<T>)` | `Execution<T>` | Convenience for `global().submit(supplier)`. |
+
+Factories are caller-safe. A world that is unloaded when a region executor's task is submitted
+(`execute`, `executeLater` or `submit`) fails with `ZERO-5006`; `region(Location)` itself only
+validates the anchor. A missing entity, offline player or removed target is skipped when the task is
+queued or retired later, and the returned handle/execution is cancelled.
+
+## `Executor`
+
+| Method | Meaning |
+| --- | --- |
+| `execute(Runnable action)` | Queues the action on this context and returns a `TaskHandle`; the action runs on the next tick for a tick-bound context. |
+| `executeLater(Ticks delay, Runnable action)` | Queues after the delay; a zero delay has the same meaning as `execute`. |
+| `submit(Supplier<T> supplier)` | Queues a value producer and returns an `Execution<T>`. |
+| `isCurrent()` | Whether the calling thread currently owns this context. |
+| `description()` | Short diagnostic description: `global`, `async`, `region(world=<name>, chunkX=<x>, chunkZ=<z>)` or `entity(<uuid>)`. |
+
+`execute` and `executeLater` always queue; they never run inline, even when `isCurrent()` is true.
+`isCurrent()` is an informational ownership query, not an inline-execution opportunity. On Paper the
+synchronous contexts report true on the main thread; on Folia each region reports only on its own
+tick thread; `async()` always reports false because a worker pool is not one owned context.
+
+A retired entity or an unavailable target skips the action and returns a cancelled handle; `submit`
+returns an already-cancelled `Execution` whose success callbacks are skipped. A null supplier result
+fails the execution with a `NullPointerException`; return `Optional` to represent an absent value.
+After `Zero.close()`, new submissions fail with `ZERO-5002`; an unloaded region world fails with
+`ZERO-5006`.
+
+## `Execution`
+
+| Method | Context |
+| --- | --- |
+| `then(Consumer<? super T>)` | The context that produced the value. |
+| `thenOn(Executor target, Consumer<? super T>)` | The target executor. |
+| `thenOn(Entity target, Consumer<? super T>)` | The context that owns the entity; the scheduler is captured when the value completes, so teleports before completion are followed; a removed entity is skipped. |
+| `thenOn(Handle<?> target, Consumer<? super T>)` | Resolves the handle on the global thread, then queues on its entity context; an absent target is skipped. |
+| `onError(Consumer<? super Throwable>)` | The producing context; receives the original cause. If that context closed first, the callback runs on the closing thread; an origin whose entity retired before delivery has no context and the callback is skipped. |
+| `handle()` | The upstream `TaskHandle`; cancelling is best effort and completes a not-yet-started execution as cancelled, like `Zero.close()`. |
+| `isDone()` | Whether the supplier completed, failed or was cancelled; a cancelled queued execution reports done with a `CancellationException` through `onError`. |
+
+Each registration is an independent callback, not a sequential stage: registering two callbacks
+observes the same value. A callback that throws is logged with `ZERO-5006` and does not change the
+completed execution or skip other callbacks. A supplier failure is also logged with `ZERO-5006` (or
+the original `ZeroException` code); `onError` adds a reaction, it does not silence the report.
+`thenOn(Handle)` costs one global hand-off; prefer the live entity overload when it is available.
+Cancelling a task that already started does not interrupt the supplier.
+
+```java
+zero.executors().async(() -> database.loadPlayer(playerId))
+        .thenOn(player, data -> player.sendMessage("Loaded " + data.name()))
+        .onError(failure -> zero.logger().log(Level.WARNING, "Load failed", failure));
+
+zero.executors().region(location).execute(() -> door.open());
+zero.executors().entity(player).executeLater(Ticks.of(20), () -> player.sendActionBar("Ready"));
+```
+
+`Handle#execute` (inherited by `PlayerHandle` and `EntityHandle`) is the handle-based shortcut.
+Resolving the target requires the server global thread or, on Folia, the region that owns the
+target; any other thread throws `ZERO-5005`. The action itself is queued on the owning context and is
+skipped if the target disappears; an absent target throws `NoSuchElementException`. In a region
+event the live `Player` overload `zero.executors().entity(player)` avoids the extra resolution step.
+
+## Shutdown and failures
+
+The service is owned by the platform: `Platform#execution()` requires the platform to return a
+service that `Platform#close()` closes before the scheduler. The built-in Paper/Folia platforms do;
+the runtime also closes an execution service that implements `AutoCloseable` as a safety net.
+`Zero.close()` cancels outstanding tasks (queued executions complete as cancelled and report
+`CancellationException` through `onError`) and later submissions fail with `ZERO-5002`. Cancelled,
+retired and finished handles are removed from the tracking sets immediately. A region world that is
+unloaded at submission fails with `ZERO-5006`; a callback that throws is logged with the same code.
+Cancellation does not interrupt a supplier that has already started.
+
+| Code | Raised when |
+| --- | --- |
+| `ZERO-5002` | A task or submission is attempted after `Zero.close()`. |
+| `ZERO-5005` | A handle target is resolved off the global thread and outside the target's Folia region. |
+| `ZERO-5006` | Scheduling failed (such as an unloaded region world) or a callback/supplier failed. |
+
+For explicit region and entity work and for result chains that return to a player's context, see the
+[Folia and region scheduling guide](/docs/guides/folia).
+
+[Runtime and threading](/docs/concepts/runtime-and-threading) ·
+[Folia and region scheduling](/docs/guides/folia) ·
+[API reference](/docs/api/zero-core)
+
+**Related pages** · [Run work on Folia](/docs/guides/folia) · [Schedule recurring work](/docs/guides/scheduling)

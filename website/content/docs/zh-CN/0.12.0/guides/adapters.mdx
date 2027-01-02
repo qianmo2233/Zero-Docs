@@ -1,0 +1,83 @@
+---
+title: "接入适配器"
+description: "判断何时使用构建器扩展，何时需要平台接口。"
+---
+
+自定义参数解析器只需注册，替换事件分发则涉及平台契约。先找到能覆盖需求的最小接口，再引入新实现。
+
+## 构建器扩展 [#builder-extensions]
+
+请在调用 `enable()` 之前或 `ZeroPlugin.configure(...)` 中注册以下扩展。每个钩子只替换一项策略，其余已发布适配器保持不变。
+
+| 变更内容 | 注册方式 | 说明 |
+| --- | --- | --- |
+| 物品渲染 | `builder.itemRenderer(renderer)` | 用于注入的组件与界面后端；会绕过 `Platform.items(messages, marker)`。 |
+| 配置标量转换 | `builder.converter(Type.class, converter)` | 优先于内置转换表，也作用于 `List<T>`/`Set<T>` 元素。 |
+| 自定义参数解析 | `builder.argument(Type.class, argumentType)` | 每种类型一个解析器；重复注册抛出 `IllegalArgumentException`。 |
+| 带名称的 Tab 补全建议 | `builder.suggestion("key", provider)` | 键须匹配 `[a-z0-9_.-]+`；重复注册抛出异常。用于 `@Arg(suggest = "...")`。 |
+| 以秒为单位的冷却时间 | `builder.cooldown("key", supplier)` | 每次检查冷却时读取，因此配置中的值在 `reload()` 后生效。 |
+| 以 tick 为单位的周期或延迟 | `builder.scheduleTicks("key", zero -> ticks)` | 用于 `@Scheduled(periodKey = ..., delayKey = ...)`；在启动与 `reload()` 时调用。 |
+| 每位接收者的语言 | `builder.localeResolver(resolver)` | 替换默认的客户端语言读取逻辑。 |
+| 回退语言 | `builder.localeFallback(locale)` | 默认为 `Locale.US`；接收者没有语言时使用。 |
+| 数据后端 | `builder.dataBackend(backend)` | 选择 `DataBackend`；替代 `Platform.dataStore(...)`。参见 [Zero Database](/docs/guides/data/backends)。 |
+| 消息目录与数据目录 | `builder.messages(dir)`、`builder.data(dir)` | 相对于插件数据文件夹；默认为 `messages` 与 `data`。 |
+| JSON 写入超时 | `builder.dataFlushTimeout(timeout)` | 默认为五秒，必须为正数。 |
+
+例如，使用 `@Arg(value = "category", suggest = "shop.categories")` 的路由可以只推荐该发送者有权访问的分类。
+
+```java
+builder.suggestion("shop.categories", (sender, prefix) ->
+        List.of("food", "tools", "blocks").stream()
+                .filter(name -> sender.hasPermission("shop.category." + name))
+                .filter(name -> name.regionMatches(true, 0, prefix, 0, prefix.length()))
+                .toList());
+```
+
+处理器仍须对已绑定分类执行访问检查。建议只影响补全结果。
+
+若自定义物品渲染器需要读取查看者语言，请同时重写 `render(spec)` 和 `render(spec, viewer)`；默认的第二个重载会委派给第一个。若通过 `Items` 渲染并希望 `Items.read` 与带查看者的渲染能读回快照，请保留插件的
+`ItemMarker`。
+
+## 平台端口 [#platform-ports]
+
+[自定义平台](/docs/guides/platforms)为每个端口提供适配器。下表中的包名均相对于 `dev.akinova.zero`。已发布的
+Paper 和 Folia 平台实现了全部九个端口；面向新服务端家族时需要实现或适配全部端口。API 参考链接列出了公共契约；下表列出需要实现的方法。
+
+| 契约（包） | 适配器需实现的方法 | 必须遵守的规则 |
+| --- | --- | --- |
+| [`Platform`](/docs/api/zero-core/entry)（`api.entry`） | 下列所有工厂方法及 `close()` | 每个 `Zero` 实例一个平台；按需创建适配器；`close()` 须幂等，并能处理只创建了部分端口的情况。在其中关闭 selection 服务、execution 服务和调度器。运行时会把实现了 `AutoCloseable` 的执行服务作为兜底关闭。 |
+| [`RuntimeBackend`](/docs/api/zero-core/runtime)（`kernel.runtime.spi`） | `logger()`、`isGlobalThread()`、`schedule(delayTicks, periodTicks, async, action)`、`registerListener(Object)`、`unregisterListener(Object)` | `isGlobalThread()` 决定所有生命周期检查。在 Folia 上，它必须接受创建平台时的启用线程、全局 tick 线程，以及服务端正在停止时的任意线程。`schedule` 只排队；`periodTicks <= 0` 表示只运行一次；每 tick 为 20 分之一秒；已发布后端拒绝负延迟与负周期。不得就地执行动作。按宿主要求校验监听器对象。 |
+| [`TextBackend`](/docs/api/zero-core/messages)（`kernel.text.spi`） | `load(Path, Locale)`、`messageCount()`、`render(Text, List<Arg>, Locale)`；可选 `hasMessage(String[, Locale])` | `load` 在激活和 `zero.reload()` 时于调用线程运行，只读取目录文件。目录缺失时产生空目录与警告；文件格式错误时保留旧目录。`render` 按语言回退链渲染，缺失的键渲染为键本身，永不抛出异常。若 `Messages.has` 需要检查你的目录，请重写 `hasMessage`；默认实现返回 `false`。 |
+| [`ItemRenderer`](/docs/api/zero-core/items)（`api.item.spi`） | `render(ItemSpec)`，可选 `render(ItemSpec, Audience)` | 返回非 null 的堆栈。若 `Items.read` 需要读回快照，请保留插件的 `ItemMarker`。需要按查看者渲染文本时重写带 viewer 的重载。`Platform.items(messages, marker)` 会收到插件标记；通过 `builder.itemRenderer(...)` 配置渲染器会绕过它。 |
+| [`UiBackend`](/docs/api/zero-core/ui)（`api.ui.spi`） | `open`、`close`、`notice`、`confirm`、`form`；按需重写 `update`、`isOpen`、`current`、`shutdown` | 拥有界面监听器与会话。首次创建在全局线程执行；菜单与对话框调用遵循宿主的界面归属（Paper 主线程，Folia 上为玩家所属区域）。默认 `update` 先关闭再打开；菜单大小不变时可重写为原位刷新。`Zero.close()` 期间会调用 `shutdown()`。当后端无法显示对话框（没有对话框注册表，例如 MockBukkit）时，应以 `ZERO-5008` 失败，而不是泄漏服务端异常。 |
+| [`DataStore`](/docs/api/zero-core/data)（`kernel.data`） | `repository(Class)`、`transaction()`、`flush()`、`close()`；嵌套 `Transaction`：`commit()`、`rollback()`、`close()` | 数据存储由 Zero 拥有，并在关服时关闭。`transaction(Consumer)` 与 `transactionReturning` 是基于 `transaction()` 的默认方法。契约声明仓库调用与事务属于 `GLOBAL`；通过 `DataBackend` 提供的阻塞后端必须在全局线程以 `ZERO-3107` 拒绝，并要求使用 `zero.executors().async()`。`flush()` 支撑事务提交；`close()` 须幂等。 |
+| [`CommandInstaller`](/docs/api/zero-core/commands)（`api.command.spi`） | `install(List)`、`register(Object)`、`uninstallAll()`；嵌套 `Registration.unregister()` | 编译并校验声明。激活期命令作为一组安装，失败时回滚自己已完成的注册。`install` 只能成功一次；`register` 把一条作用域命令注册到同一命名空间并返回独立移除句柄；`uninstallAll` 移除全部并关闭安装器（之后以 `ZERO-1201` 拒绝）。安装、注册与移除时刷新在线玩家的命令树。所有方法要求全局线程。`register` 自 0.10.0 起为必需方法，0.9.x 的自定义安装器需要补上。 |
+| [`ConfigBinder`](/docs/api/zero-core/configuration)（`api.config.spi`） | `bind(ConfigModel, Class)` | 把模型绑定到其 `@ConfigFile` 文件，创建带声明注释的缺失键并保留未知键。字段安装完成后调用 `ConfigModel#completeBinding()`，使 `onBound()` 只执行一次。在全局线程运行；已声明模型在组件创建前绑定，按需模型在首次 `zero.config(T)` 时绑定。 |
+| [`ListenerRegistrar`](/docs/api/zero-core/runtime)（`api.runtime.spi`） | `register(Class<? extends Event>, EventPriority, boolean, Consumer<Event>)` 返回 `Registration`；`Registration.unregister()` | 为一个事件类型注册一个回调；移除一个注册不得影响其他注册。`register` 要求全局线程；返回的句柄可在任意线程移除且幂等。运行时在调用 `Platform.close()` 前移除仍在注册的临时监听器。这是第九个端口。 |
+
+### 平台拥有的服务与扩展点
+
+以下契约不是新增端口：它们由平台直接实现并通过 `Platform` 暴露，或由 Zero 作为扩展点开放。
+
+| 契约（包） | 提供方 | 规则 |
+| --- | --- | --- |
+| [`Scheduler`](/docs/api/zero-core/runtime)（`api.runtime`） | `Platform.scheduler()`，绑定到运行时后端 | `sync`、`runLater`、`runRepeating`、`runAsync`、`runAsyncRepeating`。动作在注册期间绝不就地执行。重复任务必须在每个 tick 检查自身取消句柄。任务属于该 `Zero` 实例，并在关闭时取消。 |
+| [`SelectionService`](/docs/api/zero-core/selection)（`api.runtime.selection`） | `Platform.selection()` | 提供实时查询；终端操作要求全局线程。`snapshot()` 冻结成员关系，`first()` 冻结零个或一个引用。句柄访问与 `Handle#execute` 要求全局线程或目标所属 region。工厂方法可在任意线程调用。 |
+| [`ExecutionService`](/docs/api/zero-core/execution)（`api.runtime.execution`） | `Platform.execution()` | `global()`、`async()`、`region(Location)`、`region(World, int, int)`、`entity(Entity)`；`Executor.execute` 与 `executeLater` 排队，`submit` 返回非阻塞 `Execution`。平台拥有该服务，并须在 `Platform.close()` 中、关闭调度器之前关闭它。 |
+| [`DataBackend`](/docs/api/zero-core/data)（`kernel.data.spi`） | 扩展点而非端口：`ZeroBuilder.dataBackend(...)` | `attach(DataBackendContext)`（可选）与 `open(context)`。`open` 在全局线程调用一次，必须轻量且不得阻塞；返回由 Zero 拥有并关闭的 `DataStore`。阻塞操作必须在获取连接前调用 `DataBackendContext#requireOffServerThread(...)`，在全局线程报告 `ZERO-3107`。`zero-database` 后端即此钩子的实现。 |
+
+## 集成方检查表 [#integrator-checklist]
+
+- **遵守每个方法的线程契约。** 服务器状态的首次创建保持在全局线程，并让 `RuntimeBackend.isGlobalThread()`
+  与宿主的启用、全局和关服上下文一致。激活、`reload()`、`close()` 以及首次创建界面或数据存储都依赖它。
+- **显式管理资源生命周期。** 端口定义了 `uninstallAll()`、`shutdown()` 或 `close()` 时务必实现；在调度器之前关闭执行服务，并释放属于平台的资源。对于任意 `ItemRenderer` 或 `TextBackend`，Zero 没有通用关闭回调。
+- **转发每个工厂参数。** 把提供器映射传给 `commands`、转换器传给 `config`、目录与 flush 超时传给
+  `dataStore`、插件标记传给 `items`、消息门面与渲染器传给 `ui`。丢弃或写死某个映射会悄悄改变插件行为。
+- **以公共接口作为测试边界。** 先直接测试渲染或转换，再用插件宿主运行激活、失败和关闭测试。激活失败必须释放锁并只关闭平台一次；参见[自定义平台](/docs/guides/platforms)。
+- **在使用方项目中使用已发布的发行包。** 内部 Maven 模块与 `.internal` 包属于实现细节。给端口加方法会破坏所有自定义实现：`CommandInstaller.register(Object)` 自 0.10.0 起为必需方法，每个自定义平台也必须返回 `ListenerRegistrar`。
+
+## 验证结果
+
+分别测试替换过的操作和未改动的操作，确认后者仍由默认适配器处理。
+
+**相关文档** · [包装平台实现](/docs/guides/platforms) · [测试插件](/docs/guides/testing)

@@ -1,0 +1,27 @@
+---
+title: "粒子效果接口"
+description: "区分可复用图形、可编辑动画和单次播放句柄。"
+sectionExtensions:
+  animated: zero-particle
+---
+
+通过 `zero.particles()` 获取播放服务。传入位置或实体及可复用的效果描述。Core 提供 `point`、`line`、`ring`、`sphere`、`burst`。用 `samples` 控制采样点数，`count` 控制每点粒子数。
+
+使用 `Particles.fromCommand(text)` 解析一条原版粒子指令。返回的 `Shape` 能继续定制，调用 `positionAt(anchor)` 和 `deltaAt(anchor)` 可检查最终坐标和三轴偏移。直接播放用 `fx.play(player, text)`。
+
+<include cwd>content/generated-assets/api-catalog/zh-CN/particles.md</include>
+
+## 编辑与播放 [#animated]
+
+使用 `sequence` 和 `parallel` 组合静态图形及动画。用 `parts()` 查询部件名，`edit` 派生独立定义。每次播放都返回拥有独立时间线的 `EditablePlayback`。
+
+```java
+var effect = blackHole().edit(DISK.then(OUTER_EMITTER), e -> e.ratePerTick(1));
+var session = zero.particles().play(center, effect);
+session.replace(DISK, spiral(SNOWFLAKE));
+session.edit(tree -> tree.insertBefore(COLLAPSE, shockwave()));
+```
+
+默认每次播放最多维护 8,192 个逻辑粒子，每刻渲染 4,096 颗，保存 65,536 个事件标识。渲染可能跳过采样点。通过 `state()`、`failure()` 和 `unresolved()` 检查错误与碰撞超时。
+
+[粒子开发指南](/docs/guides/particles)

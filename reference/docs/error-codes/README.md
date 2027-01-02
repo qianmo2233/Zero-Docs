@@ -1,6 +1,6 @@
 # Error codes
 
-Status: active. Baseline: `0.12.0`. Owner: diagnostics owner. Review: every new code and
+Status: active. Baseline: `0.13.0`. Owner: diagnostics owner. Review: every new code and
 every release.
 
 Look up the code from the exception, command response or server log. For a failed startup
@@ -88,7 +88,7 @@ required fields, test name format and coverage of literal codes in production so
 | `ZERO-4304` | active | Storage commit failed | Write failed or another revision won | Verify storage and inspect the operation ID before retry | InventoryStoreTest |
 | `ZERO-4305` | active | Inventory recovery required | Record or ownership cannot be verified | Preserve player data and restore a matching backup before retry | ScopedInventoryIntegrationTest |
 | `ZERO-5001` | active | Lifecycle operation called off the main thread | `enable()`, `close()`, `reload()`, the first `ui()`/`dataStore()` call, an undiscovered `zero.config(T)` binding, a `ZeroListener#register()` call or a scope structure/registration/close call runs outside the server activation/global thread | Move activation, initialization, reload, shutdown and listener/scope registration to the server main/global thread (Folia: the `Server` activation thread, the global tick thread, or shutdown while stopping) | ZeroReloadAndCacheTest, ProgressiveAdoptionTest, ZeroTemporaryListenerTest, ZeroScopeTest |
-| `ZERO-5002` | active | Service used after close | A container, scheduler, UI, data, temporary-listener or scope operation runs after `close()`/scope close, or a closeable service is first created while `close()` is running | Keep a live instance or re-create it; initialize closeable services and scopes before shutdown/close | ContainerTest, ProgressiveAdoptionTest, ZeroTemporaryListenerTest, ZeroScopeTest |
+| `ZERO-5002` | active | Service used after close | A container, scheduler, UI, data, particle, temporary-listener or scope operation runs after `close()`/scope close, or a closeable service is first created while `close()` is running | Keep a live instance or re-create it; initialize closeable services and scopes before shutdown/close | ContainerTest, ProgressiveAdoptionTest, ZeroTemporaryListenerTest, ZeroScopeTest, ParticleIntegrationTest |
 | `ZERO-5004` | active | Message catalog missing | A catalog is absent, empty, invalid or cannot be rendered | Check the data folder, YAML, locale, key and MiniMessage template | AdventureTextBackendTest |
 | `ZERO-5005` | active | Selection accessed off the global thread | A live selection, a handle or a handle property is evaluated outside the server global thread | Evaluate it on the server thread, or take a snapshot on that thread and use the snapshot elsewhere | SelectionThreadingTest |
 | `ZERO-5006` | active | Execution scheduling or callback failed | A region executor resolves a world that is no longer loaded, or an execution supplier/callback throws | Check the world and target lifetime, or inspect the logged cause from the callback | BukkitExecutionServiceTest |

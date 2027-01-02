@@ -3,7 +3,7 @@ title: "Switch player inventories"
 description: "Give a player a temporary kit, save a dungeon loadout and verify what returns on exit."
 ---
 
-A player brings a sword into a dungeon, then borrows a shield for a duel. End the dungeon first. The shield should stay in the player's hand until the duel ends. You can test that sequence with two independent scopes in Zero 0.12.0.
+A player brings a sword into a dungeon, then borrows a shield for a duel. End the dungeon first. The shield should stay in the player's hand until the duel ends. You can test that sequence with two independent scopes in Zero 0.13.0.
 
 ## Prepare a test player
 
