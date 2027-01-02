@@ -4,6 +4,29 @@ This log follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The [compatibility policy](COMPATIBILITY.md) describes the experimental 0.x API.
 See [release notes](https://qianmo2233.github.io/Zero-Docs/docs/migration/changes/) for upgrade steps.
 
+## [0.12.0] - 2027-01-02
+
+[Release notes and installation](docs/releases/0.12.0.md) · GitHub only, without Maven Central publication.
+
+### Changed
+
+- **Ultraft automation is opt-in for existing and new recipes.** Review every machine recipe.
+  Use `.automation(m -> {})` for common rules or supply a machine permission check.
+  Player-specific rules require an explicit machine branch even on enabled devices.
+- Select a unique recipe by instance, model, device type, then generic rules. Ambiguous or denied
+  matches stop processing. Timed stations recheck the operation before applying its result.
+  See [ADR-0031](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0031-ultraft-machine-bindings.md).
+
+### Added
+
+- Add declarative and persistent runtime [device bindings](https://github.com/qianmo2233/Zero/blob/main/zero-ultraft/README.md), model
+  and ID resolvers, automation defaults and machine context for Ultraft callbacks.
+
+- Add opt-in [scoped player inventories](https://github.com/qianmo2233/Zero/blob/main/docs/scoped-inventories.md), nested temporary and named
+  sessions, per-component restoration, and replaceable storage with a file backend.
+  [ADR-0030](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0030-scoped-inventories.md) adds two top-level and five nested types
+  (118 + 43 total). Diagnostics `ZERO-4301` through `ZERO-4305` cover conflicts and recovery.
+
 ## [0.11.0] - 2027-01-01
 
 [Release notes and installation](docs/releases/0.11.0.md) · GitHub only, without Maven Central publication.

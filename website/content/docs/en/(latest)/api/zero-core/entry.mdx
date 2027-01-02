@@ -33,6 +33,8 @@ plugin implements `PlatformFactory`.
 | `itemRenderer(ItemRenderer)` | Replaces the default renderer. The renderer is injected into components and used by the UI backend. |
 | `localeFallback(Locale)` / `localeResolver(LocaleResolver)` | Fallback locale (default `Locale.US`) and per-recipient locale strategy (`localeResolver` `@since 0.2.0`). |
 | `dataFlushTimeout(Duration)` | Positive time limit for `flush()` and transaction commit. Defaults to five seconds; shutdown writes synchronously without the timeout. |
+| `scopedInventories()` / `scopedInventories(InventoryStore)` | Enable [inventory sessions](/docs/guides/scoped-inventories) once before activation. Zero owns the store. |
+| `onInventoryRecoveryFailure(handler)` | Requires inventory support. The handler runs on the player thread. |
 | `recipeExtension(Recipes.Extension)` | Install a recipe provider such as `Ultraft.extension()` before activation. |
 | `dataBackend(DataBackend)` | Selects an explicit data-store factory instead of the platform JSON store (`@since 0.10.0`). The factory receives its context before activation, is opened on the first data access, and its store is closed with this instance; a backend that performs blocking I/O enforces the off-thread contract itself. |
 | `argument(Class<T>, ArgumentType<T>)` | Registers a command argument type. |
@@ -67,6 +69,8 @@ the `zero-paper` artifact stays driver-free. See the [Zero Database API referenc
 | `executors()` | `ExecutionService` | Global, async, region and entity contexts (`@since 0.9.0`). |
 | `selection()` | `SelectionService` | Live selections and handles (`@since 0.6.0`). |
 | `signals()` | `SignalScope` | Root reactive scope (`@since 0.7.0`). |
+| `inventory(Player)` | `ScopedInventory.Builder` | Create a one-shot request on the global thread. |
+| `retryInventoryRecovery(Player)` | `Execution<Boolean>` | On the global thread, retry [pending recovery](/docs/guides/scoped-inventories#recovery). |
 | `recipes()` | `Recipes.Registry` | Plugin-owned [recipe registry](/docs/guides/recipes). Use on the global thread. |
 | `scope()` / `scope(String name)` | `ZeroScope` | New top-level resource scope; the name is a diagnostic label, not a lookup key (`@since 0.10.0`; global thread). |
 | `listener(Class<E>)` | `ZeroListener.Builder<E>` | Builder for one temporary listener; building is caller-safe, `register()` requires the global thread (`@since 0.9.0`). |

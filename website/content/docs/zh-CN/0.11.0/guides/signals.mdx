@@ -1,0 +1,321 @@
+---
+title: "用信号刷新界面"
+description: "跟踪状态变化，在界面关闭时停止副作用。"
+---
+
+把库存建模为一个值，显示标签由库存推导，让一个副作用负责重绘界面。把它放在随界面关闭的作用域内。玩家第二次打开商店时，上一次的刷新逻辑应该已经退出。
+
+## 跟踪变化
+
+注入 `SignalScope` 或从 `zero.signals()` 获取，并在全局线程执行：
+
+```java
+Signal<Integer> stock = signals.state(10);
+ReadOnlySignal<Boolean> soldOut = signals.computed(ref -> stock.get() <= 0);
+
+signals.effect(ref -> {
+    if (ref.watch(soldOut)) {
+        logger.info("Sold out");
+    }
+});
+```
+
+`stock` 是数据源，`soldOut` 是派生值。Effect 会立即运行一次，并在 `stock` 使 `soldOut` 失效后再次运行。数量从
+10 变成 9 时，虽然 `soldOut` 仍为 false，Effect 还是会运行：派生值被标记为失效，而 Effect 依据失效触发，而不是依据值比较。若只关心状态边沿变化，应在 Effect 中比较上次和当前值。重复写入 9 会被 State Signal 抑制，因为状态本身没有变化。
+
+## Computed 派生值
+
+`computed` 会惰性计算并缓存结果：
+
+```java
+ReadOnlySignal<Integer> total = signals.computed(ref ->
+        ref.watch(price) * ref.watch(quantity));
+
+int now = total.get();   // computes once
+int again = total.get(); // cached
+```
+
+- 首次读取时计算；依赖变化前的后续读取都使用缓存。创建 computed 节点和读取它都要求全局线程。
+- 求值期间调用 `get()` 会登记依赖，`peek()` 只读取而不跟踪。
+- 计算必须纯净。computed 中写 Signal 会抛出 `ZERO-4204`。
+- 计算创建的资源可用 `ref.onDispose(...)` 清理；cleanup 按登记逆序在下次计算前及节点释放时执行。
+- computed 可以依赖自身作用域或祖先作用域中的 Signal；child、sibling 或无关图的 Signal 会报 `ZERO-4201`。
+
+少量使用 `peek()`。Effect 中某个读取不应触发重跑时它很有用；需要建立依赖时则不要使用它。
+
+## Effect 与批处理
+
+```java
+Subscription subscription = signals.effect(ref -> {
+    int stock = ref.watch(stockSignal);
+    if (stock == 0) {
+        logger.info("Sold out");
+    }
+});
+```
+
+- 创建后会立即在全局线程运行，此后每个已读取的 Signal 变化都会触发。
+- Effect 内部产生的写入会在外层调用返回前结算：这些写入触发的其他 Effect 会在写调用返回给调用方之前同步运行。
+- `ref.onDispose(...)` 为本次求值登记清理；cleanup 按登记逆序在下次求值前及 Effect 释放时执行。
+- 返回的 `Subscription` 用于释放 Effect；`dispose()` 幂等，作用域关闭后也一样；已释放的 Effect 会从作用域中移除，不再被保留。
+- 批处理内的写入对读取立即可见；Effect 在最外层批处理结束时运行一次。嵌套批处理在最外层结束时结算。如果批处理动作抛出异常，待运行 Effect 仍会执行，随后异常继续抛出。
+
+<Accordions>
+  <Accordion title="首次运行失败">
+    `effect(...)` 抛出 `ZERO-4205`，释放该 Effect 并从作用域移除；之后的状态变化不会再触发它。可能启动失败的 Effect
+    应在读取状态前校验输入，或放在可以重试的保护路径中创建。
+  </Accordion>
+  <Accordion title="后续运行失败">
+    失败会以 `ZERO-4205` 报告给作用域的失败处理器；Effect 保留上一次成功运行观察到的依赖，因此之后的变化可以
+    触发恢复。只在失败运行中才读取到的信号不会成为依赖，直到某次运行成功，因此请确保恢复触发器已经在成功路径上
+    被观察。
+  </Accordion>
+  <Accordion title="Effect 关闭自己的作用域">
+    允许从 Effect 关闭作用域：作用域会立即标记为关闭（新写入和新建节点报 `ZERO-4203`），而节点释放推迟到当前求值、
+    批处理或派发结束。释放期间，清理动作仍可写入正在关闭作用域的 State Signal，并释放兄弟订阅。
+  </Accordion>
+  <Accordion title="两个 Effect 不断互相失效">
+    Effect 派发按轮进行：每轮开始时待运行的 Effect 用最新值各运行一次，顺序为创建顺序；本轮触发失效的 Effect
+    在下一轮运行。100 轮之后更新守卫会停止、清空待运行 Effect，并向失败处理器报告 `ZERO-4206`。守卫统计的是轮数
+    而不是 Effect 个数，因此一次写入带来很大的扇出（例如每个在线玩家一个观察者）没有问题。无限乒乓是图设计错误：
+    重构它，或用 `peek()` 读取。
+  </Accordion>
+</Accordions>
+
+<Callout type="warn" title="Effect 中不能做的事">
+Effect 可以读写 Signal，也可以关闭自己的作用域；但**不能**创建节点（State、Computed、Async、fork）或释放
+`Subscription`，两者都会报 `ZERO-4204`。请在 Effect 外创建节点，用 `ref.onDispose(...)` 做每次求值的清理。
+`Ref` 只在本次求值期间有效，保存它或之后再使用同样会报 `ZERO-4204`。
+</Callout>
+
+## 作用域与所有权
+
+**作用域**拥有其节点。根作用域在首次注入或访问时创建，`Zero.close()` 会在组件的 `@PreDestroy` 回调之后释放它。资源作用域会在组件之前关闭；当状态与监听器或任务共享生命周期时，请参阅[资源作用域](/docs/guides/scopes)。
+
+```java
+SignalScope root = zero.signals();
+SignalScope cart = root.fork("cart-" + playerId);
+try (cart) {
+    // nodes created from `cart` are disposed when the block exits
+}
+```
+
+规则：
+
+- 子作用域可以依赖自身及祖先作用域（包括父作用域）的 Signal。
+- 依赖 child、sibling 或无关图会报 `ZERO-4201`；computed 依赖自身同样被拒绝。
+- 关闭子作用域不影响父作用域；关闭父作用域会先关闭子作用域，再按创建逆序释放节点，最后运行 `onClose` 回调。清理失败以 `ZERO-4207` 报告，不阻止其余清理。
+- 关闭后再使用节点会报 `ZERO-4203`。作用域自身关闭期间，清理动作仍可写入 Signal 并释放兄弟订阅；信号图最后释放，对已释放 Subscription 的重复释放仍是空操作。
+- `fork()` 名称只用于失败信息（例如 `root/cart-7 effect #3`），不是唯一键，也不用于查找。
+- `onClose` 回调在子作用域和节点之后按登记逆序运行；释放返回的 `Subscription` 可移除该回调。
+
+常见模式是一个根作用域加每个玩家或每场比赛一个子作用域。`@PlayerCache` 会替你关闭子作用域：
+
+```java
+@Component
+public final class Carts {
+    private final SignalScope root;
+    @PlayerCache private final Map<UUID, SignalScope> scopes = new ConcurrentHashMap<>();
+
+    public Carts(SignalScope root) {
+        this.root = root;
+    }
+
+    public SignalScope of(Player player) {
+        return scopes.computeIfAbsent(player.getUniqueId(),
+                id -> root.fork("cart-" + id));
+    }
+}
+```
+
+`Map<UUID, SignalScope>` 正好是 `@PlayerCache` 能识别的形态：玩家退出时移除条目并关闭 `AutoCloseable` 值。在
+Folia 上，运行时会把这个关闭移交到 Signal 作用域所属的全局线程。
+
+## 异步加载
+
+```java
+AsyncSignal<List<String>> names = signals.async(
+        zero.scheduler(),
+        this::readNamesFromFile);
+
+List<String> visible = names.get().valueOrElse(List.of());
+// Later, when the file changes, call names.refresh() on the global thread.
+```
+
+- `signals.async(scheduler, loader)` 会立即在异步线程启动 loader。
+- 结果在全局线程发布。loader 抛异常或返回 `null` 会发布 `AsyncValue.Error`。
+- `AsyncSignal<T>` 是 `ReadOnlySignal<AsyncValue<T>>`；`get()` 返回当前的 `AsyncValue.Loading`、`Data` 或
+  `Error`，这是快照读取，可在任意线程调用。
+- `get().previousValue()` 在新加载进行中或刷新失败后保留上次成功值，避免视图闪空。`valueOrElse(fallback)` 依次返回已加载值、上次值、回退值。
+- `refresh()` 启动新加载，发布保留上次值的 loading 状态，并丢弃被取代加载的结果；迟到的结果不会覆盖更新的加载。
+- 如果调度器拒绝异步提交（例如调度器已关闭），信号会发布 `AsyncValue.Error` 并报告 `ZERO-4205`，而不是永远停在
+  `Loading`。之后再次刷新会报 `ZERO-4203`，因为该异步信号已经停止。
+- 关闭所属作用域会停止投递；迟到的结果被忽略。
+- loader 可以读取外部文件。Bukkit 对象与 Zero Repository 调用仍应留在所属服务端线程。请发布不可变结果。
+
+```java
+ReadOnlySignal<AsyncValue<List<String>>> value = names;
+signals.effect(ref -> {
+    AsyncValue<List<String>> current = ref.watch(value);
+    if (current.isLoading()) {
+        logger.fine("Reloading names");
+    } else if (current.error().isPresent()) {
+        logger.warning("Name load failed: " + current.error().get().getMessage());
+    }
+});
+```
+
+## 与菜单和 reload 集成
+
+为每个打开的菜单创建一个子作用域。在 Effect 中读取**共享**的库存 Signal；把当前值复制到新的 State Signal 会让菜单与后续库存变化断开。
+
+```java
+import dev.akinova.zero.api.item.Items;
+import dev.akinova.zero.api.runtime.signal.ReadOnlySignal;
+import dev.akinova.zero.api.runtime.signal.SignalScope;
+import dev.akinova.zero.api.ui.Menu;
+import dev.akinova.zero.api.ui.UiService;
+import dev.akinova.zero.kernel.runtime.Component;
+import dev.akinova.zero.kernel.text.Text;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+@Component
+public final class StockMenu {
+    private final SignalScope root;
+    private final UiService ui;
+
+    public StockMenu(SignalScope root, UiService ui) {
+        this.root = root;
+        this.ui = ui;
+    }
+
+    public void open(Player player, ReadOnlySignal<Integer> stock) {
+        SignalScope view = root.fork("stock-" + player.getUniqueId());
+        try {
+            ui.open(player, menu(stock.peek(), view));
+            view.effect(ref -> {
+                int remaining = ref.watch(stock);
+                if (player.isOnline() && ui.isOpen(player)) {
+                    ui.update(player, menu(remaining, view));
+                }
+            });
+        } catch (RuntimeException failure) {
+            view.close();
+            throw failure;
+        }
+    }
+
+    private Menu menu(int remaining, SignalScope view) {
+        var icon = Items.builder(Material.DIAMOND)
+                .name(Text.plain("In stock: " + remaining)).build();
+        return Menu.builder(Text.plain("Shop"), 1)
+                .button(0, 4, icon, p -> p.sendMessage("Stock: " + remaining))
+                .onClose(p -> view.close())
+                .build();
+    }
+}
+```
+
+把 `Stock` 和 `StockMenu` 注入命令，然后调用 `stockMenu.open(player, stock.view())`。Effect 首次运行会立即发生，并用相同值重绘一次；之后库存变化时再重绘。**每个**由 `update` 生成的菜单都要保留关闭钩子，因为当前菜单拥有下一次关闭通知。正常关闭、退出或用 `open` 替换菜单都会释放子作用域；根作用域在关闭时释放剩余子作用域。
+
+<Callout type="warn" title="菜单示例适用于 Paper">
+在 Folia 上，Signal Effect 在全局线程运行，而玩家背包属于玩家所在区域。在 Effect 中调用 `ui.update` 或 `ui.open`
+并不安全；在菜单关闭回调中直接调用 `view.close()` 也运行在区域线程，而 Signal 作用域关闭要求全局线程。两者都需要转交：Effect 中使用 `zero.executors().entity(player).execute(() -> ui.update(...))`，并且只在玩家仍在线且菜单仍打开时更新；`onClose` 中把 `view.close()` 交给 `zero.executors().global().execute(view::close)`。在 Paper 上示例可直接使用。
+</Callout>
+
+对于可重载的设置，把 `SignalScope` 注入配置模型：在构造器中初始化 Signal，在 `onBound` 发布文件值，在 `onReload`
+重新发布。
+
+```java
+@ConfigFile("limits.yml")
+public final class ShopLimits extends ConfigModel {
+    @Entry @Range(min = 1, max = 64)
+    private int maxItems = 16;
+    private final Signal<Integer> capacity;
+
+    public ShopLimits(SignalScope root) {
+        capacity = root.state(maxItems);
+    }
+
+    @Override protected void onBound() { capacity.set(maxItems); }
+    @Override protected void onReload() { capacity.set(maxItems); }
+
+    public ReadOnlySignal<Integer> capacity() { return capacity.asReadOnly(); }
+}
+```
+
+对于声明式模型，构造器在激活期间、首次绑定之前运行，因此初始 Signal 值是 Java 字段默认值，随后 `onBound` 发布加载到的值。校验失败会跳过 `onReload` 并保留旧值。如果 `onReload` 抛异常，模型已经包含新值，同时会报告该失败。在报告成功之前请检查[重载报告](/docs/guides/configuration)。
+
+## 线程与错误码
+
+| 操作 | 线程 |
+| --- | --- |
+| 创建作用域/子作用域、State、Computed、Effect、Async、fork、batch | 全局 |
+| 登记 `onClose`、释放 `Subscription` | 全局 |
+| `Signal.set` / `update`、computed `get`、Effect 主体 | 全局 |
+| State `get`/`peek`、`AsyncSignal.get`/`isLoading`、`Subscription.isDisposed`、`isClosed` | 任意 |
+| `AsyncSignal.refresh` | 全局 |
+| 异步 loader | 异步 |
+
+写入、computed 读取、Effect 派发和作用域生命周期都要求全局线程，否则报 `ZERO-4202`。根作用域使用运行时的全局线程检查；`SignalScope.create` 接受守卫以便测试和嵌入。
+
+| 错误码 | 含义 |
+| --- | --- |
+| `ZERO-4201` | 依赖 descendant、sibling、自身、外部图或非本库信号 |
+| `ZERO-4202` | 在非全局线程访问信号图 |
+| `ZERO-4203` | 释放后继续使用 |
+| `ZERO-4204` | 求值期间的非法操作：computed 中写入，Effect 中创建节点或释放订阅，求值后复用 `Ref` |
+| `ZERO-4205` | Effect 或清理失败、首次运行失败，或异步加载无法调度 |
+| `ZERO-4206` | 100 轮派发后仍未稳定 |
+| `ZERO-4207` | 关闭作用域时清理失败 |
+
+生产环境的失败处理器以 warning 级别记录，并包含操作、位置与错误码。测试中请传入会让测试失败的处理器，避免被吞掉的
+Effect 失败悄悄通过。
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 加载数据时避免阻塞服务器 [#case-async-load]
+
+`AsyncSignal` 适合独立的文件 I/O。下面的例子读取插件自己的文本文件，每行一条公告，文件路径在全局线程获取。
+
+```java
+@Component
+public final class Announcements {
+    private final AsyncSignal<List<String>> lines;
+
+    public Announcements(SignalScope signals, Scheduler scheduler, JavaPlugin plugin) {
+        Path file = plugin.getDataFolder().toPath().resolve("announcements.txt");
+        lines = signals.async(scheduler, () -> {
+            try {
+                return List.copyOf(Files.readAllLines(file));
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
+    }
+
+    public void refresh() { lines.refresh(); }
+
+    public void send(Player player) {
+        AsyncValue<List<String>> state = lines.get();
+        if (state.error().isPresent()) {
+            player.sendMessage("Could not load announcements");
+        } else if (state.previousValue().isPresent()) {
+            state.previousValue().orElseThrow().forEach(player::sendMessage);
+        } else {
+            player.sendMessage("Loading...");
+        }
+    }
+}
+```
+
+加载器不要访问实时服务器状态；使用默认 JSON 存储时，仓库调用也应留在全局线程，而数据库后端的仓库调用必须在主线程之外执行。替换文件后请在全局线程调用 `refresh()`。刷新期间会保留上一次成功加载的值，被取代的加载任务不会发布结果，关闭作用域会停止结果投递。
+
+## 验证结果
+
+在界面打开时和关闭后分别修改库存，统计重绘次数。已释放的界面不应再收到通知。
+
+**相关文档** · [信号接口](/docs/api/zero-core/signals) · [结束会话并释放资源](/docs/guides/scopes)

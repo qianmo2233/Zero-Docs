@@ -3,7 +3,7 @@ title: "Paper libraries"
 description: "Check whether the server can resolve Zero before loading the main class."
 ---
 
-This plugin has no commands. Its startup is the test. The local Maven installation used to compile it does not make 0.11.0 available to Paper. Configure a server-accessible repository that serves the exact artifact or choose the shaded tutorial instead.
+This plugin has no commands. Its startup is the test. The local Maven installation used to compile it does not make 0.12.0 available to Paper. Configure a server-accessible repository that serves the exact artifact or choose the shaded tutorial instead.
 
 [Open the project](https://github.com/qianmo2233/Zero/tree/main/examples/zero-demo-libraries)
 
@@ -20,8 +20,8 @@ This plugin has no commands. Its startup is the test. The local Maven installati
 
 | Where | Declaration | What it does |
 | --- | --- | --- |
-| [pom.xml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/pom.xml) | `dev.akinova:zero-paper:0.11.0` with `provided` scope | Supplies the compile-time API. Maven leaves the classes out of the plugin JAR. |
-| [plugin.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.11.0` | Tells Paper to fetch and load the same coordinate before the plugin main class is loaded. |
+| [pom.xml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/pom.xml) | `dev.akinova:zero-paper:0.12.0` with `provided` scope | Supplies the compile-time API. Maven leaves the classes out of the plugin JAR. |
+| [plugin.yml](https://github.com/qianmo2233/Zero/blob/main/examples/zero-demo-libraries/src/main/resources/plugin.yml) | `libraries: - dev.akinova:zero-paper:0.12.0` | Tells Paper to fetch and load the same coordinate before the plugin main class is loaded. |
 
 A local `./mvnw install` satisfies only the first row. Paper's resolver uses its own repository
 configuration and its `libraries/` cache; it does not read your build machine's `~/.m2` repository.
@@ -35,20 +35,20 @@ modes in one plugin.
 ```bash
 ./mvnw -B -ntp install
 ./mvnw -B -ntp -f examples/zero-demo-libraries/pom.xml clean package
-jar tf examples/zero-demo-libraries/target/zero-demo-libraries-0.11.0.jar
+jar tf examples/zero-demo-libraries/target/zero-demo-libraries-0.12.0.jar
 ```
 
 The first command installs the checkout locally so compilation resolves; skip it when
-`dev.akinova:zero-paper:0.11.0` is already available to Maven. In the JAR listing, check that
+`dev.akinova:zero-paper:0.12.0` is already available to Maven. In the JAR listing, check that
 `plugin.yml` and `com/example/zerolibraries/LibrariesDemoPlugin.class` are present and that there are
 **no** `dev/akinova/zero/` entries. A plugin JAR that contains Zero was built in Shade mode; pick one
 loading mode per plugin.
 
-1. Stop the Paper test server and copy only `zero-demo-libraries-0.11.0.jar` into `plugins/`. Keep the
-   standalone `zero-paper-0.11.0.jar` out of `plugins/`; it has no `plugin.yml` and is not a server
+1. Stop the Paper test server and copy only `zero-demo-libraries-0.12.0.jar` into `plugins/`. Keep the
+   standalone `zero-paper-0.12.0.jar` out of `plugins/`; it has no `plugin.yml` and is not a server
    plugin.
 2. Start the server with access to the configured repository and wait for `Done (`. Paper resolves
-   `dev.akinova:zero-paper:0.11.0` before the plugin's main class loads.
+   `dev.akinova:zero-paper:0.12.0` before the plugin's main class loads.
 3. Check the log for `ZeroDemoLibraries` enabling and the Zero activation summary:
 
    ```text
@@ -69,10 +69,10 @@ the POM and the JAR for that coordinate.
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Startup stops while resolving `dev.akinova:zero-paper:0.11.0` | The version is unpublished or unreachable from the server, or the mirror lacks the POM/JAR. | Publish both artifacts to a reachable repository, fix the server mirror, or switch to [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade). |
-| The plugin is missing or disabled with a dependency error | `libraries:` is absent from the deployed `plugin.yml`, or its coordinate differs from the build. | Copy the descriptor from this sample and keep both versions at `0.11.0`. |
+| Startup stops while resolving `dev.akinova:zero-paper:0.12.0` | The version is unpublished or unreachable from the server, or the mirror lacks the POM/JAR. | Publish both artifacts to a reachable repository, fix the server mirror, or switch to [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade). |
+| The plugin is missing or disabled with a dependency error | `libraries:` is absent from the deployed `plugin.yml`, or its coordinate differs from the build. | Copy the descriptor from this sample and keep both versions at `0.12.0`. |
 | `NoClassDefFoundError: dev/akinova/zero/...` after the plugin loads | Zero was not resolved onto the plugin classpath. | Check Paper's log for an earlier resolution error; re-run this sample from a clean server directory. |
-| Zero appears twice or classes clash | The plugin also shades Zero or `zero-paper-0.11.0.jar` is in `plugins/`. | Pick one loading mode and remove the library JAR from `plugins/`. |
+| Zero appears twice or classes clash | The plugin also shades Zero or `zero-paper-0.12.0.jar` is in `plugins/`. | Pick one loading mode and remove the library JAR from `plugins/`. |
 | No commands respond | Expected: this sample registers nothing. | Use [Zero Plain](/docs/examples/plain) or [Zero Demo](/docs/examples/demo) for interactive checks. |
 
 ## Folia and other modes

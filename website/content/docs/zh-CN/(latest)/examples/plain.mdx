@@ -17,20 +17,20 @@ description: "显式注册命令和 YAML 配置，无需扫描包。"
 <Steps>
   <Step title="构建示例并组装本地测试 JAR">
 
-    示例 POM 以 `provided` 作用域声明 `dev.akinova:zero-paper:0.11.0`，没有 Shade 插件，`plugin.yml` 也没有 `libraries` 条目。在仓库根目录使用 JDK 25 的 `jar`：
+    示例 POM 以 `provided` 作用域声明 `dev.akinova:zero-paper:0.12.0`，没有 Shade 插件，`plugin.yml` 也没有 `libraries` 条目。在仓库根目录使用 JDK 25 的 `jar`：
 
     ```bash
     ./mvnw -B -ntp install
     ./mvnw -B -ntp -f examples/zero-plain/pom.xml clean package
     out=examples/zero-plain/target
-    jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.11.0.jar \
+    jar --extract --file zero-distribution/zero-paper/target/zero-paper-0.12.0.jar \
         --dir "$out/zero" dev/akinova/zero
     jar --create --file "$out/zero-plain-local.jar" \
         -C "$out/classes" . -C "$out/zero" dev/akinova/zero -C . LICENSE
     jar tf "$out/zero-plain-local.jar"
     ```
 
-    第一条命令把当前检出安装为本地 `dev.akinova:zero-paper:0.11.0`；若该产物已安装可跳过。确认列表包含 `plugin.yml`、`messages/en.yml`、`com/example/zeroplain/PlainPlugin.class` 和 `dev/akinova/zero/Zero.class`。测试包保留 Zero 的原始包名，请只在自建测试服务器使用。分发插件请使用 [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade)；若想让 Paper 解析 Zero，请查看 [Paper libraries 示例](/docs/examples/libraries)。
+    第一条命令把当前检出安装为本地 `dev.akinova:zero-paper:0.12.0`；若该产物已安装可跳过。确认列表包含 `plugin.yml`、`messages/en.yml`、`com/example/zeroplain/PlainPlugin.class` 和 `dev/akinova/zero/Zero.class`。测试包保留 Zero 的原始包名，请只在自建测试服务器使用。分发插件请使用 [Maven Shade](/docs/getting-started/installation#package-zero-with-maven-shade)；若想让 Paper 解析 Zero，请查看 [Paper libraries 示例](/docs/examples/libraries)。
 
   </Step>
   <Step title="部署并启动服务器">
@@ -96,7 +96,7 @@ zero = Zero.builder(this, PaperPlatform.create(this))
     插件在命令安装前启用失败。查看日志中更早的异常，并确认部署的是 `zero-plain-local.jar`。
   </Accordion>
   <Accordion title="出现 NoClassDefFoundError: dev/akinova/zero/...">
-    部署了精简的 `zero-plain-0.11.0.jar` 或库 JAR。请部署 `zero-plain-local.jar`，必要时按第 1 步重新组装。
+    部署了精简的 `zero-plain-0.12.0.jar` 或库 JAR。请部署 `zero-plain-local.jar`，必要时按第 1 步重新组装。
   </Accordion>
   <Accordion title="出现指向 plain.yml 的 ZERO-2102">
     YAML 值转换失败或违反约束。修正该值，或删除文件以重新生成默认配置。

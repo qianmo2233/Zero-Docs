@@ -1,0 +1,218 @@
+---
+title: "校验并重载 YAML"
+description: "编辑后的值未通过校验时，保留上次可用的配置。"
+---
+
+用一个配置模型管理单次购买上限。字段默认值供首次启动使用，范围校验约束后续编辑。重载失败时记录被拒绝的配置路径，继续使用上一次有效值，日志中省去玩家数据。
+
+## 最小配置
+
+```java
+import dev.akinova.zero.kernel.config.ConfigFile;
+import dev.akinova.zero.kernel.config.ConfigModel;
+import dev.akinova.zero.kernel.config.Entry;
+import dev.akinova.zero.kernel.config.Range;
+
+@ConfigFile("config.yml")
+public final class ShopConfig extends ConfigModel {
+
+    @Entry(path = "shop.enabled", comment = "Enable the shop.")
+    private boolean enabled = true;
+
+    @Entry(path = "shop.max-items", comment = "Maximum items in one purchase.")
+    @Range(min = 1, max = 64)
+    private int maxItems = 16;
+}
+```
+
+首次启动时会生成 `plugins/UltiShop/config.yml`：
+
+```yaml
+shop:
+  # Enable the shop.
+  enabled: true
+  # Maximum items in one purchase.
+  max-items: 16
+```
+
+初始化值用于新文件，注解声明路径、注释和约束。一个配置文件应只有一个所有者，并让 Zero 管理文件内容。
+
+继承 `ConfigModel` 并标注 `@ConfigFile`。注解值是相对插件数据目录的路径：必须以 `.yml` 或 `.yaml` 结尾，不能是绝对路径，也不能逃出插件数据目录。写入时会自动创建缺失的父目录。此类不要再标注 `@Component`。简单默认值可以使用普通具体类和无参构造器。
+
+- 为了让组件能通过构造器注入它，将配置类放在 `ZeroPlugin` 默认扫描包下、添加扫描前缀，或在启用前注册 `builder.config(ShopConfig.class)`。声明的模型会在常规组件初始化之前完成绑定。
+- 偶尔访问且不使用注入时，可以在全局线程调用 `zero.config(ShopConfig.class)`。第一次调用会绑定尚未声明的模型（并运行其 `onBound()`），将其纳入之后的重载，后续调用返回同一模型。首次调用若在非全局线程，会以 `ZERO-5001` 失败。
+
+## 在组件中读取配置
+
+绑定后的模型会注册为 bean，组件可按类型注入：
+
+```java
+@Component
+public final class ShopService {
+    private final ShopConfig config;
+
+    public ShopService(ShopConfig config) {
+        this.config = config;
+    }
+}
+```
+
+非组件代码可以在全局线程调用 `zero.config(ShopConfig.class)`。优先使用注入，这样依赖关系清楚，配置未声明时也会在激活阶段失败。
+
+<Callout type="warn" title="配置模型应保持自包含">
+声明的模型会在常规组件初始化之前构造并绑定。不要在 `@ConfigFile` 模型中注入组件：注入该模型的服务会形成循环，因为模型要到绑定完成后才注册为 bean。`onBound()` 只应处理从文件本身派生的状态。
+</Callout>
+
+## 重载与保存
+
+`ConfigModel` 提供三个操作。绑定、重载和保存都声明为 **GLOBAL** 线程亲和性：应在服务端/全局线程调用。
+
+| 操作 | 行为 |
+| --- | --- |
+| `reload()` | 重读文件、为缺失键追加注释、校验所有字段，成功后一次性替换全部字段；校验错误会抛异常并保留旧快照。首次绑定时运行 `onBound()`，之后的重载运行 `onReload()`。绑定前调用抛出 `IllegalStateException`。 |
+| `save()` | 校验当前字段值，原位替换已有值并为缺失键追加注释。它不会从磁盘重新读取字段，也不会调用 `onReload()`。校验或写入失败会恢复最近一次成功 bind/reload 的快照并抛出异常。绑定前调用抛出 `IllegalStateException`。 |
+| `onReload()` | 每次成功重载后调用；可覆盖以失效或重建基于模型派生的状态。首次绑定不调用（用 `onBound()`）。钩子抛错时新值保持安装；`zero.reload()` 会把它作为失败报告，直接 `reload()` 则把异常抛给调用方。 |
+
+<Callout type="warn" title="save() 会覆盖管理员对模型所拥有路径的修改">
+save 会在现有文档上打补丁，所以未知键和注释会保留，但该模型声明的每条路径都会用当前内存中的字段值重写。如果管理员在磁盘上改过其中某条路径，`save()` 会覆盖该修改。`save()` 也不会调用 `onReload()`。需要采用磁盘修改时请调用 `reload()`；需要缓存或按 key 绑定的计划任务一起更新时请用 `zero.reload()`。保存失败会恢复最近一次成功快照，因此自那之后在内存中做的修改也会丢失。
+</Callout>
+
+<Callout type="info" title="配置 I/O 应在全局线程执行">
+`zero.reload()` 以及未声明模型的首次 `zero.config(...)` 绑定会检查调用线程，非全局线程会以 `ZERO-5001` 失败。直接调用 `model.reload()` 和 `model.save()` 有相同的 `GLOBAL` 契约，但不会自行检查线程，因此异步命令中的保存应通过 `scheduler.sync(...)` 切回。
+</Callout>
+
+`zero.reload()` 在全局线程上依次重载消息目录、所有已绑定配置模型和按 key 绑定的计划任务，并返回 `ReloadReport`：
+
+```java
+ReloadReport report = zero.reload();
+if (!report.successful()) {
+    report.failures().forEach(failure -> sender.sendMessage(failure.format()));
+}
+```
+
+每个模型独立重载：一个模型失败不会阻止其他模型。`configs()` 统计成功重载（含钩子）的模型数；`messageEntries()` 统计当前活动目录中的条目数。
+
+- **校验失败**保留旧字段值，并把带 `file:path` 的诊断加入 `failures()`。失败的绑定不会重写文件。
+- **`onReload()` 抛错**发生在字段安装之后，因此新值保留。Zero 会添加一条位置为模型类名的失败；除非钩子抛出的 `ZeroException` 带有自己的 code，否则 code 为 `ZERO-2102`。
+- **按 key 绑定的计划任务**在模型之后重新解析。提供器失败会保留旧计划，并在报告中加入 `ZERO-4103` 诊断。
+- **消息目录警告**单独以 `ZERO-5004` 记录，不会出现在 `failures()` 中，因此 `successful()` 为 `true` 时日志里仍可能有目录问题。YAML 解析失败会保留旧目录及其条目数；目录缺失会清空目录。见[消息与语言](/docs/guides/messages#when-a-key-is-missing-or-a-template-is-broken)。
+- **直接调用**范围更窄：`model.reload()` 只重载该模型并运行其钩子，`messages.reload()` 只重载消息目录。两者都不会重载其他模型、重新编译命令或重建组件。
+- **线程守卫。** 非全局线程调用 `zero.reload()` 会以 `ZERO-5001` 失败；在激活完成前或 `close()` 之后调用会以 `ZERO-5002` 失败。这些是抛出的异常，不会进入报告。
+
+`onBound()` 在首次绑定时运行一次。声明的启动模型在常规组件初始化前绑定，因此 `onBound()` 抛错会中止激活；通过 `zero.config(...)` 首次绑定的模型则把异常传给调用者。它适用于不依赖其他组件的派生值；需要重载后重建的缓存请放在 `onReload()`。
+
+## 使用 `ConfigConverter` 添加自定义类型
+
+转换器负责把一个解码后的 YAML 值（标量或列表元素）映射为一个 Java 值。假设插件有提供 `parse`、`of` 和十进制 `toString()` 的 `Money` 类型。在 `configure` 或手动 builder 上注册转换器，且要在 `enable()` 前完成：
+
+```java
+builder.converter(Money.class, new ConfigConverter<Money>() {
+    @Override
+    public Money read(Object raw) {
+        return Money.parse(String.valueOf(raw));
+    }
+
+    @Override
+    public Object write(Money value) {
+        return value.toString();
+    }
+});
+```
+
+```java
+@Entry(path = "shop.starting-balance")
+private Money startingBalance = Money.of(100);
+```
+
+```yaml
+shop:
+  starting-balance: "100.00"
+```
+
+转换器既适用于标量字段，也适用于 `List<Money>` 或 `Set<Money>` 的各个元素。`read` 收到 SnakeYAML 解码后的值（`String`、`Boolean`、`Number`、`List` 或 `Map`）；`write` 必须返回 `String`、`Boolean`、`Number` 或这些类型的 `List`。`read` 遇到无效输入时抛出 `IllegalArgumentException`，原因会带 `file:path` 报告为 `ZERO-2102`；返回 `null` 也会导致校验失败；`write` 失败会在 `save()` 校验模型时报告。
+
+转换器按**声明**的字段或元素类型解析，因此为接口注册 converter 后接口/抽象类类型的字段也能工作；运行时类查找只是回退。converter 输出字符串会被加引号，像 `"100.00"` 这样的数字样值在下次重载时仍是字符串。
+
+追加缺失键时也会使用转换器，因此自定义类型可从首次启动起往返读写。一个类型重复注册转换器会立即抛出 `IllegalArgumentException`。
+
+<Callout type="warn" title="管理员的修改会按 YAML 类型传入">
+自定义标量读取的是 YAML 解码值，而不是源文本。`starting-balance: "100.00"` 会以 `String` 进入 `read`，而管理员写的裸 `starting-balance: 100.00` 会以 `Double`（`100.0`）进入。请让 `read` 同时接受两种形态，或向管理员说明该配置需要的引号写法。
+</Callout>
+
+## 多个配置文件
+
+插件可以声明多个 `@ConfigFile`，它们分别绑定并一起重载：
+
+```java
+@ConfigFile("shop.yml")
+public final class ShopConfig extends ConfigModel { ... }
+
+@ConfigFile("messages.yml")
+public final class MessageConfig extends ConfigModel { ... }
+```
+
+每个文件只负责一种关注点。单个庞大模型更难重载、审查，也更容易发生路径冲突。
+
+<Callout type="warn" title="一个文件对应一个模型">
+两个模型可以指向同一个文件，但每个模型只拥有自己声明的路径。如果两者声明同一路径，它们的保存会互相覆盖，最后保存者生效。请为每个模型分配自己的文件，也不要在两个模型中声明同一路径。
+</Callout>
+
+## 在插件中组合使用
+
+以下是独立片段。命令方法放入已经注册的命令类，`zero` 为当前插件实例。实体、服务和配置由调用方提供，示例按 Paper 的执行环境编写。
+
+### 在重载配置后更新派生值 [#case-reload-hooks]
+
+`onBound()` 在首次读取文件后执行一次；`onReload()` 在每次成功重载后执行，此时新值已经写入字段。可用它们重建派生状态，之后命令和组件会注入该模型。
+
+```java
+@ConfigFile("config.yml")
+public final class ShopConfig extends ConfigModel {
+    @Entry(path = "shop.title") private String title = "Shop";
+    @Entry(path = "shop.enabled") private boolean enabled = true;
+    @Entry(path = "shop.cooldown") private int cooldown = 5;
+    @Entry(path = "shop.period") @Range(min = 1) private int period = 200;
+    private Text caption;
+
+    @Override
+    protected void onBound() { refreshCaption(); }
+
+    @Override
+    protected void onReload() { refreshCaption(); }
+
+    private void refreshCaption() { caption = Text.plain(title.strip()); }
+
+    public Text caption() { return caption; }
+    public boolean enabled() { return enabled; }
+    public void enabled(boolean value) { enabled = value; }
+    public int buyCooldown() { return cooldown; }
+    public int restockTicks() { return period; }
+}
+```
+
+文件位于 `plugins/<PluginName>/config.yml`；通过 `builder.config(...)` 声明模型，或扫描其所在包。列表和集合会逐元素转换，文件中缺失的集合会以 YAML 块序列追加。重载校验失败时保留旧值；若 `onReload()` 抛出异常，新值仍会保留，并由重载报告记录失败。
+
+### 重启后保留运行时修改的设置 [#case-save-settings]
+
+绑定后的模型是活对象：通过 setter 修改字段，再调用 `save()` 校验并写入文件。
+
+```java
+ShopConfig config = zero.config(ShopConfig.class);
+config.enabled(false);
+config.save();
+```
+
+`save()` 会校验每个字段、原地替换值（保留注释和未知键）并追加缺失键。校验或写入失败时它会抛出异常，并把字段恢复到上次成功绑定或重载的值，因此被拒绝的修改不会留在内存中。`zero.reload()` 会重新读取所有已绑定模型、重载消息目录并重启键控任务：
+
+```java
+ReloadReport report = zero.reload();
+report.failures().forEach(failure -> zero.logger().warning(failure.format()));
+```
+
+报告会列出配置与定时任务失败；缺失的消息键由消息目录单独记录到日志。
+
+## 验证结果
+
+把示例上限从 16 改成 8 并重载，再试 0。确认第一次修改生效，第二次失败后仍使用 8。重启前把文件改回合法值。
+
+**相关文档** · [配置接口](/docs/api/zero-core/configuration) · [激活与关闭](/docs/concepts/lifecycle) · [从失败中恢复](/docs/troubleshooting/errors)

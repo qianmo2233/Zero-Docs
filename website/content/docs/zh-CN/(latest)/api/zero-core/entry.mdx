@@ -31,6 +31,8 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 | `itemRenderer(ItemRenderer)` | 替换默认渲染器。渲染器会注入组件，并供 UI 后端使用。 |
 | `localeFallback(Locale)` / `localeResolver(LocaleResolver)` | 设置回退语言（默认 `Locale.US`）以及按接收者选择语言的策略（`localeResolver` 为 `@since 0.2.0`）。 |
 | `dataFlushTimeout(Duration)` | 为 `flush()` 和事务提交设置正数超时时间。默认为 5 秒；关闭时同步写入，不受该超时限制。 |
+| `scopedInventories()` / `scopedInventories(InventoryStore)` | 激活前调用一次以开启[背包会话](/docs/guides/scoped-inventories)。存储由 Zero 管理。 |
+| `onInventoryRecoveryFailure(handler)` | 需要先启用背包功能。回调在玩家所属线程运行。 |
 | `recipeExtension(Recipes.Extension)` | 激活前安装配方扩展，例如 `Ultraft.extension()`。 |
 | `dataBackend(DataBackend)` | 选择显式的数据存储工厂，替代平台自带的 JSON 存储（`@since 0.10.0`）。工厂会在激活前收到上下文，在首次访问数据时打开，其存储随实例一起关闭；执行阻塞 I/O 的后端需自行落实线程约定。 |
 | `argument(Class<T>, ArgumentType<T>)` | 注册命令参数类型。 |
@@ -59,6 +61,8 @@ Zero zero = Zero.builder(plugin, PaperPlatform.create(plugin)).enable();
 | `executors()` | `ExecutionService` | global、async、region 与 entity 执行上下文（`@since 0.9.0`）。 |
 | `selection()` | `SelectionService` | 提供实时选择和句柄（`@since 0.6.0`）。 |
 | `signals()` | `SignalScope` | 根信号作用域（`@since 0.7.0`）。 |
+| `inventory(Player)` | `ScopedInventory.Builder` | 在全局线程创建一次性背包请求。 |
+| `retryInventoryRecovery(Player)` | `Execution<Boolean>` | 在全局线程重试[待恢复的背包](/docs/guides/scoped-inventories#recovery)。 |
 | `recipes()` | `Recipes.Registry` | 当前插件的[配方注册表](/docs/guides/recipes)，在全局线程使用。 |
 | `scope()` / `scope(String name)` | `ZeroScope` | 新建顶层资源作用域；名称只是诊断标签，不用于查找（`@since 0.10.0`，要求全局线程）。 |
 | `listener(Class<E>)` | `ZeroListener.Builder<E>` | 临时监听器的构建器；构建可在任意线程，`register()` 要求全局线程（`@since 0.9.0`）。 |

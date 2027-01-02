@@ -10,6 +10,7 @@ export const required = {
   'guides/data/limits': 'zero-database',
   'api/zero-database': 'zero-database',
   'api/zero-database/database': 'zero-database',
+  'guides/machines': 'zero-ultraft',
   'examples/ultraft': 'zero-ultraft',
 };
 export const mixed = {

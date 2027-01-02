@@ -1,0 +1,17 @@
+---
+title: "Upgrades and migration"
+description: "Identify the source version or framework before changing code."
+---
+
+Moving between Zero releases, replacing UltiTools and changing a database schema are three different operations. Start by naming the one you need. Before any data change, restore a backup into a separate test instance.
+
+## Upgrade a plugin
+
+- [Version history](/docs/migration/changes) — Find a change by release and identify the affected plugins.
+- [Upgrade Zero](/docs/migration/upgrade) — Plan an upgrade, test it on a copy and keep a rollback path.
+- [Port an UltiTools module](/docs/migration/ultitools) — Replace one command and its dependencies before moving saved data.
+
+## Change storage
+
+- [Apply a schema migration](/docs/guides/data/migrations) — Create a table on first use and verify that a second run leaves it alone.
+- [Transactions and durability](/docs/guides/data/limits) — Check failure behavior before promising atomic writes.

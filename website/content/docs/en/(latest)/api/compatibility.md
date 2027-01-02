@@ -5,7 +5,7 @@ sectionExtensions:
   optional-database-backends: zero-database
 ---
 
-Before moving a plugin to another server, compare the Java baseline, how the plugin obtains Zero and how data reaches disk. Then check any experimental API you compile against. These guarantees apply to Zero 0.11.0.
+Before moving a plugin to another server, compare the Java baseline, how the plugin obtains Zero and how data reaches disk. Then check any experimental API you compile against. These guarantees apply to Zero 0.12.0.
 
 ## Platform baseline
 

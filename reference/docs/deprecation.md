@@ -1,6 +1,6 @@
 # Deprecation and migration ledger
 
-Status: active. Baseline: `0.11.0`.
+Status: active. Baseline: `0.12.0`.
 
 `0.x` releases are experimental, but a public type is still never removed without a changelog entry
 and a replacement. From 1.0, removal requires `@Deprecated(forRemoval = true)`, a replacement API, a
@@ -239,3 +239,17 @@ through [GitHub Releases](https://github.com/qianmo2233/Zero/releases/tag/0.11.0
 - No public type may be removed without a replacement and one minor of overlap.
 - The deprecation ledger is checked against the API index during release review.
 - Update the [migration table](https://qianmo2233.github.io/Zero-Docs/docs/migration/ultitools/) in Zero-Docs alongside public API changes.
+
+## 0.12.0 machine permissions and scoped inventories
+
+- **Behavior change.** Ultraft previously allowed automation for ordinary recipes by default.
+  Review all machines, including timed stations. Add `.automation(m -> {})` where common checks
+  are sufficient, or enforce a device permission in that branch. Player-only conditions and
+  outputs require an explicit branch. A binding selects a recipe without granting permission.
+  Test both allowed and denied inputs. Core native recipes are unaffected.
+- **Opt-in API.** Existing plugins need no inventory changes. To enable sessions, configure
+  `scopedInventories()` before activation and keep the plugin name and storage namespace stable.
+  Close sessions, wait for `closed()` and back up player data together with inventory records
+  before a downgrade. Custom platforms inherit a default method that rejects unsupported use.
+- No public type was removed. Recompile with the same version of all three artifacts you use.
+  See the [0.12.0 release notes](releases/0.12.0.md).

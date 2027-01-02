@@ -1,0 +1,100 @@
+---
+title: "Connect an adapter"
+description: "Choose a builder extension or an explicit platform port."
+---
+
+A custom argument parser needs a registration. Replacing event delivery needs a platform contract. Find the smallest integration surface before introducing another implementation.
+
+## Builder extensions
+
+Register these before `enable()`, or in `ZeroPlugin.configure(...)`. Each hook replaces one policy
+and leaves the shipped adapters in place.
+
+| Change | Registration | Notes |
+| --- | --- | --- |
+| Item rendering | `builder.itemRenderer(renderer)` | Used by injected components and the UI backend; bypasses `Platform.items(messages, marker)`. |
+| Configuration scalar conversion | `builder.converter(Type.class, converter)` | Takes precedence over the built-in table and applies to `List<T>`/`Set<T>` elements. |
+| Custom argument parsing | `builder.argument(Type.class, argumentType)` | One parser per type; a duplicate throws `IllegalArgumentException`. |
+| Named tab-completion suggestions | `builder.suggestion("key", provider)` | Keys match `[a-z0-9_.-]+`; duplicates throw. Used by `@Arg(suggest = "...")`. |
+| Cooldown in seconds | `builder.cooldown("key", supplier)` | Read on each cooldown check, so values read from configuration apply after `reload()`. |
+| Scheduled period or delay in ticks | `builder.scheduleTicks("key", zero -> ticks)` | Used by `@Scheduled(periodKey = ..., delayKey = ...)`; called at startup and on `reload()`. |
+| Per-recipient locale | `builder.localeResolver(resolver)` | Replaces the default client-locale lookup. |
+| Fallback locale | `builder.localeFallback(locale)` | Defaults to `Locale.US`; used when the audience has no locale. |
+| Data backend | `builder.dataBackend(backend)` | Selects a `DataBackend`; replaces `Platform.dataStore(...)`. See [Zero Database](/docs/guides/data/backends). |
+| Catalog and data directories | `builder.messages(dir)`, `builder.data(dir)` | Relative to the plugin data folder; defaults are `messages` and `data`. |
+| JSON write timeout | `builder.dataFlushTimeout(timeout)` | Defaults to five seconds; must be positive. |
+
+For example, a route with `@Arg(value = "category", suggest = "shop.categories")` can suggest only
+the categories visible to that sender.
+
+```java
+builder.suggestion("shop.categories", (sender, prefix) ->
+        List.of("food", "tools", "blocks").stream()
+                .filter(name -> sender.hasPermission("shop.category." + name))
+                .filter(name -> name.regionMatches(true, 0, prefix, 0, prefix.length()))
+                .toList());
+```
+
+The handler must still check access for a typed category. Suggestions only affect completion.
+
+For a custom item renderer, override both `render(spec)` and `render(spec, viewer)` if it needs the
+viewer's locale; the default second overload delegates to the first. Keep the plugin's `ItemMarker`
+when you render through `Items` so `Items.read` and viewer renders can recover the snapshot.
+
+## Platform ports
+
+A [custom platform](/docs/guides/platforms) supplies one adapter for each port. Packages below are
+relative to `dev.akinova.zero`. The shipped Paper and Folia platforms implement all nine; a new
+server family must implement or adapt all of them. The linked API reference pages cover the public
+contracts; the table names the methods you must implement.
+
+| Contract (package) | Methods your adapter implements | Rules to honour |
+| --- | --- | --- |
+| [`Platform`](/docs/api/zero-core/entry) (`api.entry`) | Every factory below plus `close()` | One instance per `Zero`; create adapters on demand; make `close()` idempotent and safe when only some ports were created. Close the selection and execution services and the scheduler there. The runtime closes an `AutoCloseable` execution service as a safety net. |
+| [`RuntimeBackend`](/docs/api/zero-core/runtime) (`kernel.runtime.spi`) | `logger()`, `isGlobalThread()`, `schedule(delayTicks, periodTicks, async, action)`, `registerListener(Object)`, `unregisterListener(Object)` | `isGlobalThread()` drives every lifecycle check. On Folia it must accept the activation thread that created the platform, the global tick thread and any thread while the server is stopping. `schedule` queues work; `periodTicks <= 0` means one run; ticks are 20 per second; the shipped backends reject negative delays and periods. Never run the action inline. Validate the listener object against your host's listener type. |
+| [`TextBackend`](/docs/api/zero-core/messages) (`kernel.text.spi`) | `load(Path, Locale)`, `messageCount()`, `render(Text, List<Arg>, Locale)`; optionally `hasMessage(String[, Locale])` | `load` runs during activation and `zero.reload()` on the calling thread and reads only catalog files. A missing directory produces an empty catalog and a warning; a malformed file keeps the previous catalog. `render` falls back through the locale chain, renders a missing key as the key itself and never throws. Override `hasMessage` if `Messages.has` should inspect your catalog; the default reports `false`. |
+| [`ItemRenderer`](/docs/api/zero-core/items) (`api.item.spi`) | `render(ItemSpec)` and optionally `render(ItemSpec, Audience)` | Return a non-null stack. Keep the plugin's `ItemMarker` if `Items.read` should recover the snapshot. Override the viewer overload for per-viewer text. `Platform.items(messages, marker)` receives the plugin marker; a configured `builder.itemRenderer(...)` bypasses it. |
+| [`UiBackend`](/docs/api/zero-core/ui) (`api.ui.spi`) | `open`, `close`, `notice`, `confirm`, `form`; override `update`, `isOpen`, `current`, `shutdown` as needed | Owns the UI listener and sessions. First creation runs on the global thread; menu and dialog calls follow the host's UI ownership (main thread on Paper, the player's region on Folia). The default `update` closes and reopens; override it to refresh in place when the menu size is unchanged. `shutdown()` is called during `Zero.close()`. When a backend cannot show a dialog (no dialog registry, for example under MockBukkit), fail with `ZERO-5008` instead of leaking a server exception. |
+| [`DataStore`](/docs/api/zero-core/data) (`kernel.data`) | `repository(Class)`, `transaction()`, `flush()`, `close()`; nested `Transaction` with `commit()`, `rollback()`, `close()` | Zero owns the store and closes it at shutdown. `transaction(Consumer)` and `transactionReturning` are defaults built on `transaction()`. The contract declares repository calls and transactions `GLOBAL`; a blocking backend supplied through `DataBackend` must reject the global thread with `ZERO-3107` and require `zero.executors().async()`. `flush()` supports transaction commit; make `close()` idempotent. |
+| [`CommandInstaller`](/docs/api/zero-core/commands) (`api.command.spi`) | `install(List)`, `register(Object)`, `uninstallAll()`, nested `Registration.unregister()` | Compile and validate declarations. Install activation commands as one group and roll back your own registrations on failure. `install` is one-shot; `register` installs one scoped command into the same namespace and returns its own removal handle; `uninstallAll` removes everything and closes the installer (`ZERO-1201` afterwards). Refresh online command trees on install, register and removal. All methods require the global thread. `register` is required since 0.10.0; a 0.9.x installer needs it added. |
+| [`ConfigBinder`](/docs/api/zero-core/configuration) (`api.config.spi`) | `bind(ConfigModel, Class)` | Bind the model to its `@ConfigFile` file, creating missing keys with declared comments and leaving unknown keys intact. Call `ConfigModel#completeBinding()` after fields are installed so `onBound()` runs exactly once. Runs on the global thread; declared models bind before components and on-demand models on the first `zero.config(T)`. |
+| [`ListenerRegistrar`](/docs/api/zero-core/runtime) (`api.runtime.spi`) | `register(Class<? extends Event>, EventPriority, boolean, Consumer<Event>)` returning `Registration`; `Registration.unregister()` | Register one callback for one event type; removing a registration must not remove another. `register` requires the global thread; the handle may be removed from any thread and is idempotent. The runtime removes remaining temporary listeners before `Platform.close()`. This is the ninth port. |
+
+### Platform-owned services and extension points
+
+These are not additional ports: the platform implements them directly and exposes them through
+`Platform`, or Zero exposes them as an extension point.
+
+| Contract (package) | Supplied by | Rules |
+| --- | --- | --- |
+| [`Scheduler`](/docs/api/zero-core/runtime) (`api.runtime`) | `Platform.scheduler()`, bound to the runtime backend | `sync`, `runLater`, `runRepeating`, `runAsync`, `runAsyncRepeating`. Actions are never invoked inline during registration. A repeating action must observe its own cancelled handle on each tick. Tasks belong to the `Zero` instance and are cancelled on close. |
+| [`SelectionService`](/docs/api/zero-core/selection) (`api.runtime.selection`) | `Platform.selection()` | Live queries; terminal operations require the global thread. `snapshot()` freezes membership and `first()` freezes zero or one reference. Handle access and `Handle#execute` require the global thread or the target's owning region. Factories may run on any thread. |
+| [`ExecutionService`](/docs/api/zero-core/execution) (`api.runtime.execution`) | `Platform.execution()` | `global()`, `async()`, `region(Location)`, `region(World, int, int)`, `entity(Entity)`; `Executor.execute` and `executeLater` queue, `submit` returns a non-blocking `Execution`. The platform owns the service and must close it inside `Platform.close()` before the scheduler. |
+| [`DataBackend`](/docs/api/zero-core/data) (`kernel.data.spi`) | Extension point, not a port: `ZeroBuilder.dataBackend(...)` | `attach(DataBackendContext)` (optional) and `open(context)`. `open` runs once on the global thread, must be cheap and must not block; return a `DataStore` that Zero owns and closes. A blocking backend calls `DataBackendContext#requireOffServerThread(...)` before acquiring a connection; it rejects the global thread with `ZERO-3107` and documents `zero.executors().async()`. The `zero-database` backends are implementations of this hook. |
+
+## Integrator checklist
+
+- **Preserve the thread contract of every method.** Keep the first creation of server-bound state on
+  the global thread, and make `RuntimeBackend.isGlobalThread()` agree with the host's activation,
+  global and shutdown contexts. Activation, `reload()`, `close()` and the first UI or store creation
+  depend on it.
+- **Own resource lifetimes explicitly.** Implement `uninstallAll()`, `shutdown()` or `close()` where
+  the port defines one, close the execution service before the scheduler, and release resources that
+  belong to the platform. Zero has no general close callback for an arbitrary `ItemRenderer` or
+  `TextBackend`.
+- **Forward every factory argument.** Pass provider maps to `commands`, converters to `config`, the
+  directory and flush timeout to `dataStore`, the plugin marker to `items`, and the messages and
+  renderer to `ui`. Dropping or hard-coding a table silently changes plugin behavior.
+- **Use the public interfaces as the test boundary.** Test rendering or conversion directly, then
+  run activation, failure and shutdown tests with a plugin host. A failed activation must release
+  locks and close the platform once; see [Custom platforms](/docs/guides/platforms).
+- **Use published distribution artifacts in a consumer project.** Internal Maven modules and
+  `.internal` packages are implementation details. Adding a method to a port breaks every custom
+  implementation: `CommandInstaller.register(Object)` is required since 0.10.0, and every custom
+  platform must return a `ListenerRegistrar`.
+
+## Check the result
+
+Exercise the replacement and one unchanged operation. Confirm that the default adapter still handles the latter.
+
+**Related pages** · [Wrap a platform](/docs/guides/platforms) · [Test a plugin](/docs/guides/testing)

@@ -1,0 +1,196 @@
+---
+title: "Test a plugin"
+description: "Separate fast Java tests from behavior requiring a live server."
+---
+
+Begin with the smallest observable failure. A price calculation needs no server. A command registration needs an activated plugin. A region callback needs a server that actually owns the region.
+
+## Unit-test pure values and services
+
+Many Zero values do not need a server or a plugin instance. `Text`, `Ticks`, `Query`, `ItemSpec`
+builders and converters can be constructed and asserted in a plain JUnit test. A `SignalScope` can
+be created with a permissive thread guard and a failure handler:
+
+```java
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.akinova.zero.api.runtime.signal.ReadOnlySignal;
+import dev.akinova.zero.api.runtime.signal.Signal;
+import dev.akinova.zero.api.runtime.signal.SignalScope;
+
+class StockSignalTest {
+    @Test
+    void labelFollowsTheStockValue() {
+        SignalScope signals = SignalScope.create(
+                () -> true,
+                failure -> { throw new AssertionError("signal failed", failure); });
+        try {
+            Signal<Integer> stock = signals.state(2);
+            ReadOnlySignal<String> label =
+                    signals.computed(ref -> ref.watch(stock) + " left");
+
+            assertThat(label.get()).isEqualTo("2 left");
+            stock.set(0);
+            assertThat(label.get()).isEqualTo("0 left");
+        } finally {
+            signals.close();
+        }
+    }
+}
+```
+
+Inject your services through constructors so a test can pass a fake repository or message facade.
+Static registries are not needed, and a component that only holds plain Java state is easy to test
+without MockBukkit. Use [custom platforms](/docs/guides/platforms) or a delegating
+`UiBackend`/`ItemRenderer` when a test needs to substitute a platform port.
+
+## Load a plugin with MockBukkit
+
+MockBukkit runs a Paper API implementation in-process. Add the test dependency that matches the
+Paper baseline (see [requirements](/docs/getting-started/requirements)):
+
+```xml
+<dependency>
+  <groupId>org.mockbukkit.mockbukkit</groupId>
+  <artifactId>mockbukkit-v26.3</artifactId>
+  <version>4.134.0</version>
+  <scope>test</scope>
+</dependency>
+```
+
+A test plugin class extends `ZeroPlugin`. Keep it non-final and public so the test host can load it,
+and override `configure` when the test classes live outside the scanned package. The default scan
+reads the plugin's class directory, so test-package components can be discovered like production
+ones.
+
+```java
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.akinova.zero.ZeroBuilder;
+import dev.akinova.zero.platform.paper.ZeroPlugin;
+import org.bukkit.command.Command;
+import org.bukkit.plugin.PluginDescriptionFile;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.MockBukkit;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+
+class ShopCommandTest {
+    private ServerMock server;
+    private TestPlugin plugin;
+
+    @BeforeEach
+    void setUp() {
+        ShopService.BUYS.clear();
+        server = MockBukkit.mock();
+        plugin = MockBukkit.loadWith(
+                TestPlugin.class,
+                new PluginDescriptionFile("ZeroShopTest", "1.0.0", TestPlugin.class.getName()));
+    }
+
+    @AfterEach
+    void tearDown() {
+        server.getPluginManager().disablePlugin(plugin);
+        MockBukkit.unmock();
+    }
+
+    @Test
+    void buyRouteBindsThePlayerAndAmount() {
+        PlayerMock alex = server.addPlayer("Alex");
+        Command shop = server.getCommandMap().getCommand("shop");
+        assertThat(shop).isNotNull();
+
+        shop.execute(alex, "shop", new String[] {"buy", "DIAMOND", "2"});
+
+        assertThat(ShopService.BUYS).containsExactly("Alex:DIAMOND:2");
+    }
+
+    public static class TestPlugin extends ZeroPlugin {
+        @Override
+        protected void configure(ZeroBuilder builder) {
+            builder.scan("com.example.shop");
+        }
+    }
+}
+```
+
+The test package contains `ShopCommand` and `ShopService`, matching the scan prefix. `TestPlugin`
+is public and non-final; `@BeforeEach` creates a fresh mock server and enables the plugin, and
+`@AfterEach` disables it so `Zero.close()` runs before `MockBukkit.unmock()`.
+`ShopService.BUYS` is a test-only recorder; `ShopCommand` and `ShopService` are the ordinary
+production classes from your plugin.
+
+<Files>
+  <Folder name="src/test/java/com/example/shop" defaultOpen>
+    <File name="ShopCommand.java" />
+    <File name="ShopService.java" />
+    <File name="ShopCommandTest.java" />
+  </Folder>
+</Files>
+
+### Drive the lifecycle
+
+Use the same host for startup, reload and shutdown checks:
+
+- **Commands** — `server.executeConsole("shop", "buy", "DIAMOND")` returns a result with
+  `hasSucceeded()`. For player senders, resolve the command from `server.getCommandMap()` and call
+  `execute(player, label, args)`, as shown above. Tab completion is available through
+  `Command#tabComplete`.
+- **Events** — create players with `server.addPlayer("Alex")` and fire events with
+  `server.getPluginManager().callEvent(new PlayerJoinEvent(player, Component.text("joined")))`.
+- **Scheduled work** — advance the mock scheduler with `server.getScheduler().performTicks(20)`.
+  Remember that a `@Scheduled` or signal effect only runs when the host ticks.
+- **Player caches and quit** — call `server.getPluginManager().callEvent(new PlayerQuitEvent(...))`
+  or disable the plugin and assert that `@PreDestroy`, `@PlayerCache` cleanup and scope cleanup ran.
+- **Reload and config** — write a temporary file under `plugin.getDataFolder()`, call
+  `zero.reload()` or `model.reload()`, and assert the report, the previous values after a failed
+  validation, and the file contents after `save()`.
+- **Rendered text** — assert pure `Text`/`Messages` rendering with
+  `PlainTextComponentSerializer.plainText().serialize(...)`; the [messages guide](/docs/guides/messages)
+  shows the catalog setup.
+
+>A `Zero` instance is single-use and owns a data directory lock. Close or disable one plugin
+>before loading the next in the same test, and give each test its own mock server.
+
+## Test the failure paths too
+
+A failing activation, a failed reload and a closed instance are normal paths:
+
+- Enable a builder with an invalid declaration and assert that the aggregated `ZeroException`
+  carries diagnostic codes and locations.
+- Fail a constructor or `@PostConstruct` after one component was created, then verify that the
+  earlier component's `@PreDestroy` ran and the data directory lock was released.
+- Call `zero.close()` twice and use the instance afterwards; operations must fail with
+  `ZERO-5002`, while a second close stays harmless.
+- Off-thread calls to global-thread operations should report `ZERO-5001`; test them with a plain
+  worker thread or the guard from a custom runtime.
+
+See [errors and diagnostics](/docs/troubleshooting/errors) for the code catalog and [lifecycle](/docs/concepts/lifecycle)
+for the startup and rollback order.
+
+[Commands](/docs/guides/commands) · [Configuration](/docs/guides/configuration) · [Scheduling](/docs/guides/scheduling) ·
+[Listeners](/docs/guides/listeners) ·
+[Test your adapter](/docs/guides/platforms#test-the-adapter)
+
+## Know what the test host does not cover
+
+- **Paper dialogs.** `Notice`, `Confirm` and `Form` need Paper's dialog registry. On MockBukkit or
+  another host without it, a dialog call fails with `ZERO-5008`. Unit-test form values and callback
+  logic, and use a custom `Platform` with a fake `UiBackend` for session tests, or run the dialog
+  path on a real Paper server. See [custom platforms](/docs/guides/platforms).
+- **Folia regions.** A mock server has one thread and does not model region ownership, entity
+  retirement or the shutdown thread. Exercise region and entity work on a real Folia build and
+  follow [Folia and regions](/docs/guides/folia).
+- **Client rendering.** Menu clicks, item tooltips and form input arrive from a real client.
+  Automated tests can verify server state and callbacks, not the rendered client UI.
+- **Class loading.** Shade relocation, Paper `libraries` resolution and plugin loader behavior only
+  appear in a real server start. Use the [real-server smoke checks](/docs/api/capacity)
+  and the [first-run troubleshooting](/docs/troubleshooting/first-run) checklist.
+
+## Check the result
+
+Record what you ran and where. For a command, include a valid invocation and a rejected one. Compare the message, absence of a side effect and any diagnostic code.
+
+**Related pages** · [Recover from a failure](/docs/troubleshooting/errors) · [Zero Demo](/docs/examples/demo)

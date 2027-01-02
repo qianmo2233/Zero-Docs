@@ -162,6 +162,20 @@ JSON 解析器把文档嵌套限制在 64 层、输入限制在 1 MiB；编码�
 
 `zero.items()` 返回的平台渲染器会解析目录键（无查看者时使用回退语言，有查看者时使用查看者语言），并在两个重载中都使用插件作用域标记。可用 `builder.itemRenderer(renderer)` 或自定义 `Platform` 替换渲染器。渲染器还会注入组件，并被 UI 后端用于渲染按钮图标。自定义渲染器若不保存相同的标记与 JSON 快照，`Items.read` 将返回空。
 
+## 作用域背包 [#inventories]
+
+从 0.12.0 起，在激活前调用 `ZeroBuilder.scopedInventories()` 或注入 `InventoryStore`。自定义平台可实现 `Platform.scopedInventories(...)`，返回 `ScopedInventory.Backend`。默认实现会拒绝不支持的请求。
+
+| 接口 | 约定 |
+| --- | --- |
+| `zero.inventory(player)` | 在全局线程使用一次性构建器，选择 `temporary()` 或 `persistent(key)`，再用同一个 Zero 实例的有效作用域调用 `open(scope)`。键不能为空白，最多 256 个字符，同一玩家不能同时打开两个同名背包。 |
+| `includeEnderChest()` / `includeExperience()` | 两项可选组件分别记录归属。同一个键每次选择的组件应一致。 |
+| `initial(Consumer<ScopedInventory.Loadout>)` | 只在创建新内容时调用，在玩家所属线程运行。储物槽编号为 0–35。传入的物品会被复制。请勿保留初始化对象。 |
+| `ready()` / `closed()` | 返回 `Execution<ScopedInventory>`。操作当前物品前检查 `isCurrent()`。会话句柄的方法可跨线程调用。`close()` 只请求一次移除，随即返回。 |
+| `ScopedInventory.RecoveryFailure` | 回调期间提供玩家、恢复 ID 和异常原因。调用 `takeOver()` 后仍保留会话锁。 |
+
+`InventoryStore.Entry` 保存正修订号、操作 UUID 和不透明内容。需要在托管工作线程上实现一致读取和原子 `compareAndSet`。只有记录不存在时预期修订号才为零，每次写入递增一。确认冲突时返回 false，结果不明时抛出异常。Zero 会在重试前核对操作 ID 和记录。关闭操作必须幂等且不能阻塞线程。参阅[恢复与备份](/docs/guides/scoped-inventories#recovery)。
+
 ## 原版合成配方 [#recipes]
 
 `Recipes` 和 `@RegisterRecipe` 从 0.11.0 起随 `zero-paper` 提供。在托管组件中返回 `Recipes.Spec`，或在全局线程调用
@@ -170,7 +184,14 @@ JSON 解析器把文档嵌套限制在 64 层、输入限制在 1 MiB；编码�
 ### 自定义消耗与产物 [#ultraft]
 
 如需每个槽位独立消耗、保留工具或动态产物，添加同版本的 `zero-ultraft`，启用前调用
-`builder.recipeExtension(Ultraft.extension())`。依赖玩家的规则必须显式声明自动化分支才能用于机器。详见[自定义配方与工作站示例](/docs/guides/recipes)。
+`builder.recipeExtension(Ultraft.extension())`。从 0.12.0 起，自动合成默认关闭。`automation(...)` 和 `denyAutomation()` 会替换前一次机器分支设置。使用 `requirePlayer` 或 `playerResult` 的配方不能继承设备的自动化许可。
+
+需要运行时绑定时，改为注册一个 `Ultraft.machines()` 实例。激活前配置 `modelResolver` 和 `idResolver`，两者都接收位置和 `Pdc.View`。型号解析器返回 null 表示普通设备，ID 解析器返回 null 时会生成并持久化 UUID。自定义 ID 必须唯一、稳定、非空白且不含换行。
+
+- 回调中先检查 `ctx.automated()`，再读取 `machine()`、`machineType()`、`machineModel()`（可选）、`machineLocation()`（副本）或 `recipeKey()`。
+- 首次注册 Ultraft 配方后，在已加载设备的所属区域线程调用 `machineId`、`bindings`、`bind` 和 `unbind`。运行时关联存入方块 PDC 的插件命名空间。`bindings` 返回只读快照，包含暂停的键，排除声明式绑定。重新注册同键配方后按新规则校验。永久移除关联请显式解绑。
+
+[设备选择与授权](/docs/guides/machines) · [工作站示例](/docs/guides/recipes)
 
 ## 说明
 

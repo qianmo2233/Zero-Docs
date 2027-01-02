@@ -1,0 +1,282 @@
+---
+title: "Validate and reload YAML"
+description: "Keep a working configuration when an edited value fails validation."
+---
+
+Set a purchase limit in one model. Use a field default for first start and a range for later edits. A failed reload is easiest to diagnose if you log the rejected path and continue serving the last valid value. Keep any player data out of that log.
+
+## The smallest configuration
+
+```java
+import dev.akinova.zero.kernel.config.ConfigFile;
+import dev.akinova.zero.kernel.config.ConfigModel;
+import dev.akinova.zero.kernel.config.Entry;
+import dev.akinova.zero.kernel.config.Range;
+
+@ConfigFile("config.yml")
+public final class ShopConfig extends ConfigModel {
+
+    @Entry(path = "shop.enabled", comment = "Enable the shop.")
+    private boolean enabled = true;
+
+    @Entry(path = "shop.max-items", comment = "Maximum items in one purchase.")
+    @Range(min = 1, max = 64)
+    private int maxItems = 16;
+}
+```
+
+On first start the binder creates `plugins/UltiShop/config.yml`:
+
+```yaml
+shop:
+  # Enable the shop.
+  enabled: true
+  # Maximum items in one purchase.
+  max-items: 16
+```
+
+Initializers supply values for a new file. Annotations supply paths, comments and constraints.
+Use one owner for this file and let Zero manage its contents.
+
+Extend `ConfigModel` and mark the class with `@ConfigFile`. The annotation value is a path relative
+to the plugin data folder: it must end in `.yml` or `.yaml` and must not be absolute or escape the
+plugin data folder. Missing parent directories are created when the binder writes. Keep `@Component` off this
+class. Use an ordinary concrete class with a no-argument constructor for simple defaults.
+
+- So that components can constructor-inject it, place it under the default scan prefix of
+  `ZeroPlugin`, add a scan prefix, or register `builder.config(ShopConfig.class)` before enabling.
+  Declared models bind before the regular component initialization pass.
+- For an occasional lookup without injection, call `zero.config(ShopConfig.class)` on the
+  global thread. Zero binds an undeclared model on the first call (running its `onBound()`),
+  includes it in future reloads and returns the same model on later lookups. An off-thread first
+  call fails with `ZERO-5001`.
+
+## Reading config in components
+
+The bound model is registered as a bean, so a component can inject it by type:
+
+```java
+@Component
+public final class ShopService {
+    private final ShopConfig config;
+
+    public ShopService(ShopConfig config) {
+        this.config = config;
+    }
+}
+```
+
+Code without a component can use `zero.config(ShopConfig.class)` on the global thread. Prefer
+injection: it makes the dependency explicit and fails activation if the config was never declared.
+
+<Callout type="warn" title="Keep config models self-contained">
+Declared models are constructed and bound before the regular component initialization pass. Avoid
+injecting components into a `@ConfigFile` model: a service that injects the model would create a
+cycle, because the model is not registered as a bean until after it binds. Use `onBound()` only for
+state derived from the file itself.
+</Callout>
+
+## Reload and save
+
+`ConfigModel` exposes three operations. Binding, reload and save are documented with **GLOBAL**
+thread affinity: call them on the server/global thread.
+
+| Operation | What it does |
+| --- | --- |
+| `reload()` | Re-reads the file, appends missing keys with comments, validates every field and swaps all fields on success. A validation error throws and keeps the previous snapshot. Runs `onBound()` on the first bind and `onReload()` after later reloads. Before binding it throws `IllegalStateException`. |
+| `save()` | Validates the current field values, replaces existing values in place and appends missing keys with comments. It does not reload fields from disk and does not call `onReload()`. A validation or write failure restores the last successful bind/reload snapshot and throws. Before binding it throws `IllegalStateException`. |
+| `onReload()` | Hook called after every successful reload; override it to invalidate or rebuild state derived from the model. It is not called on the initial bind (use `onBound()`). A throwing hook leaves the new values installed; `zero.reload()` reports it as a failure, while a direct `reload()` propagates the exception to the caller. |
+
+<Callout type="warn" title="save() overwrites operator edits to the paths it owns">
+A save patches the existing document, so unknown keys and comments survive, but every path declared
+by this model is rewritten from the fields currently in memory. If an operator edited one of those
+paths on disk, `save()` replaces that edit. `save()` also skips `onReload()`. Call `reload()` to
+adopt disk changes, and use `zero.reload()` when caches or key-bound schedules must follow. A failed
+save restores the last successful snapshot, so in-memory edits made since that bind are lost with it.
+</Callout>
+
+<Callout type="info" title="Config I/O belongs on the global thread">
+`zero.reload()` and the first `zero.config(...)` binding for an undiscovered model check the calling
+thread and fail with `ZERO-5001` off the global thread. Direct `model.reload()` and `model.save()`
+have the same documented `GLOBAL` contract but do not check the thread themselves, so move an async
+command's save through `scheduler.sync(...)`.
+</Callout>
+
+`zero.reload()` runs on the global thread and reloads, in order: the message catalog, every bound
+configuration model and key-bound schedules. It returns a `ReloadReport`:
+
+```java
+ReloadReport report = zero.reload();
+if (!report.successful()) {
+    report.failures().forEach(failure -> sender.sendMessage(failure.format()));
+}
+```
+
+Each model reloads independently: a failing model does not stop the others. `configs()` counts models
+that reloaded successfully, including their hooks; `messageEntries()` counts entries in the active
+catalog.
+
+- **Validation failures** keep the previous field values and add `file:path` diagnostics to
+  `failures()`. The file is not rewritten for a failed bind.
+- **A throwing `onReload()`** runs after installation, so the new values remain in place. Zero adds
+  a failure located at the model class name; the code is `ZERO-2102` unless the hook threw a
+  `ZeroException` with its own code.
+- **Key-bound schedules** re-resolve after the models. A failing provider keeps the previous schedule
+  and adds a `ZERO-4103` diagnostic to the report.
+- **Catalog warnings** are logged separately as `ZERO-5004` and never appear in `failures()`, so
+  `successful()` can be `true` while the log reports catalog problems. A malformed catalog keeps the
+  previous catalog and its entry count; a missing directory clears it. See
+  [Messages and locales](/docs/guides/messages#when-a-key-is-missing-or-a-template-is-broken).
+- **Direct calls** are narrower: `model.reload()` reloads only that model and runs its hook, and
+  `messages.reload()` reloads only the catalogs. Neither reloads other models, recompiles commands or
+  rebuilds components.
+- **Thread guards.** `zero.reload()` off the global thread fails with `ZERO-5001`; before activation
+  completes or after `close()` it fails with `ZERO-5002`. Those are thrown exceptions, not report
+  failures.
+
+`onBound()` runs once when the model is first bound. Declared startup models bind before regular
+components initialize, so a throwing `onBound()` aborts activation; a model first bound through
+`zero.config(...)` propagates the failure to that caller. Use it for derived values that do not
+depend on other components; use `onReload()` for caches that must be rebuilt after a reload.
+
+## Custom types with `ConfigConverter`
+
+A converter maps one decoded YAML value (a scalar or a list element) to one Java value. Assume your
+plugin defines a `Money` type with `parse`, `of` and a decimal `toString()`. Register the converter
+in `configure` or on the manual builder before `enable()`.
+
+```java
+builder.converter(Money.class, new ConfigConverter<Money>() {
+    @Override
+    public Money read(Object raw) {
+        return Money.parse(String.valueOf(raw));
+    }
+
+    @Override
+    public Object write(Money value) {
+        return value.toString();
+    }
+});
+```
+
+```java
+@Entry(path = "shop.starting-balance")
+private Money startingBalance = Money.of(100);
+```
+
+```yaml
+shop:
+  starting-balance: "100.00"
+```
+
+The converter is used for a scalar field and for each element of `List<Money>`/`Set<Money>`.
+`read` receives the value as decoded by SnakeYAML (a `String`, `Boolean`, `Number`, `List` or `Map`);
+`write` must return a `String`, `Boolean`, `Number` or `List` of these. Reject invalid input with
+`IllegalArgumentException` in `read`; the reason is reported at `file:path` as `ZERO-2102`. Returning
+`null` also fails validation, and a `write` failure is reported when `save()` validates the model.
+
+The converter is resolved by the **declared** field or element type, so an interface- or
+abstract-class-typed field works when a converter is registered for that interface; a runtime-class
+lookup is only a fallback. Converter string output is written quoted, so a numeric-looking value
+such as `"100.00"` stays a string on the next reload.
+
+Converters also apply when a missing key is appended, so a custom type round-trips from the first
+start. Registering a second converter for one type throws `IllegalArgumentException` immediately.
+
+<Callout type="warn" title="Operator edits arrive as YAML types">
+A custom scalar is read from the YAML value, not from its source text. `starting-balance: "100.00"`
+reaches `read` as a `String`, while an operator's unquoted `starting-balance: 100.00` reaches it as
+a `Double` (`100.0`). Either make `read` accept both shapes or document the quoting your converter
+needs.
+</Callout>
+
+## Multiple files
+
+A plugin may declare several `@ConfigFile` classes. They bind independently and reload together:
+
+```java
+@ConfigFile("shop.yml")
+public final class ShopConfig extends ConfigModel { ... }
+
+@ConfigFile("messages.yml")
+public final class MessageConfig extends ConfigModel { ... }
+```
+
+Keep one concern per file. A single large model is harder to reload, harder to review and more likely
+to collide on a path.
+
+<Callout type="warn" title="One model per file">
+Two models can point at the same file, but each owns only the paths it declares. If both declare a
+path, their saves overwrite each other and the last save wins. Give each model its own file, and do
+not declare the same path in two models.
+</Callout>
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### React after a configuration reload [#case-reload-hooks]
+
+`onBound()` runs once after the first file read; `onReload()` runs after every successful reload with
+the new values already installed. Use them to rebuild derived state that commands and components
+then inject.
+
+```java
+@ConfigFile("config.yml")
+public final class ShopConfig extends ConfigModel {
+    @Entry(path = "shop.title") private String title = "Shop";
+    @Entry(path = "shop.enabled") private boolean enabled = true;
+    @Entry(path = "shop.cooldown") private int cooldown = 5;
+    @Entry(path = "shop.period") @Range(min = 1) private int period = 200;
+    private Text caption;
+
+    @Override
+    protected void onBound() { refreshCaption(); }
+
+    @Override
+    protected void onReload() { refreshCaption(); }
+
+    private void refreshCaption() { caption = Text.plain(title.strip()); }
+
+    public Text caption() { return caption; }
+    public boolean enabled() { return enabled; }
+    public void enabled(boolean value) { enabled = value; }
+    public int buyCooldown() { return cooldown; }
+    public int restockTicks() { return period; }
+}
+```
+
+The file is `plugins/<PluginName>/config.yml`; declare the model with `builder.config(...)` or scan
+its package. Lists and sets convert element by element and missing ones are appended as YAML block
+sequences. A failed reload keeps the previous values; if `onReload()` throws, the new values stay
+installed and the report records the failure.
+
+### Save runtime settings [#case-save-settings]
+
+A bound model is a live object: change fields through its setters, then call `save()` to validate
+and write the file.
+
+```java
+ShopConfig config = zero.config(ShopConfig.class);
+config.enabled(false);
+config.save();
+```
+
+`save()` validates every field, replaces values in place (comments and unknown keys survive) and
+appends missing keys. On a validation or write failure it throws and restores the fields to the last
+successful bind or reload, so a rejected edit never stays in memory. `zero.reload()` re-reads every
+bound model, reloads the catalog and restarts key-bound tasks:
+
+```java
+ReloadReport report = zero.reload();
+report.failures().forEach(failure -> zero.logger().warning(failure.format()));
+```
+
+The report lists config and schedule failures; missing message keys are logged separately by the
+catalog.
+
+## Check the result
+
+Change the example limit from 16 to 8 and reload. Then try 0. Confirm the first change took effect and the invalid edit did not replace 8. Restore a valid file before restarting.
+
+**Related pages** · [Configuration](/docs/api/zero-core/configuration) · [Activation and shutdown](/docs/concepts/lifecycle) · [Recover from a failure](/docs/troubleshooting/errors)

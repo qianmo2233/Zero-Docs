@@ -1,6 +1,6 @@
 # Compatibility policy
 
-Status: pre-1.0. Baseline: `0.11.0` (native recipes and Zero Ultraft). Owner: release owner. Review: every release.
+Status: pre-1.0. Baseline: `0.12.0` (scoped inventories and machine bindings). Owner: release owner. Review: every release.
 
 Use this policy to choose a server and artifact, plan upgrades, or decide which operations can
 run on a live server. See the [quick start](https://qianmo2233.github.io/Zero-Docs/docs/getting-started/installation/) for installation and the
@@ -11,8 +11,8 @@ run on a live server. See the [quick start](https://qianmo2233.github.io/Zero-Do
 - **Artifacts:** `zero-paper` is the only required artifact and selects the Paper or Folia backend at
   runtime. `zero-ultraft` adds optional station rules for [custom recipes](https://qianmo2233.github.io/Zero-Docs/docs/guides/recipes/).
   `zero-database` is an optional companion for SQL and MongoDB stores.
-- **API status:** the `0.11.0` surface is experimental in `0.x`, with 116 top-level and 38 nested
-  public types inside the 116/40 budgets.
+- **API status:** the `0.12.0` surface is experimental in `0.x`, with 118 top-level and 43 nested
+  public types inside the 118/43 budgets.
 - **Runtime rule:** global-thread work is the default. Folia region and entity state needs the
   explicit `zero.executors()` contexts; blocking database I/O runs on a worker thread.
 
@@ -57,17 +57,31 @@ apply, and using an executor does not make cross-region or global state safe. Se
 
 The [API index](https://github.com/qianmo2233/Zero/blob/main/compatibility/api-index.json) records the status of every public type, including
 public nested types such as builders, registration handles, failure records and value variants. The
-`0.11.0` surface is **experimental**. The progressive entry methods on `Zero` and `ZeroBuilder`
-reuse the existing types. The build enforces two budgets: **116 top-level types**
-([ADR-0010](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0010-api-budget-and-v02-surface.md)) and **40 nested public types**
+`0.12.0` surface is **experimental**. The progressive entry methods on `Zero` and `ZeroBuilder`
+reuse the existing types. The build enforces two budgets: **118 top-level types**
+([ADR-0010](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0010-api-budget-and-v02-surface.md)) and **43 nested public types**
 ([ADR-0025](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0025-nested-api-budget.md)); ADR-0027 raises the top-level budget for the
-optional `data.database` extension package, and ADR-0028 adds the PDC surface. [ADR-0029](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0029-recipes-and-ultraft.md) adds recipes and the optional Ultraft artifact. The `0.11.0` index reports
-**116 top-level + 38 nested = 154 public types**. Nested public types carry `@since`, Javadoc and
+optional `data.database` extension package, and ADR-0028 adds the PDC surface. [ADR-0029](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0029-recipes-and-ultraft.md) adds recipes and the optional Ultraft artifact. [ADR-0030](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0030-scoped-inventories.md) adds scoped player inventories. The 0.12.0 index reports
+**118 top-level + 43 nested = 161 public types**. Nested public types carry `@since`, Javadoc and
 status like top-level types. Packages ending in `.internal` carry no compatibility guarantee.
 
 For a version-by-version account, use the [changelog](CHANGELOG.md) and
 [migration ledger](docs/deprecation.md). The [API reference](https://qianmo2233.github.io/Zero-Docs/docs/api/zero-core/)
 covers the current signatures.
+
+### Scoped player inventories
+
+Enable with `ZeroBuilder.scopedInventories()` for atomic per-player files under
+`plugins/<Plugin>/inventories`, or inject a dedicated `InventoryStore`. Keep the storage namespace
+and plugin name stable across restarts. Store operations run on managed workers. Do not delete
+records, receipts or ownership markers to bypass a recovery failure. The file backend needs
+an exclusive directory and atomic moves. Back up the player data and plugin records together.
+
+Open on the global thread with a scope from the same Zero instance. Wait for `ready()` and use
+`thenOn(player, ...)` before touching a live player. A close request is asynchronous. Independent
+scopes may close out of order. Each optional component returns to its nearest remaining owner.
+The lock coordinates participating plugins on one server. Gameplay restrictions on drops, trades,
+death and external inventories belong to the plugin. See the [usage and recovery guide](https://github.com/qianmo2233/Zero/blob/main/docs/scoped-inventories.md).
 
 ### Recipes and Zero Ultraft
 
@@ -75,7 +89,11 @@ Native recipes, including brewing and transmutation, use `zero-paper` alone. The
 `dev.akinova:zero-ultraft` artifact must match the Core version. Register and close on the
 global thread. Only annotated methods with `reloadable = true` rebuild after a configuration
 reload. Registration keys are plugin-local. Removing a native recipe may clear player discoveries.
-See [recipe contracts and examples](https://qianmo2233.github.io/Zero-Docs/docs/guides/recipes/) for callbacks and equipment behavior.
+Ultraft automation defaults to off. Bindings select devices independently of authorization.
+A device default can allow ordinary recipes. A player predicate or player output always requires
+an explicit automation branch for machine use. An ambiguous or denied winner stops the operation.
+Use the owning region for loaded blocks, including runtime binding changes.
+See [ADR-0031](https://github.com/qianmo2233/Zero/blob/main/docs/adr/0031-ultraft-machine-bindings.md) and [recipe contracts and examples](https://qianmo2233.github.io/Zero-Docs/docs/guides/recipes/) for callbacks and equipment behavior.
 
 ### 2.1 Command declarations and errors
 
@@ -539,9 +557,10 @@ The runtime performs these operations in order.
 | Catalog | Load messages, initializing the facade if needed. | Malformed YAML retains the prior catalog. A missing or empty directory clears the catalog. Check logs for `ZERO-5004`. |
 | Bound configurations | Attempt every bound model independently, including models bound on demand. | Validation failure keeps the previous values. A throwing `onReload()` is reported after the new values are installed. Other models continue. |
 | Key-bound schedules | Re-resolve `periodKey` or `delayKey` and restart from a fresh delay. | A provider failure retains the old timing and adds `ZERO-4103` to the report. Literal-only tasks continue unchanged. |
+| Reloadable recipes | Rebuild only methods marked `reloadable = true`. | A failed rebuild retains the prior recipe and adds a diagnostic. |
 
 `ReloadReport.configs()` counts successful model reloads. `messageEntries()` counts entries in
-the active catalog. `failures()` contains configuration and schedule diagnostics. A successful
+the active catalog. `failures()` contains configuration, schedule and recipe diagnostics. A successful
 report can coexist with catalog warnings.
 
 A direct `ConfigModel.reload()` affects that model alone and calls its reload hook after binding.

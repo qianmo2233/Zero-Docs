@@ -1,0 +1,243 @@
+---
+title: "Schedule recurring work"
+description: "Choose ticks, asynchronous I/O and the right return context."
+---
+
+Separate the timer from the work it triggers. A timer can decide when to restock the shop. A worker can fetch prices. Only a callback on the correct owner may touch a player or world. Decide what happens if the player leaves during the fetch.
+
+## Ticks and threads
+
+- At the target 20 TPS, one tick lasts 50 ms. Under load a tick-based delay can take longer.
+- The **global thread** is Paper's main thread and Folia's global region thread. On Paper, use it for
+  live world state, inventory, UI, selection and signal writes. On Folia, check ownership separately:
+  the global region owns global state, not every player or chunk.
+- An **async thread** is a pool thread. It may block on I/O but must not touch live server state.
+- `Ticks` is a duration: `Ticks.of(20)`, `Ticks.ofSeconds(1.5)`, `Ticks.of(Duration.ofMinutes(1))`,
+  `Ticks.zero()`; `toDuration()` converts back. Seconds and durations round to the nearest tick.
+  Negative, non-finite or overflowing values are rejected with `IllegalArgumentException`.
+- Scheduling calls follow the caller's thread contract and may be made from an event handler or
+  cleanup callback. The scheduled action itself is **always queued**; it never runs inline before
+  the scheduling call returns.
+
+## Repeating work without leaks
+
+For a Paper action bar, inject `Scheduler` and `Messages`. Stop the task when the player leaves.
+
+```java
+public void start(Player player) {
+    scheduler.runRepeating(Ticks.zero(), Ticks.of(20), task -> {
+        if (!player.isOnline()) {
+            task.cancel();
+            return;
+        }
+        messages.sendActionBar(player, Text.plain("Coins: " + wallet.balance(player)));
+    });
+}
+```
+
+Rules that prevent most leaks:
+
+- Cancel when the reason for the task is gone (menu closed, player offline, arena ended). Keep the
+  returned `TaskHandle` if an event handler must stop it; otherwise cancel from inside the action.
+- Capture a UUID or a lookup key, not a long-lived `Player` or `Menu` reference, for work that
+  outlives the current event.
+- Prefer a component field for per-session state and clear it in `onClose`/`@PreDestroy`.
+- On Folia, an action bar or inventory write is player-owned work. Do not run it from a global
+  repeating task; use `executors().entity(player)` (see [Folia](#folia)).
+- If per-player state should disappear on quit, `@PlayerCache` plus a quit listener is the
+  alternative; see [Resource scopes](/docs/guides/scopes#player-caches).
+
+## Async work and the hop back
+
+<Tabs items={['Scheduler hop', 'ExecutionService chain']}>
+  <Tab value="Scheduler hop">
+    ```java
+    @Subcommand("export")
+    @Async
+    public void export(CommandSender sender) {
+        Path file = writeCsv();                       // blocks; no server state
+        scheduler.sync(() -> sender.sendMessage("Wrote " + file));
+    }
+    ```
+
+    The same pattern applies outside commands:
+
+    ```java
+    scheduler.runAsync(() -> {
+        List<Order> loaded = loadLargeFile();         // safe
+        scheduler.sync(() -> orders.saveAll(loaded)); // back on the global thread
+    });
+    ```
+
+    `Scheduler` is the right tool for fire-and-forget ticks and repeating work. `sync` always reaches
+    the global thread, which is not enough for player-owned work on Folia.
+  </Tab>
+  <Tab value="ExecutionService chain">
+    `ExecutionService` expresses the hop as data rather than nested closures. `thenOn` selects the
+    target context explicitly, so the same chain works on Paper and Folia:
+
+    ```java
+    ExecutionService executors = zero.executors();
+
+    executors.async(() -> loadLargeFile())
+            .thenOn(executors.global(), loaded -> orders.saveAll(loaded))
+            .onError(failure -> zero.logger().log(Level.WARNING, "Import failed", failure));
+
+    executors.async(() -> database.loadProfile(player.getUniqueId()))
+            .thenOn(player, profile -> player.sendMessage("Level: " + profile.level()));
+    ```
+
+    The second chain returns to the player's context: the main thread on Paper and the owning region
+    on Folia. `onError` runs on the producing context; hop explicitly if it needs to touch the player.
+  </Tab>
+</Tabs>
+
+`ExecutionService` details worth knowing:
+
+- `global()`, `async()`, `region(location)`, `region(world, chunkX, chunkZ)` and `entity(entity)` are
+  the available contexts. There is no `main()` executor and no blocking `join()`/`get()`.
+- `Executor.execute` and `executeLater` always queue; `isCurrent()` only reports whether the calling
+  thread currently owns the context. `async().isCurrent()` is always `false`.
+- `submit`/`async`/`global` suppliers must return a non-null value; use `Optional` for absence. A
+  throwing supplier fails the execution, and callbacks registered with `then`/`thenOn` are skipped.
+- `then` runs on the producing context; `thenOn(Executor)`, `thenOn(Entity)` and `thenOn(Handle)` run
+  on the target. `thenOn(Entity)` captures the entity scheduler at completion time, so teleports are
+  followed; a removed entity or offline player skips the callback. `thenOn(Handle)` resolves the
+  handle on the global thread at delivery, which costs one hand-off.
+- Each `then`/`thenOn` registration is independent, not a sequential stage. A callback that throws is
+  reported with `ZERO-5006` and does not skip other callbacks or change the completed execution.
+- `handle()` returns the upstream `TaskHandle`; cancelling is best effort and does not interrupt a
+  supplier that already started. `Zero.close()` cancels queued executions and completes them as
+  cancelled, so `onError` receives a `CancellationException`.
+- A region executor with an unloaded world fails with `ZERO-5006`; submitting after close fails with
+  `ZERO-5002`. A region or entity executor owns only that chunk or entity; it does not make global
+  state, repositories, signals or another player's inventory safe.
+
+Keep live players, world state, UI calls, live selection evaluation and signal writes off the worker
+thread. State signals allow snapshot reads on a worker. Copy the fields you need before starting an
+export; do not hand mutable server objects to a worker. The default JSON repository uses the global
+thread, while the optional database backends block and reject the global thread, so run those on
+`executors().async()` (see [Data](/docs/guides/data)).
+
+## `@Scheduled` on components
+
+A component can declare a no-argument `void` method annotated with `@Scheduled`:
+
+```java
+@Component
+public final class Restock {
+    private final ShopService shop;
+
+    public Restock(ShopService shop) {
+        this.shop = shop;
+    }
+
+    @Scheduled(delay = 20, period = 200)
+    void restock() {
+        shop.restock();
+    }
+}
+```
+
+| Element | Meaning |
+| --- | --- |
+| `period` | Literal period in ticks; must be positive |
+| `periodKey` | Provider key resolved through `ZeroBuilder.scheduleTicks`; the resolved period must be positive |
+| `delay` | Literal initial delay in ticks; must not be negative (default 0) |
+| `delayKey` | Provider key for the delay; a negative resolved value becomes zero |
+| `async` | Run on an async thread instead of the global thread |
+
+Exactly one of `period`/`periodKey` is required. A positive `delay` and a `delayKey` cannot be
+combined (a `delayKey` with the default delay of 0 is fine). The method must be a non-static,
+no-argument instance method returning `void`; private methods are fine. An overridden method annotated
+in both a superclass and its subclass runs once, not once per declaration. A parameterised, static or
+non-void declaration fails activation with `ZERO-4103`, and so does an unknown key, a provider that
+throws during resolution, or a resolved period of zero or less. The error names the method and the
+problem, and activation fails without starting the invalid schedule. If a provider or scheduler fails
+after earlier tasks were started, those tasks are cancelled as activation rolls back.
+
+### Configuration-bound timing
+
+```java
+@Override
+protected void configure(ZeroBuilder builder) {
+    builder.scheduleTicks("shop.restock-ticks", zero -> zero.config(ShopConfig.class).restockTicks());
+}
+```
+
+```java
+@Scheduled(periodKey = "shop.restock-ticks")
+void restock() { ... }
+```
+
+Add a `restockTicks()` getter to your config that returns a positive integer. Schedule keys match
+`[a-z0-9_.-]+` and must be unique. The provider receives the active `Zero` instance and runs at
+startup (before `onZeroEnabled`, so a bound model is readable) and again on **`zero.reload()`** after
+configurations reload. A successful resolution restarts the task with a fresh delay, so the phase
+restarts from zero. If its provider fails on reload, the previous schedule stays active and the
+`ReloadReport` records the problem; other key-bound tasks still restart. Literal-only tasks keep their
+existing schedule. Calling `config.reload()` or `Messages.reload()` directly does not reschedule
+tasks.
+
+### Scheduled method failures
+
+The scheduler logs `scheduled method failed` with the method location and keeps the task running. A
+failure does not stop the component or the plugin. Catch expected failures inside the method and log
+a domain-specific message; do not let an exception become a silent repeat every 20 ticks.
+
+## Folia
+
+The public `Scheduler` maps `sync`/`runLater`/`runRepeating` to Folia's global region scheduler and
+`runAsync*` to the async scheduler. `zero.executors()` adds the region and entity contexts:
+`region(location)` owns a captured chunk and `entity(entity)` follows one entity. `global()` is the
+global region thread, which does not own arbitrary players, chunks or inventories.
+
+- Event handlers and player commands may run on a region thread. Use `executors().entity(player)` for
+  player-owned state, or `executors().region(location)` for chunk-owned state; review
+  [Folia and regions](/docs/guides/folia) before using Paper examples. Event delivery
+  and hand-offs are covered in [Listeners](/docs/guides/listeners).
+- `scheduler.sync(...)` reaches the global region. Use it for global work such as updating a shared
+  signal with no region-bound effects, or for closing a resource scope
+  (`executors().global().execute(scope::close)`).
+- An entity executor grants that entity's region only. It does not make global state or another
+  player's inventory safe.
+- A global repeating task with a zero initial delay is normalised to one tick on Folia; async repeating
+  tasks keep a zero delay.
+- Per-player cache cleanup is handed to the global thread for you; see
+  [Resource scopes](/docs/guides/scopes#player-caches).
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### Tune a schedule from configuration [#case-config-schedule]
+
+The provider receives the activating `Zero` instance, so it can read a bound model before
+`onZeroEnabled` runs.
+
+```java
+// Inside ZeroPlugin.configure(ZeroBuilder builder).
+builder.scheduleTicks("shop.restock", zero -> zero.config(ShopConfig.class).restockTicks());
+```
+
+```java
+@Component
+public final class Restock {
+    private int stock;
+
+    @Scheduled(delay = 20, periodKey = "shop.restock")
+    void tick() { stock = Math.min(stock + 1, 64); }
+}
+```
+
+Declare the configuration and component by scan or explicitly. `@Scheduled` needs exactly one of
+`period`/`periodKey`; `delay` and `delayKey` cannot both be set. A period provider that returns zero
+or less fails activation; a negative delay result becomes zero. `Zero.reload()` resolves providers
+again and restarts key-bound tasks from phase zero; a failing provider keeps the previous schedule
+and adds a diagnostic to the report.
+
+## Check the result
+
+Reload with a changed interval and count executions for two periods. Disable the plugin during a slow read and make sure the late result cannot update a closed menu.
+
+**Related pages** · [Execution contexts](/docs/api/zero-core/execution) · [Run work on Folia](/docs/guides/folia) · [Who owns this operation?](/docs/concepts/runtime-and-threading)

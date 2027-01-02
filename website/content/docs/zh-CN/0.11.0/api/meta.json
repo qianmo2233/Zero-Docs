@@ -1,0 +1,11 @@
+{
+  "title": "技术参考",
+  "pagesIndex": "index",
+  "pages": [
+    "zero-core",
+    "zero-database",
+    "---部署---",
+    "compatibility",
+    "capacity"
+  ]
+}

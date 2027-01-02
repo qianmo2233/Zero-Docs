@@ -1,0 +1,141 @@
+---
+title: "Handle an event once or repeatedly"
+description: "Choose a managed listener or a short-lived registration."
+---
+
+Player join events matter for the whole plugin lifetime. A click that confirms a trade belongs to one pending request. Make that distinction before registering a handler, then give the request an expiry path.
+
+## Listener components
+
+Any managed component that implements a Bukkit `Listener` interface is registered automatically:
+
+```java
+@Component
+public final class JoinListener implements Listener {
+    private final Messages messages;
+
+    public JoinListener(Messages messages) {
+        this.messages = messages;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        messages.send(event.getPlayer(), messages.key("shop.welcome"));
+    }
+}
+```
+
+- No `Bukkit.getPluginManager().registerEvents(...)` call; the container registers the instance and
+  unregisters it on close. Registering a managed listener manually would deliver each event twice.
+- Constructor injection works for listeners like any other component. Every managed instance that
+  implements `Listener`, including components, services and command classes, is registered.
+- Event priorities and `ignoreCancelled` behave as usual; the library does not change their order.
+- A listener that throws a `RuntimeException` is logged by the event system and stays registered;
+  keep handlers small and defensive.
+- Make cancellation decisions in the handler. Scheduling a later action cannot change an event that
+  has already been processed.
+- Event handlers run on the event delivery thread: the main thread on Paper, a region or entity
+  thread for region events on Folia, and an async thread for asynchronous events. See
+  [Event threads and Folia](#event-threads-and-folia).
+
+## Temporary listeners [#temporary-listeners]
+
+A component listener lives as long as the plugin. When you need the **next** matching event, build a
+temporary listener instead of adding state to a component:
+
+```java
+ZeroListener listener = zero.listener(PlayerInteractEvent.class)
+        .ignoreCancelled(true)
+        .filter(event -> event.getPlayer().equals(target)
+                && event.getAction() == Action.RIGHT_CLICK_BLOCK)
+        .expiresAfter(Ticks.ofSeconds(30))
+        .eventHandler(event -> {
+            target.sendMessage(Component.text("Block selected."));
+            return true; // unregister after this event
+        })
+        .build();
+listener.register();
+```
+
+### Build and register
+
+- `zero.listener(...)` returns a builder; `build()` creates an unregistered handle and `register()`
+  installs it. `listen(handler)` sets the handler, builds and registers in one call, returning the
+  handle.
+- Building may run on any thread; `register()` requires the global thread (`ZERO-5001`). Using the
+  builder or registering after `zero.close()` reports `ZERO-5002`.
+- `eventHandler(...)` is required; `build()` without one throws `IllegalStateException`. Calling
+  `eventHandler(...)` again before building replaces the handler.
+- `priority(...)` sets the server event priority; the default is `EventPriority.NORMAL`.
+  `ignoreCancelled(...)` defaults to `false`.
+- The event class must be a Bukkit event type. A null event class throws `NullPointerException`; a
+  class that is not a Bukkit event throws `IllegalArgumentException`.
+
+### Match, stop and expire
+
+- The filter runs before the handler. A filter that returns `false` leaves the listener registered
+  and does not consume the expiry deadline.
+- An event skipped by `ignoreCancelled(true)` is not delivered to the filter or the handler and also
+  does not consume the expiry deadline.
+- Return `true` from the handler to remove the listener after that event; return `false` to keep
+  listening.
+- `expiresAfter(Ticks)` is time-based: it unregisters when the duration passes after `register()`
+  (or after re-registering the same handle), regardless of how many events were filtered out.
+  `Ticks.zero()` unregisters on the next tick. `unregister()` cancels a pending expiry.
+- Registration is idempotent; `unregister()` is idempotent and a handle can be registered again
+  afterwards. `unregister()` and `isRegistered()` are safe from any thread.
+
+### Failure and lifetime
+
+- A filter or handler that throws a `RuntimeException` is logged and ignored; the listener stays
+  registered and other listeners still run.
+- Filter and handler run on the event delivery thread, which is asynchronous for asynchronous events.
+- `zero.close()` removes every temporary listener that is still registered before components close.
+- A temporary listener is not a component: it is not injected and owns no fields. Keep long-lived
+  state in a component, or register through a scope when the listener shares a session lifetime.
+
+## Event threads and Folia [#event-threads-and-folia]
+
+| Server | Event delivery |
+| --- | --- |
+| Paper | Main thread, except asynchronous events |
+| Folia | The thread owning the affected region or entity; asynchronous events use an async thread |
+
+- Keep state owned by a player, entity or chunk on its owning context. Use
+  `zero.executors().entity(player)` or `zero.executors().region(location)` for work that must touch
+  that state, and `zero.executors().global()` or `scheduler.sync(...)` for global state, signals and
+  the JSON repository.
+- Capture immutable data (UUID, coordinates, plain values) before handing work to another context; do
+  not keep the `Player` or the event object in an async task.
+- A cancellation decision still belongs to the original handler; a scheduled callback cannot veto an
+  event the server already processed.
+- Temporary listeners follow the same delivery rule: the filter and handler run on the event thread,
+  and async events arrive off the global thread.
+- Read [Folia and region scheduling](/docs/guides/folia) for worked join-listener
+  hand-offs before declaring `folia-supported: true`.
+
+## Apply it in a plugin
+
+These are independent fragments for Paper. Put command methods in a registered class. Supply the active `zero` instance and the domain objects, services and configuration used by each fragment.
+
+### Clean up when a menu closes [#case-menu-close]
+
+```java
+Menu menu = Menu.builder(Text.plain("Shop"), 6)
+        .button(49, Button.of(closeIcon, viewer -> viewer.sendMessage("Closed")))
+        .onClose(viewer -> sessions.remove(viewer.getUniqueId()))
+        .build();
+zero.ui().open(player, menu);
+```
+
+`onClose` runs once per session when the inventory closes, the player quits, `close`/`open` replaces
+it, a size-changing `update` replaces it, or Zero shuts down. It does not run for a same-size
+`update`. A `Button.of` click closes the menu first, so the hook runs before the click action.
+Because `update` replaces the stored menu value, keep `onClose` on every menu you pass to `update`.
+After `Zero.close()`, new UI interactions fail with `ZERO-5002`.
+
+## Check the result
+
+Cancel one request and let another expire. A later click must not finish either one. Test a click from another player while a request is pending.
+
+**Related pages** · [Close a session cleanly](/docs/guides/scopes) · [Runtime services](/docs/api/zero-core/runtime) · [Run work on Folia](/docs/guides/folia)

@@ -23,7 +23,8 @@ extension: zero-ultraft
 
 1. 在不同格放四枚燧石和一根木棍。取出一支箭，应扣除四枚燧石，保留木棍。
 2. 给玩家 `ultraft.forge` 权限。在最右列上方和中间各放八颗绿宝石，底部放木棍，木棍左边放铁斧。检查剑上是否有玩家名称，铁斧是否扣除一点耐久。
-3. 用自动合成器尝试第二条规则。没有玩家上下文时不应产出该剑。
+3. 在自动合成器的两个格子中分别放四枚燧石和一根木棍，给一个红石脉冲。季节配方绑定了 `Material.CRAFTER` 并调用 `.automation(machine -> {})`，应产出一支箭并保留木棍。
+4. 用自动合成器尝试第二条规则。没有玩家上下文时不应产出该剑。
 
 对照 [手动注册](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/UltraftDemo.java) 与 [受管配方](https://github.com/qianmo2233/Zero/blob/main/examples/zero-ultraft/src/main/java/com/example/ultraft/Forge.java).
 

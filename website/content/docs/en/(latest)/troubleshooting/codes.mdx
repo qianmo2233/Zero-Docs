@@ -223,6 +223,38 @@ Search for the full number from the exception or server log. `active` means the 
 
 **Remedy** · Inspect the logged cause; the remaining cleanups already ran
 
+## Scoped inventories [#inventories]
+
+### ZERO-4301 [#zero-4301]
+
+`active` · Another participating plugin owns the player’s inventory.
+
+**Remedy** · Wait for the owning plugin to close its session. Leave the ownership marker intact.
+
+### ZERO-4302 [#zero-4302]
+
+`active` · The named inventory is already active or its optional components changed.
+
+**Remedy** · Wait for the existing session to close. Reopen the key with the same ender chest and experience settings.
+
+### ZERO-4303 [#zero-4303]
+
+`active` · The cursor, open container or inventory changed during the switch.
+
+**Remedy** · Return held items, clear the crafting grid and close the container. Retry once the player is ready.
+
+### ZERO-4304 [#zero-4304]
+
+`active` · A store write failed or another revision won.
+
+**Remedy** · Check the store and compare the operation ID and revision before retrying. A timed-out write may have committed.
+
+### ZERO-4305 [#zero-4305]
+
+`active` · Zero could not verify ownership or reconcile the recovery record.
+
+**Remedy** · Isolate the player and preserve both player data and the inventory record. Restore a matching backup if needed, then [retry recovery](/docs/guides/scoped-inventories#recovery).
+
 ## Runtime and UI [#group-5]
 
 ### ZERO-5001 [#zero-5001]

@@ -1,0 +1,209 @@
+---
+title: "Messages and text"
+description: "Check text factories, placeholders and locale resolution."
+---
+
+Choose `Text.plain` for untrusted input. Use a catalog key through `Messages` when recipients need different languages. The command annotation named `Arg` is a different type from the message argument.
+
+## Minimal use
+
+Use a connected player and the spawn.success entry from Zero Demo. Lookup uses the recipient locale.
+
+```java
+zero.messages().send(player, zero.messages().key("spawn.success"));
+```
+
+## Type catalog
+
+Select a type to open its Java declaration.
+
+| Type | Kind | Since | Status |
+| --- | --- | --- | --- |
+| [`Arg`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/text/Arg.java) | record | 0.1.0 | experimental |
+| [`LocaleResolver`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/text/LocaleResolver.java) | interface | 0.2.0 | experimental |
+| [`MessageKey`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/text/MessageKey.java) | record | 0.1.0 | experimental |
+| [`Messages`](https://github.com/qianmo2233/Zero/blob/main/zero-api/src/main/java/dev/akinova/zero/api/text/Messages.java) | class | 0.1.0 | experimental |
+| [`Text`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/text/Text.java) | class | 0.1.0 | experimental |
+| [`TextBackend`](https://github.com/qianmo2233/Zero/blob/main/zero-kernel/src/main/java/dev/akinova/zero/kernel/text/spi/TextBackend.java) | interface | 0.1.0 | experimental |
+
+## `Messages`
+
+`dev.akinova.zero.api.text.Messages` — the facade. Rendering is caller-safe; sending follows the
+audience's own thread contract (players expect the server thread).
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `key(String path)` | `MessageKey` | Namespaced key in this plugin's catalog; the path must match `[a-zA-Z0-9_.-]+`. |
+| `reload()` | `int` | Reloads and swaps the catalogs atomically; returns the number of entries across all loaded locales. |
+| `send(Audience, Text\|MessageKey\|String, Arg...)` | `void` | Renders once per recipient, so a server broadcast localizes per player. |
+| `sendActionBar(Audience, Text\|MessageKey\|String, Arg...)` | `void` | Action-bar variant. |
+| `sendTitle(Audience, Text\|MessageKey\|String, Text, Arg...)` | `void` | Title plus a `Text` subtitle with default timings (0.5 s in, 3 s stay, 1 s out). |
+| `sendTitle(Audience, MessageKey, MessageKey, Arg...)` | `void` | Both parts are catalog keys; default timings. |
+| `sendTitle(Audience, Text, Text, Duration fadeIn, Duration stay, Duration fadeOut, Arg...)` | `void` | Explicit timings; all three durations must be non-negative. Both parts must be `Text`. |
+| `forEachRecipient(Audience, Text, BiConsumer<Audience, Component>, Arg...)` | `void` | Expands a forwarding audience and renders once per recipient; a simple audience is passed once. |
+| `render(Text\|MessageKey, Arg...)` | `Component` | Renders without an audience (fallback locale). |
+| `render(Text\|MessageKey, Locale, Arg...)` | `Component` | Renders in an explicit locale. |
+| `render(Audience, Text\|MessageKey\|String, Arg...)` | `Component` | Renders in the recipient's locale. |
+| `has(MessageKey\|String)` | `boolean` | Whether a path exists in **any** loaded locale. |
+| `has(MessageKey, Audience)` / `has(String, Audience)` | `boolean` | Whether the recipient's locale chain resolves the path. |
+| `has(MessageKey, Locale)` | `boolean` | Whether an explicit locale chain resolves the path. There is no `String` + `Locale` overload. |
+| `sendOrDefault(Audience, MessageKey, Text fallback, Arg...)` | `void` | Sends the localized entry when the recipient's chain resolves it, otherwise the fallback. |
+| `renderOrDefault(Audience, MessageKey, Text fallback, Arg...)` | `Component` | Render variant of the above. |
+| `namespace()` / `fallback()` | `String` / `Locale` | The plugin namespace and the fallback locale. |
+
+`send` renders once per recipient, so `messages.send(server, key)` localizes per player. Prefer a
+single `send` over a loop of `send(player, ...)` when the audience is a collection.
+
+Call-site arguments override arguments carried by the `Text` or key with the same name. Arguments
+passed to `sendTitle` or `render` apply to every part; each part resolves its own arguments and
+inherits the call-site overrides. Within one `Text`, duplicate argument names are rejected when it is
+created; among call-site arguments the last occurrence wins.
+
+For default title timings pass two `Text` values, two `MessageKey` values, or a `MessageKey` or path
+followed by a `Text`. For explicit timings pass two `Text` values and three non-negative `Duration`
+values before the arguments. Use `Text.plain("")` for an empty subtitle.
+
+`has(key)`/`has(path)` are catalog-wide: a path defined only in an unrelated locale reports `true`,
+and rendering it for a recipient whose chain does not define it produces the raw key. Use
+`has(key, audience)`, `has(path, audience)` or `has(key, locale)` for the recipient-aware check.
+`sendOrDefault` and `renderOrDefault` already decide per recipient: the localized entry is sent
+when the locale chain resolves the key, otherwise the fallback text is.
+
+## `Text`
+
+`dev.akinova.zero.kernel.text.Text` — an immutable text value with its arguments. Two values are
+equal by value (parsed flag, template/literal, key and arguments) since `0.10.0`.
+
+| Factory | Parsing | Key resolution |
+| --- | --- | --- |
+| `Text.plain(value)` | none | none |
+| `Text.parsed(value)` | MiniMessage | none |
+| `Text.parsed(value, Arg...)` | MiniMessage | none |
+| `Text.key(MessageKey)` | MiniMessage catalog | at render time |
+| `Text.of(MessageKey, Arg...)` | MiniMessage catalog | at render time, with arguments |
+| `Text.of(MessageKey, List<? extends Arg>)` | MiniMessage catalog | at render time, with arguments |
+
+| Accessor | Returns |
+| --- | --- |
+| `value()` | The raw template or literal. Key-backed text stores an empty string here. |
+| `arguments()` | The attached arguments, in declaration order. |
+| `isParsed()` / `isKey()` | Key-backed text has both flags set because the resolved template is parsed. |
+| `key()` | `Optional<MessageKey>` for a key-backed text. |
+
+`Text.plain` never parses MiniMessage; use it for untrusted text. `Text.parsed` is for trusted
+templates. `Text.of(key, args...)` and `Text.parsed(value, args...)` carry arguments with the value,
+which is what item names, lore and stored labels need. Two arguments with the same name in one
+`Text` (or in the varargs list) throw `IllegalArgumentException` when the value is created.
+
+## `Arg`
+
+`dev.akinova.zero.kernel.text.Arg` — a named placeholder: a record of `name`, `value` and `parsed`.
+The record constructor validates the name, so an invalid placeholder fails at creation.
+
+| Factory | Meaning |
+| --- | --- |
+| `Arg.string(name, value)` | Plain string, escaped for MiniMessage (unparsed). |
+| `Arg.number(name, value)` | Number converted with `String.valueOf`; locale-independent, unparsed text. |
+| `Arg.parsed(name, value)` | Trusted MiniMessage value, parsed at render time. |
+
+`name` must be a valid MiniMessage tag name (`[a-z0-9_-]+`). Dotted, empty or capitalised names are
+rejected when the `Arg` is created; rendering never throws because of a placeholder name.
+
+## `MessageKey`
+
+`dev.akinova.zero.kernel.text.MessageKey` — a `namespace:path` record. `MessageKey.of("ultishop:shop.bought")`
+parses an explicit namespace (normalised to lowercase, `[a-z0-9_-]+`) and path
+(`[a-zA-Z0-9_.-]+`); an invalid shape throws `IllegalArgumentException`. `messages.key("shop.bought")`
+uses the namespace of the current facade.
+
+The facade resolves the key's **path** against its own backend catalogs; the namespace is part of the
+key's identity and the missing-key display, not a cross-plugin lookup. Use the `Messages` facade that
+owns the catalog. A reload can change the template without rebuilding the key; a missing key warns
+once per key and locale and renders as `namespace:path`.
+
+## Catalogs
+
+Catalogs live in `plugins/<Plugin>/messages/<locale>.yml` (only `.yml` and `.yaml` files are read),
+as YAML mappings that are flattened into dotted keys. Non-string values are skipped with a warning,
+and duplicate YAML keys are rejected.
+
+```yaml
+shop:
+  bought: "<green>Bought <white><item></white> for <gold><price></gold>."
+  cooldown: "<red>Wait <seconds>s before using this again."
+```
+
+The directory defaults to `messages` (`ZeroBuilder.messages("lang")` changes it) and the fallback
+locale defaults to `Locale.US` (`localeFallback`). A catalog file is named by its locale tag:
+`en.yml`, `en_us.yml` (normalised to `en-us`), `zh_cn.yml` (to `zh-cn`), `de-de.yml`. The lookup
+order for a requested locale is: full tag, language, fallback tag, fallback language. The `LocaleResolver`
+chooses the locale for each recipient and is called once per recipient on the sending thread; the
+default reads `Player#locale()` and falls back for non-players, players without a locale and servers
+that reject the call.
+
+The catalog is loaded on first use: when the facade is injected or `zero.messages()` is called. The
+`Messages.reload()` call reads the directory on the calling thread; schedule it off the main thread
+when the directory is large. A malformed catalog file aborts the whole reload and keeps the previous
+catalogs; a missing directory or an empty catalog set clears them and logs a warning.
+
+## `LocaleResolver`
+
+```java
+@FunctionalInterface
+public interface LocaleResolver {
+    Locale resolve(Audience audience);
+}
+```
+
+The default `LocaleResolver.playerLocale(fallback)` reads the player's client locale and falls back to
+`localeFallback` for non-players, missing locales and server calls that throw. Returning `null` from
+a custom resolver is also treated as the fallback. Install a resolver to store a language per player:
+
+```java
+builder.localeResolver(audience ->
+        audience instanceof Player player
+                ? languages.getOrDefault(player.getUniqueId(), Locale.US)
+                : Locale.US);
+```
+
+The resolver is called once per recipient on the sending thread (for `render(Audience, ...)` it is
+called once). It may receive a `null` audience when none is available.
+
+## `TextBackend`
+
+`dev.akinova.zero.kernel.text.spi.TextBackend` is the platform port for catalog loading and
+MiniMessage rendering. Plugin code uses `Messages`; a custom `Platform` may replace the backend.
+
+| Method | Meaning |
+| --- | --- |
+| `load(Path catalogDirectory, Locale fallback)` | Reads the catalogs and publishes one immutable snapshot. |
+| `messageCount()` | Number of loaded entries across all locales. |
+| `hasMessage(String path)` | Whether a key exists in any locale. The default returns `false`. |
+| `hasMessage(String path, Locale locale)` | Whether the locale chain resolves a key. The default ignores the locale and delegates to `hasMessage(String)`. |
+| `render(Text, List<Arg>, Locale)` | Renders one value in one locale. |
+
+A custom backend that does not override `hasMessage` makes `has(...)`, `sendOrDefault` and
+`renderOrDefault` always choose the fallback path. `load` publishes one immutable catalog snapshot, so
+concurrent renders see either the previous catalog or the complete new one; the missing-key warning
+set is thread-safe and cleared on a successful reload.
+
+## Failure behaviour
+
+- A missing key renders as `namespace:path` and logs one warning per key and locale (`ZERO-5004`).
+- If MiniMessage throws during deserialization, the backend logs `ZERO-5004` and displays the raw
+  template. Rendering never leaks a MiniMessage exception.
+- An unreadable or malformed YAML file keeps the previous catalogs. A missing directory or empty
+  catalog set clears them. A failed reload is all-or-nothing: one bad file keeps the previous set.
+- An invalid `Arg` name fails when the argument is created; rendering a message or item text never
+  throws because of its arguments or template.
+- Changing an existing key's namespace is not a reload; it is a compatibility change.
+
+<Callout type="warn" title="has() is catalog-wide, not recipient-aware">
+`has("shop.bought")` returns `true` when the path exists in any loaded locale, even if the recipient's
+locale chain falls through to the raw key. Use `has("shop.bought", player)` or
+`sendOrDefault`/`renderOrDefault` when the decision must follow the recipient.
+</Callout>
+
+[Install catalogs and translate messages](/docs/guides/messages) · [API reference](/docs/api/zero-core)
+
+**Related pages** · [Send localized messages](/docs/guides/messages)
